@@ -1,28 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { zodiacSign } from '../lib/zodiac'
 import type { ClientRow, SessionRow, Sex } from '../types'
 
 const fmt = (d: string | null) => (d ? new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('pt-BR') : '—')
 const onlyDigits = (v: string) => v.replace(/\D/g, '')
-const zodiacSign = (birthDate: string | null) => {
-  if (!birthDate) return ''
-  const [, monthRaw, dayRaw] = birthDate.split('-').map(Number)
-  if (!monthRaw || !dayRaw) return ''
-  const md = monthRaw * 100 + dayRaw
-  if (md >= 321 && md <= 419) return 'Áries'
-  if (md >= 420 && md <= 520) return 'Touro'
-  if (md >= 521 && md <= 620) return 'Gêmeos'
-  if (md >= 621 && md <= 722) return 'Câncer'
-  if (md >= 723 && md <= 822) return 'Leão'
-  if (md >= 823 && md <= 922) return 'Virgem'
-  if (md >= 923 && md <= 1022) return 'Libra'
-  if (md >= 1023 && md <= 1121) return 'Escorpião'
-  if (md >= 1122 && md <= 1221) return 'Sagitário'
-  if (md >= 1222 || md <= 119) return 'Capricórnio'
-  if (md >= 120 && md <= 218) return 'Aquário'
-  return 'Peixes'
-}
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<ClientRow[]>([])
@@ -99,13 +82,14 @@ export default function ClientsPage() {
       {saved && <div className="alert ok">Cliente salvo!</div>}
       {filtered.length === 0 && <p className="muted">Nenhum cliente ainda — eles entram aqui automaticamente ao criar leituras.</p>}
       <table className="tbl">
-        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Interesses</th><th /></tr></thead>
+        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th /></tr></thead>
         <tbody>
           {filtered.map(c => (
             <tr key={c.id}>
               <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}</td>
               <td>{c.phone || '—'}</td>
               <td>{fmt(c.birth_date)}</td>
+              <td>{zodiacSign(c.birth_date) || '—'}</td>
               <td className="muted" style={{ fontSize: 13 }}>{c.interest_names.join(', ') || '—'}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 {c.phone && (
