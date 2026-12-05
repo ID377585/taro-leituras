@@ -135,7 +135,7 @@ export interface SessionCardRow {
   position: number
   card_id: number
   is_reversed: boolean
-  source: 'camera' | 'manual' | 'template'
+  source: 'camera' | 'manual' | 'template' | 'nfc'
   confidence: number | null
   revealed_at: string
 }
