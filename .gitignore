@@ -6,6 +6,8 @@ dist
 .vercel
 .claude
 vite.config.ts.timestamp-*.mjs
+.pio
+supabase/.temp
 pnpm-lock.yaml
 pnpm-workspace.yaml
 skills-lock.json

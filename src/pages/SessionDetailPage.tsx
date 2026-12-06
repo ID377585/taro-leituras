@@ -139,7 +139,7 @@ export default function SessionDetailPage() {
                   style={dc.is_reversed ? { transform: 'rotate(180deg)' } : undefined} />
                 <div className="nm">{dc.position}. {c.name}</div>
                 {dc.is_reversed && <div className="rev" style={{ color: 'var(--vermelho)', fontSize: 11, fontWeight: 700 }}>INVERTIDA</div>}
-                <div className="muted" style={{ fontSize: 11 }}>{dc.source === 'camera' ? '📷 câmera' : dc.source === 'template' ? '🧠 imagem' : '✋ manual'}</div>
+                <div className="muted" style={{ fontSize: 11 }}>{dc.source === 'camera' ? '📷 câmera' : dc.source === 'template' ? '🧠 imagem' : dc.source === 'nfc' ? '📡 NFC' : '✋ manual'}</div>
               </div>
             )
           })}

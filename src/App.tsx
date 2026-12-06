@@ -16,6 +16,7 @@ import TrainCardsPage from './pages/TrainCardsPage'
 import SchedulePage from './pages/SchedulePage'
 import ReadingTypesAdminPage from './pages/ReadingTypesAdminPage'
 import UsersAdminPage from './pages/UsersAdminPage'
+import NfcAdminPage from './pages/NfcAdminPage'
 
 function Protected({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="/treinar-cartas" element={<TrainCardsPage />} />
         <Route path="/tipos-de-leitura" element={<ReadingTypesAdminPage />} />
         <Route path="/usuarios" element={<AdminOnly><UsersAdminPage /></AdminOnly>} />
+        <Route path="/nfc" element={<NfcAdminPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
