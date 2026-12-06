@@ -1,7 +1,8 @@
 export const corsHeaders = (request: Request) => {
   const origin = request.headers.get('origin') ?? ''
-  const allowed = (Deno.env.get('ALLOWED_WEB_ORIGINS') ?? '').split(',').map(v => v.trim()).filter(Boolean)
-  const allowOrigin = allowed.includes(origin) ? origin : (allowed.length === 0 ? '*' : 'null')
+  const defaults = ['https://taro-leituras.vercel.app', 'https://taro-leituras-eta.vercel.app', 'http://localhost:5173']
+  const allowed = (Deno.env.get('ALLOWED_WEB_ORIGINS') ?? defaults.join(',')).split(',').map(v => v.trim()).filter(Boolean)
+  const allowOrigin = allowed.includes(origin) ? origin : 'null'
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-reader-id',

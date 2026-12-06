@@ -1,4 +1,4 @@
--- NFC do Tarô Leituras. Aplicar somente em homologação nesta etapa.
+-- NFC do Tarô Leituras. Aplicar somente após revisão e backup do projeto-alvo.
 begin;
 
 alter table public.session_cards drop constraint if exists session_cards_source_check;

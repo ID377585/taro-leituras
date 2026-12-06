@@ -4,6 +4,10 @@ Este módulo é deliberadamente separado da aplicação principal. A migração 
 as tabelas, RLS, trigger transacional e publicação Realtime; as Edge Functions
 são o único lugar que usa `SUPABASE_SERVICE_ROLE_KEY`.
 
+Embora este documento descreva o fluxo de homologação, a migração foi aplicada
+diretamente no projeto `taro-leituras` conforme autorização explícita. Faça
+backup e revisão antes de repetir o comando em outro ambiente.
+
 ## Ordem segura
 
 1. Crie ou selecione um projeto/branch Supabase de homologação.
