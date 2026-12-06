@@ -1,0 +1,7 @@
+project_id = "taro-leituras"
+
+[functions.nfc-admin]
+verify_jwt = true
+
+[functions.nfc-ingest]
+verify_jwt = false

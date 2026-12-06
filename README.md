@@ -8,10 +8,15 @@ Web app profissional para leituras de Tarô online: videochamada 1:1 (tarólogo 
 
 ```bash
 npm install
+npm test           # smoke tests de estrutura e segurança
+npm run typecheck
+npm run build
 npm run dev        # http://localhost:5173
 ```
 
-O arquivo `.env` já vem configurado com o projeto Supabase `taro-leituras`.
+Crie `.env` a partir de `.env.example` e preencha somente a URL e a chave pública
+(anon/publishable) do Supabase. Arquivos `.env.*`, exceto `.env.example`, não são
+versionados.
 
 ## Deploy na Vercel (primeira vez)
 
@@ -21,7 +26,9 @@ npx vercel --prod
 
 Aceite os padrões (framework Vite é detectado automaticamente). As variáveis já estão em `.env.production`, embutidas no build.
 
-Depois do primeiro deploy, rode a função `seed-cards` para copiar as 78 artes para o Supabase Storage (ver seção abaixo) — ou me peça que eu disparo.
+Depois do primeiro deploy, configure as variáveis públicas no projeto Vercel e
+valide autenticação, Storage e Realtime no ambiente de homologação antes de
+usar dados reais.
 
 ## Estrutura
 
@@ -49,6 +56,6 @@ No texto oral de cada carta (página Cartas) você pode usar:
 ## Supabase
 
 - Projeto: `taro-leituras` (`ziuhdmelctbausanmrjl`, região São Paulo)
-- Edge functions: `admin-users` (gestão de equipe), `seed-cards` (subir artes ao Storage)
+- Edge Functions usadas pelo ambiente Supabase: `admin-users` (gestão de equipe), `seed-cards` (subir artes ao Storage). O código dessas funções não está neste repositório; valide os endpoints e as variáveis no projeto Supabase antes do deploy.
 - Buckets: `cards` (público), `session-photos` (privado)
 # taro-leituras

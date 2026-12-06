@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { attachStream, getCamera, RtcSession } from '../services/webrtc'
+import { useFullscreen } from '../hooks/useFullscreen'
+
+type Stage = 'checking' | 'invalid' | 'lobby' | 'live' | 'ended'
+
+const GOOGLE_REVIEW_URL = 'https://www.google.com/maps/place/Tar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal/@-23.5707545,-46.6655141,943m/data=!3m1!1e3!4m16!1m9!3m8!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!2sTar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal!8m2!3d-23.5707545!4d-46.6629392!9m1!1b1!16s%2Fg%2F11ty7_hzsp!3m5!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!8m2!3d-23.5707545!4d-46.6629392!16s%2Fg%2F11ty7_hzsp?entry=ttu&g_ep=EgoyMDI2MDYyOS4wIKXMDSoASAFQAw%3D%3D'
+
+export default function GuestRoomPage() {
+  const { sessionId } = useParams()
+  const [params] = useSearchParams()
+  const token = params.get('t') ?? ''
+  const [stage, setStage] = useState<Stage>('checking')
+  const [info, setInfo] = useState<{ reading_type: string; client_first_name: string; room_code: string } | null>(null)
+  const [micOn, setMicOn] = useState(true)
+  const [camOn, setCamOn] = useState(true)
+  const [peerHere, setPeerHere] = useState(false)
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null)
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
+  const [joinError, setJoinError] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
+  const localRef = useRef<HTMLVideoElement>(null)
+  const remoteRef = useRef<HTMLVideoElement>(null)
+  const rtcRef = useRef<RtcSession | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const { isFull, toggle: toggleFull } = useFullscreen(stageRef)
+
+  useEffect(() => {
+    if (!sessionId || !token) { setStage('invalid'); return }
+    supabase.rpc('get_guest_session', { p_session_id: sessionId, p_token: token }).then(({ data, error }) => {
+      if (error || !data) { setStage('invalid'); return }
+      if (!data.ok) {
+        // leitura já encerrada: mostra o agradecimento (com convite à avaliação)
+        const endedReasons = new Set(['done', 'ended', 'closed', 'inactive', 'expired', 'link_inactive'])
+        setStage(endedReasons.has(String(data.reason ?? '')) ? 'ended' : 'invalid')
+        return
+      }
+      setInfo(data)
+      setStage('lobby')
+    })
+  }, [sessionId, token])
+
+  // cleanup ao sair da página
+  useEffect(() => () => {
+    rtcRef.current?.stop()
+    localStream?.getTracks().forEach(t => t.stop())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // prende os streams nos elementos de vídeo sempre que mudarem/montarem
+  useEffect(() => { attachStream(localRef.current, localStream) }, [localStream, stage])
+  useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, stage, peerHere])
+
+  const join = async () => {
+    if (joining) return
+    setJoining(true)
+    setJoinError(null)
+    try {
+      const stream = await getCamera()
+      setLocalStream(stream)
+      const rtc = new RtcSession(`${sessionId}:${token.slice(0, 12)}`, 'guest', {
+        onRemoteStream: s => setRemoteStream(s),
+        onPeerJoined: () => setPeerHere(true),
+        onPeerLeft: () => setPeerHere(false),
+      })
+      rtcRef.current = rtc
+      await rtc.start(stream)
+      rtc.onEvent('session-ended', () => {
+        stream.getTracks().forEach(t => t.stop())
+        void rtc.stop()
+        setStage('ended')
+      })
+      setStage('live')
+    } catch {
+      setJoinError('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador e tente novamente.')
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  const toggle = (kind: 'audio' | 'video') => {
+    if (!localStream) return
+    const tracks = kind === 'audio' ? localStream.getAudioTracks() : localStream.getVideoTracks()
+    tracks.forEach(t => { t.enabled = !t.enabled })
+    if (kind === 'audio') setMicOn(v => !v); else setCamOn(v => !v)
+  }
+
+  if (stage === 'checking') return <div className="login-wrap"><div className="muted">Verificando seu convite…</div></div>
+
+  if (stage === 'invalid') {
+    return (
+      <div className="login-wrap">
+        <div className="card login-card stack">
+          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+          <h2>Link inválido ou expirado</h2>
+          <p className="muted">Este convite não está mais ativo. Fale com o Tarólogo Fernandez para receber um novo link.</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (stage === 'ended') {
+    return (
+      <div className="login-wrap">
+        <div className="card login-card stack ended-card">
+          <img className="logo fade-up d1" src="/logo.png" alt="Tarólogo Fernandez" />
+          <h2 className="fade-up d2">Gratidão pela sua presença</h2>
+          <p className="muted fade-up d3">
+            Foi uma alegria realizar esta leitura com você. Espero que a experiência
+            tenha trazido clareza, acolhimento e uma nova percepção sobre o seu momento.
+          </p>
+          <p className="muted fade-up d4">
+            Deixe sua avaliação no Google contando como foi a leitura. Seu depoimento
+            ajuda outras pessoas a conhecerem meu trabalho com mais confiança.
+          </p>
+          <div className="fade-up d5">
+            <a
+              className="btn gold"
+              href={GOOGLE_REVIEW_URL}
+              target="_blank" rel="noreferrer"
+            >
+              Avaliar no Google Maps
+            </a>
+          </div>
+          <p className="muted fade-up d6" style={{ fontSize: 12.5 }}>
+            Obrigado pelo carinho e pela confiança.<br />
+            <strong>Tarólogo Patrick Fernandez</strong>
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (stage === 'lobby') {
+    return (
+      <div className="login-wrap">
+        <div className="card login-card stack">
+          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+          <div className="kicker">Tarólogo Patrick Fernandez</div>
+          <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
+          <p className="muted">Sua leitura <strong>{info?.reading_type}</strong> está pronta para começar. Ao entrar, permita o acesso à câmera e ao microfone.</p>
+          {joinError && <div className="alert err" role="alert">{joinError}</div>}
+          <button className="btn gold" onClick={join} disabled={joining}>{joining ? 'Entrando…' : 'Entrar na leitura'}</button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="guest-shell">
+      <div className="guest-header">
+        <img src="/logo.png" alt="" />
+        <div>
+          <div className="kicker">Tarólogo Patrick Fernandez</div>
+          <h2 style={{ fontSize: 22 }}>Leitura {info?.reading_type}</h2>
+        </div>
+      </div>
+      <div className="video-stage" style={{ flex: 1 }} ref={stageRef}>
+        <video ref={remoteRef} className="remote" autoPlay playsInline />
+        {(!peerHere || !remoteStream) && (
+          <div className="waiting">
+            <div style={{ fontSize: 34 }}>🔮</div>
+            <div>{peerHere ? 'Conectando o vídeo do tarólogo…' : 'Aguardando o tarólogo entrar na sala…'}</div>
+          </div>
+        )}
+        <video ref={localRef} className="local" autoPlay playsInline muted />
+        <div className="controls-bar">
+          <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
+          <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
+          <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>{isFull ? '🗗' : '⛶'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}

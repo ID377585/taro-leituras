@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.vercel
+.claude
+vite.config.ts.timestamp-*.mjs
+.pio
+supabase/.temp
+pnpm-lock.yaml
+pnpm-workspace.yaml
+skills-lock.json
+.DS_Store

@@ -1,0 +1,769 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { supabase, cardImageUrl } from '../lib/supabase'
+import { attachStream, getCamera, RtcSession } from '../services/webrtc'
+import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
+import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
+import { openingText, cardNarration, closingText } from '../services/readingText'
+import { buildSessionReport, copyToClipboard } from '../services/report'
+import { createVirtualBackgroundStream } from '../services/virtualBackground'
+import CardPicker from '../components/CardPicker'
+import AmbientPlayer from '../components/AmbientPlayer'
+import { useFullscreen } from '../hooks/useFullscreen'
+import { virtualBackgrounds } from '../data/virtualBackgrounds'
+import type { VirtualBackgroundHandle } from '../services/virtualBackground'
+import type { CardRow, ReadingType, SessionCardRow, SessionRow } from '../types'
+
+interface TpBlock { id: string; position?: number; html: string }
+
+// Abaixo desse limiar, a carta detectada pela câmera não é adicionada
+// automaticamente — o tarólogo precisa confirmar. Os 3 métodos de
+// reconhecimento (vision mark, embeddings, template) já normalizam
+// `confidence` para 0–1 e descartam internamente leituras muito fracas;
+// este valor é uma segunda barreira, pensada para o caso mais frágil
+// (embeddings logo acima do limiar interno). Ajuste conforme o uso real.
+const LOW_CONFIDENCE_THRESHOLD = 0.55
+
+interface PendingConfirmation {
+  card: CardRow
+  result: RecognitionResult
+  source: SessionCardRow['source']
+}
+
+// Escapa HTML antes de renderizar via dangerouslySetInnerHTML. O texto do
+// teleprompter mistura conteúdo cadastrado por admin (cartas, tiragens) com
+// dados digitados pelo tarólogo sobre o cliente (nome, nome da 2ª pessoa,
+// interesses) — sem isso, um nome de cliente com HTML/script vira XSS
+// armazenado, executado ao vivo dentro da sala de leitura.
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+
+const mdBold = (t: string) =>
+  t.split('**').map((chunk, i) => (i % 2 === 1 ? `<strong>${escapeHtml(chunk)}</strong>` : escapeHtml(chunk))).join('')
+
+const getVideoForFacing = async (facingMode: 'user' | 'environment') => {
+  try {
+    return await getCamera({
+      video: {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        facingMode: { exact: facingMode },
+      },
+      audio: false,
+    })
+  } catch {
+    return getCamera({
+      video: {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        facingMode: { ideal: facingMode },
+      },
+      audio: false,
+    })
+  }
+}
+
+export default function HostRoomPage() {
+  const { sessionId } = useParams()
+  const nav = useNavigate()
+
+  const [s, setS] = useState<SessionRow | null>(null)
+  const [rt, setRt] = useState<ReadingType | null>(null)
+  const [cards, setCards] = useState<CardRow[]>([])
+  const [drawn, setDrawn] = useState<SessionCardRow[]>([])
+  const [blocks, setBlocks] = useState<TpBlock[]>([])
+  const [peerHere, setPeerHere] = useState(false)
+  const [rtcState, setRtcState] = useState('novo')
+  const [micOn, setMicOn] = useState(true)
+  const [camOn, setCamOn] = useState(true)
+  const [scanning, setScanning] = useState(false)
+  const [scanMsg, setScanMsg] = useState('Reconhecimento pausado')
+  const [pending, setPending] = useState<PendingConfirmation | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [stageError, setStageError] = useState<string | null>(null)
+  const [tpOn, setTpOn] = useState(true)
+  const [tpFont, setTpFont] = useState(22)
+  const [autoScroll, setAutoScroll] = useState(false)
+  const [wpm, setWpm] = useState(140)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [ending, setEnding] = useState(false)
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null)
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
+  const [recording, setRecording] = useState(false)
+  const [recPreparing, setRecPreparing] = useState(false)
+  const [rawLocalStream, setRawLocalStream] = useState<MediaStream | null>(null)
+  const [backgroundId, setBackgroundId] = useState('')
+  const [backgroundBusy, setBackgroundBusy] = useState(false)
+  const [backgroundMsg, setBackgroundMsg] = useState('')
+  const [cameraFacing, setCameraFacing] = useState<'user' | 'environment'>('user')
+  const [cameraSwitching, setCameraSwitching] = useState(false)
+  const recRef = useRef<RecorderHandles | null>(null)
+
+  const localRef = useRef<HTMLVideoElement>(null)
+  const scanSourceRef = useRef<HTMLVideoElement>(null)
+  const remoteRef = useRef<HTMLVideoElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const { enter: enterFull, isFull, toggle: toggleFull } = useFullscreen(stageRef)
+  const tpScrollRef = useRef<HTMLDivElement>(null)
+  const rtcRef = useRef<RtcSession | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const rawStreamRef = useRef<MediaStream | null>(null)
+  const virtualBackgroundRef = useRef<VirtualBackgroundHandle | null>(null)
+  const recogRef = useRef<HybridRecognizer | null>(null)
+  const scanTimerRef = useRef<number | null>(null)
+  const scrollRaf = useRef<number | null>(null)
+
+  const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
+  const positions = rt?.positions ?? []
+  const nextPosition = useMemo(() => {
+    const used = new Set(drawn.map(d => d.position))
+    for (const p of positions) if (!used.has(p.index)) return p
+    return null
+  }, [drawn, positions])
+
+  // ---------- carga inicial ----------
+  useEffect(() => {
+    if (!sessionId) return
+    let cancel = false
+    const load = async () => {
+      const { data: sess } = await supabase.from('sessions').select('*').eq('id', sessionId).single()
+      if (cancel || !sess) return
+      const sessionRow = sess as SessionRow
+      setS(sessionRow)
+      const [{ data: t }, { data: cs }, { data: dcs }] = await Promise.all([
+        sessionRow.reading_type_id
+          ? supabase.from('reading_types').select('*').eq('id', sessionRow.reading_type_id).single()
+          : Promise.resolve({ data: null } as any),
+        supabase.from('cards').select('*').order('id'),
+        supabase.from('session_cards').select('*').eq('session_id', sessionId).order('position'),
+      ])
+      if (cancel) return
+      const readingType = (t as ReadingType) ?? null
+      const allCards = (cs as CardRow[]) ?? []
+      const drawnRows = (dcs as SessionCardRow[]) ?? []
+      setRt(readingType)
+      setCards(allCards)
+      setDrawn(drawnRows)
+
+      // teleprompter inicial: abertura + cartas já reveladas
+      const cardMap = new Map(allCards.map(c => [c.id, c]))
+      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '')) }]
+      for (const dc of drawnRows) {
+        const card = cardMap.get(dc.card_id)
+        if (!card) continue
+        const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
+        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos)) })
+      }
+      setBlocks(init)
+
+      // reconhecimento
+      const recog = new HybridRecognizer(allCards.map(c => ({ cardId: c.id, url: cardImageUrl(c) })))
+      recogRef.current = recog
+      void recog.warmupTemplates()
+    }
+    void load()
+    return () => { cancel = true }
+  }, [sessionId])
+
+  // ---------- vídeo ----------
+  useEffect(() => {
+    if (!s) return
+    let disposed = false
+    const boot = async () => {
+      setStageError(null)
+      try {
+        const stream = await getCamera()
+        if (disposed) { stream.getTracks().forEach(t => t.stop()); return }
+        rawStreamRef.current = stream
+        streamRef.current = stream
+        setRawLocalStream(stream)
+        setLocalStream(stream)
+        const rtc = new RtcSession(`${s.id}:${s.guest_token.slice(0, 12)}`, 'host', {
+          onRemoteStream: st => setRemoteStream(st),
+          onPeerJoined: () => setPeerHere(true),
+          onPeerLeft: () => setPeerHere(false),
+          onState: st => setRtcState(st),
+        })
+        rtcRef.current = rtc
+        await rtc.start(stream)
+      } catch {
+        if (!disposed) setStageError('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador e tente recarregar a página.')
+      }
+    }
+    void boot()
+    return () => {
+      disposed = true
+      if (recRef.current) { void recRef.current.stop(); recRef.current = null }
+      virtualBackgroundRef.current?.stop()
+      rtcRef.current?.stop()
+      rawStreamRef.current?.getTracks().forEach(t => t.stop())
+      stageRef.current?.classList.remove('fs-fake')
+      document.body.style.overflow = ''
+      if (scanTimerRef.current) window.clearInterval(scanTimerRef.current)
+      if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current)
+    }
+  }, [s?.id])
+
+  // mobile: entra automaticamente em tela cheia ao abrir a sala
+  const autoFsDone = useRef(false)
+  useEffect(() => {
+    if (!s || autoFsDone.current) return
+    const isMobile = window.matchMedia('(max-width: 960px), (pointer: coarse)').matches
+    if (isMobile) {
+      autoFsDone.current = true
+      window.setTimeout(() => { if (!isFull) void enterFull({ forceFallback: true }) }, 350)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.id])
+
+  // prende streams nos elementos de vídeo sempre que mudarem/montarem
+  useEffect(() => { attachStream(localRef.current, localStream) }, [localStream, s?.id])
+  useEffect(() => { attachStream(scanSourceRef.current, rawLocalStream) }, [rawLocalStream, s?.id])
+  useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, peerHere, s?.id])
+
+  // O leitor NFC insere a carta no banco por trigger. A sala apenas observa o
+  // INSERT Realtime e atualiza sua UI; não chama insertDrawnCard, evitando uma
+  // segunda inserção da mesma carta.
+  useEffect(() => {
+    if (!s?.id) return
+    const channel = supabase.channel(`nfc-session:${s.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'session_cards',
+        filter: `session_id=eq.${s.id}`,
+      }, payload => {
+        const row = payload.new as SessionCardRow
+        if (row.source !== 'nfc') return
+        setDrawn(prev => prev.some(item => item.id === row.id)
+          ? prev
+          : [...prev, row].sort((a, b) => a.position - b.position))
+        const card = cardById.get(row.card_id)
+        if (!card) return
+        setBlocks(prev => prev.some(block => block.id === row.id)
+          ? prev
+          : [...prev, {
+            id: row.id,
+            position: row.position,
+            html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null)),
+          }])
+        setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
+      })
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [s, cardById, positions])
+
+  useEffect(() => {
+    const raw = rawStreamRef.current
+    if (!raw) return
+    let cancel = false
+
+    const applyBackground = async () => {
+      setBackgroundMsg('')
+      virtualBackgroundRef.current?.stop()
+      virtualBackgroundRef.current = null
+
+      if (!backgroundId) {
+        streamRef.current = raw
+        setLocalStream(raw)
+        await rtcRef.current?.replaceLocalStream(raw)
+        return
+      }
+
+      const bg = virtualBackgrounds.find(b => b.id === backgroundId)
+      if (!bg) return
+      setBackgroundBusy(true)
+      setBackgroundMsg('Preparando recorte de fundo…')
+      try {
+        const handle = await createVirtualBackgroundStream(raw, bg.src, bg.type)
+        if (cancel) { handle.stop(); return }
+        virtualBackgroundRef.current = handle
+        streamRef.current = handle.stream
+        setLocalStream(handle.stream)
+        await rtcRef.current?.replaceLocalStream(handle.stream)
+        setBackgroundMsg(`Fundo ativo: ${bg.name}`)
+      } catch (err) {
+        if (cancel) return
+        streamRef.current = raw
+        setLocalStream(raw)
+        await rtcRef.current?.replaceLocalStream(raw)
+        const detail = err instanceof Error ? err.message : 'erro desconhecido'
+        setBackgroundMsg(`Não foi possível ativar o fundo virtual: ${detail}`)
+      } finally {
+        if (!cancel) setBackgroundBusy(false)
+      }
+    }
+
+    void applyBackground()
+    return () => { cancel = true }
+  }, [backgroundId, rawLocalStream])
+
+  // ---------- gravação da consulta (somente tarólogo) ----------
+  const stopRecording = useCallback(async (autoDownload = true) => {
+    const rec = recRef.current
+    if (!rec) return
+    recRef.current = null
+    setRecording(false)
+    const { blob, ext } = await rec.stop()
+    if (autoDownload && s) {
+      const date = new Date().toISOString().slice(0, 10)
+      const person = (s.client_name || 'consulta').normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      downloadBlob(blob, `consulta-${date}-${person}-1080x1920.${ext}`)
+    }
+  }, [s])
+
+  const toggleRecording = useCallback(() => {
+    if (recording) { void stopRecording(true); return }
+    if (!localRef.current || !remoteRef.current) return
+    setRecPreparing(true)
+    setStageError(null)
+    try {
+      recRef.current = startSessionRecording({
+        localVideo: localRef.current,
+        remoteVideo: remoteRef.current,
+        localStream,
+        remoteStream,
+        title: `${s?.reading_type_name ?? 'Leitura de Tarô'} • ${new Date().toLocaleDateString('pt-BR')}`,
+      })
+      setRecording(true)
+    } catch {
+      setStageError('Não foi possível iniciar a gravação neste navegador.')
+    } finally {
+      setRecPreparing(false)
+    }
+  }, [recording, localStream, remoteStream, s?.reading_type_name, stopRecording])
+
+  // ---------- reconhecimento contínuo ----------
+
+  /** Inserção efetiva na tiragem — usada tanto pelo caminho automático
+   *  (alta confiança / confirmado pelo tarólogo) quanto pela seleção manual. */
+  const insertDrawnCard = useCallback(async (
+    card: CardRow,
+    isReversed: boolean,
+    source: SessionCardRow['source'],
+    confidence: number,
+  ) => {
+    if (!s || !nextPosition) return
+    const { data, error } = await supabase.from('session_cards').insert({
+      session_id: s.id,
+      position: nextPosition.index,
+      card_id: card.id,
+      is_reversed: isReversed,
+      source,
+      confidence,
+    }).select().single()
+    if (error || !data) return
+    const row = data as SessionCardRow
+    setDrawn(prev => [...prev, row].sort((a, b) => a.position - b.position))
+    setBlocks(prev => [...prev, {
+      id: row.id,
+      position: row.position,
+      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition)),
+    }])
+    setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — posição ${nextPosition.index}`)
+  }, [s, nextPosition])
+
+  const confirmCard = useCallback(async (result: RecognitionResult) => {
+    if (!s || !nextPosition) return
+    const card = cardById.get(result.cardId)
+    if (!card) return
+    // evita duplicar a mesma carta na tiragem
+    if (drawn.some(d => d.card_id === result.cardId)) {
+      setScanMsg(`${card.name} já está na mesa — mostre a próxima carta`)
+      return
+    }
+    const source: SessionCardRow['source'] = result.source === 'template' ? 'template' : 'camera'
+
+    // baixa confiança: pausa a detecção e exige confirmação do tarólogo
+    // antes de gravar a carta na tiragem (evita erro silencioso ao vivo).
+    if (result.confidence < LOW_CONFIDENCE_THRESHOLD) {
+      setScanning(false)
+      setPending({ card, result, source })
+      setScanMsg(`Confiança baixa (${Math.round(result.confidence * 100)}%) — confirme a carta detectada`)
+      return
+    }
+
+    await insertDrawnCard(card, result.isReversed, source, result.confidence)
+  }, [s, nextPosition, cardById, drawn, insertDrawnCard])
+
+  const acceptPending = useCallback(async () => {
+    if (!pending) return
+    const { card, result, source } = pending
+    setPending(null)
+    await insertDrawnCard(card, result.isReversed, source, result.confidence)
+  }, [pending, insertDrawnCard])
+
+  const rejectPending = useCallback(() => {
+    setPending(null)
+    setScanMsg('Detecção descartada — mostre a carta novamente ou escolha manualmente')
+    recogRef.current?.reset()
+  }, [])
+
+  useEffect(() => {
+    if (!scanning) {
+      if (scanTimerRef.current) { window.clearInterval(scanTimerRef.current); scanTimerRef.current = null }
+      return
+    }
+    setScanMsg('Procurando carta na câmera…')
+    recogRef.current?.reset()
+    scanTimerRef.current = window.setInterval(async () => {
+      const video = localRef.current
+      const sourceVideo = scanSourceRef.current?.srcObject ? scanSourceRef.current : video
+      const recog = recogRef.current
+      if (!sourceVideo || !recog) return
+      const hit = await recog.scan(sourceVideo)
+      if (hit) await confirmCard(hit)
+    }, 650)
+    return () => { if (scanTimerRef.current) window.clearInterval(scanTimerRef.current) }
+  }, [scanning, confirmCard])
+
+  // para automaticamente quando a tiragem completa
+  useEffect(() => {
+    if (!nextPosition && positions.length > 0 && scanning) {
+      setScanning(false)
+      setScanMsg('Tiragem completa ✨')
+    }
+  }, [nextPosition, positions.length, scanning])
+
+  // ---------- teleprompter: rolagem automática ----------
+  useEffect(() => {
+    if (!autoScroll) {
+      if (scrollRaf.current) { cancelAnimationFrame(scrollRaf.current); scrollRaf.current = null }
+      return
+    }
+    let last = performance.now()
+    let pos = tpScrollRef.current?.scrollTop ?? 0 // posição em float (mobile arredonda scrollTop)
+    const step = (now: number) => {
+      const el = tpScrollRef.current
+      if (el) {
+        // se o tarólogo arrastou com o dedo, ressincroniza com a posição real
+        if (Math.abs(el.scrollTop - pos) > 40) pos = el.scrollTop
+        // ~5.2 palavras por linha média; converte WPM em px/s conforme fonte
+        const lineHeight = tpFont * 1.55
+        const pxPerSec = (wpm / 60 / 5.2) * lineHeight
+        const max = el.scrollHeight - el.clientHeight
+        pos = Math.min(max, pos + (pxPerSec * (now - last)) / 1000)
+        // 'auto' = instantâneo: ignora qualquer scroll suave (que trava o iOS)
+        el.scrollTo({ top: pos, behavior: 'auto' })
+      }
+      last = now
+      scrollRaf.current = requestAnimationFrame(step)
+    }
+    scrollRaf.current = requestAnimationFrame(step)
+    return () => { if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current) }
+  }, [autoScroll, wpm, tpFont])
+
+  // Ao entrar carta nova, o texto é ADICIONADO ao final sem mexer na rolagem:
+  // a leitura continua exatamente de onde está (manual ou automática).
+
+  const manualPick = async (card: CardRow, isReversed: boolean) => {
+    setPickerOpen(false)
+    await insertDrawnCard(card, isReversed, 'manual', 1)
+  }
+
+  const removeCard = async (row: SessionCardRow) => {
+    await supabase.from('session_cards').delete().eq('id', row.id)
+    setDrawn(prev => prev.filter(d => d.id !== row.id))
+    setBlocks(prev => prev.filter(b => b.id !== row.id))
+  }
+
+  const toggleTrack = (kind: 'audio' | 'video') => {
+    const st = streamRef.current
+    if (!st) return
+    const tracks = kind === 'audio' ? st.getAudioTracks() : st.getVideoTracks()
+    tracks.forEach(t => { t.enabled = !t.enabled })
+    if (kind === 'video') rawStreamRef.current?.getVideoTracks().forEach(t => { t.enabled = !t.enabled })
+    if (kind === 'audio') setMicOn(v => !v); else setCamOn(v => !v)
+  }
+
+  const flipCamera = async () => {
+    if (cameraSwitching) return
+    const currentRaw = rawStreamRef.current
+    if (!currentRaw) return
+    const nextFacing = cameraFacing === 'user' ? 'environment' : 'user'
+    setCameraSwitching(true)
+    setStageError(null)
+    try {
+      const nextVideoOnly = await getVideoForFacing(nextFacing)
+      const nextVideoTrack = nextVideoOnly.getVideoTracks()[0]
+      if (!nextVideoTrack) throw new Error('Câmera indisponível')
+      nextVideoTrack.enabled = camOn
+
+      currentRaw.getVideoTracks().forEach(t => t.stop())
+      const nextRaw = new MediaStream([
+        nextVideoTrack,
+        ...currentRaw.getAudioTracks(),
+      ])
+      rawStreamRef.current = nextRaw
+      setRawLocalStream(nextRaw)
+      setCameraFacing(nextFacing)
+      setBackgroundMsg(backgroundId ? 'Reaplicando fundo na nova câmera…' : '')
+    } catch {
+      setStageError('Não foi possível alternar a câmera neste dispositivo.')
+    } finally {
+      setCameraSwitching(false)
+    }
+  }
+
+  const endSession = async () => {
+    if (!s || ending) return
+    if (!window.confirm('Encerrar a leitura? O guest link será desativado e o relatório final será gerado.')) return
+    setEnding(true)
+    // finaliza a gravação (se ativa) e baixa o vídeo automaticamente
+    if (recRef.current) await stopRecording(true)
+    const closing = closingText(s)
+    setBlocks(prev => [...prev, { id: 'close', html: mdBold(closing) }])
+    const report = buildSessionReport(s, drawn, cardById, rt)
+    await supabase.from('sessions').update({
+      status: 'done', ended_at: new Date().toISOString(),
+      guest_link_active: false, report_text: report,
+    }).eq('id', s.id)
+    rtcRef.current?.notify('session-ended')
+    setTimeout(() => nav(`/historico/${s.id}`), 900)
+  }
+
+  if (!s) return <div className="login-wrap"><div className="muted">Abrindo sala…</div></div>
+
+  const guestLink = `${window.location.origin}/sala/${s.id}?t=${s.guest_token}`
+
+  return (
+    <div className="page" style={{ maxWidth: 1400 }}>
+      <header className="topbar" style={{ position: 'static' }}>
+        <div className="brand">
+          <img src="/logo.png" alt="" />
+          <div>
+            <div className="kicker">Sala {s.room_code} • {s.reading_type_name}</div>
+            <h1 style={{ fontSize: 19 }}>{s.client_name}{s.second_person_name ? ` & ${s.second_person_name}` : ''}</h1>
+          </div>
+        </div>
+        <span className={`badge ${peerHere ? 'live' : 'off'}`}>{peerHere ? 'Consulente na sala' : 'Aguardando consulente'}</span>
+        <span className="badge gold">{rtcState === 'connected' ? 'Vídeo conectado' : `Conexão: ${rtcState}`}</span>
+        <button className="btn ghost sm" onClick={async () => { setLinkCopied(await copyToClipboard(guestLink)); setTimeout(() => setLinkCopied(false), 2000) }}>
+          {linkCopied ? '✓ Copiado' : 'Copiar guest link'}
+        </button>
+        <button className="btn ghost sm" onClick={() => nav('/')}>← Painel</button>
+      </header>
+
+      <div className="room-shell">
+        {/* ---------- Palco de vídeo + teleprompter ---------- */}
+        <div className="video-stage" ref={stageRef}>
+          <video ref={remoteRef} className="remote" autoPlay playsInline />
+          {!peerHere && (
+            <div className="waiting">
+              <div style={{ fontSize: 34 }}>🕯️</div>
+              <div>Aguardando {s.client_name.split(' ')[0]} entrar pelo guest link…</div>
+            </div>
+          )}
+
+          {tpOn && (
+            <div className="tp-overlay">
+              <div className="tp-toolbar">
+                <button className={autoScroll ? 'on' : ''} onClick={() => setAutoScroll(v => !v)}>{autoScroll ? '⏸ Pausar rolagem' : '▶ Rolagem automática'}</button>
+                <span className="sp">Velocidade</span>
+                <button onClick={() => setWpm(w => Math.max(70, w - 15))}>−</button>
+                <span className="sp">{wpm} wpm</span>
+                <button onClick={() => setWpm(w => Math.min(280, w + 15))}>+</button>
+                <span className="sp">Fonte</span>
+                <button onClick={() => setTpFont(f => Math.max(15, f - 2))}>A−</button>
+                <button onClick={() => setTpFont(f => Math.min(40, f + 2))}>A+</button>
+                <button onClick={() => setTpOn(false)}>Ocultar</button>
+                <span className="tp-spacer" />
+                <button
+                  className="tp-icon-btn"
+                  onClick={flipCamera}
+                  disabled={cameraSwitching}
+                  title={cameraFacing === 'user' ? 'Usar câmera traseira' : 'Usar câmera frontal'}
+                >
+                  {cameraSwitching ? '…' : '🔄'}
+                </button>
+              </div>
+              <div className="tp-scroll" ref={tpScrollRef} style={{ ['--tp-font' as any]: `${tpFont}px` }}>
+                {blocks.map(b => (
+                  <div key={b.id}>
+                    {typeof b.position === 'number' && (
+                      <p className="tp-pos">— Posição {b.position} —</p>
+                    )}
+                    {b.html.split('\n\n').map((par, i) => (
+                      <p key={i} dangerouslySetInnerHTML={{ __html: par }} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!tpOn && (
+            <button className="btn sm gold" style={{ position: 'absolute', top: 12, right: 12, zIndex: 7 }} onClick={() => setTpOn(true)}>
+              Mostrar teleprompter
+            </button>
+          )}
+
+          <video ref={localRef} className="local" autoPlay playsInline muted />
+          <video ref={scanSourceRef} style={{ display: 'none' }} autoPlay playsInline muted />
+
+          <div className="controls-bar">
+            <div className="ctrl-group">
+              <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggleTrack('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
+              <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggleTrack('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
+              <button
+                className={`ctrl ${recording ? 'off' : ''}`}
+                onClick={toggleRecording}
+                disabled={recPreparing}
+                title={recording ? 'Parar gravação e baixar vídeo' : 'Gravar consulta (1080x1920)'}
+              >
+                {recording ? '⏺' : '🎬'}
+              </button>
+            </div>
+            <div className="ctrl-group">
+              <button
+                className={`ctrl ${scanning ? 'on-gold' : ''}`}
+                onClick={() => setScanning(v => !v)}
+                disabled={!nextPosition}
+                title={scanning ? 'Parar detecção de carta' : 'Detectar carta na câmera'}
+              >
+                🃏
+              </button>
+              <button
+                className="ctrl"
+                onClick={() => setPickerOpen(true)}
+                disabled={!nextPosition}
+                title="Escolher carta manualmente"
+              >
+                ✋
+              </button>
+              <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>
+                {isFull ? '🗗' : '⛶'}
+              </button>
+              <button className="ctrl end" onClick={endSession} disabled={ending}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
+            </div>
+          </div>
+          {recording && (
+            <div className="stage-tag" style={{ top: 'auto', bottom: 76, left: 12, background: 'rgba(235,34,63,0.85)' }}>
+              ⏺ GRAVANDO — o download começa ao parar/encerrar
+            </div>
+          )}
+          {scanning && (
+            <div className="stage-tag" style={{ top: 'auto', bottom: 76, right: 12, left: 'auto', background: 'rgba(250,175,24,0.92)', color: '#402c00' }}>
+              🃏 {scanMsg}
+            </div>
+          )}
+
+          {stageError && (
+            <div className="stage-alert alert err" role="alert">
+              <span style={{ flex: 1 }}>{stageError}</span>
+              <button className="btn ghost sm" onClick={() => setStageError(null)}>Fechar</button>
+            </div>
+          )}
+
+          {pending && (
+            <div className="confirm-banner" role="alert" style={stageError ? { top: 84 } : undefined}>
+              <img
+                className="confirm-thumb"
+                src={cardImageUrl(pending.card)}
+                alt=""
+                style={pending.result.isReversed ? { transform: 'rotate(180deg)' } : undefined}
+              />
+              <div className="confirm-info">
+                <div className="confirm-title">
+                  Confirmar carta? <strong>{pending.card.name}{pending.result.isReversed ? ' (invertida)' : ''}</strong>
+                </div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  Confiança da detecção: {Math.round(pending.result.confidence * 100)}%. Confirme se estiver correta ou escolha manualmente.
+                </div>
+                <div className="confirm-actions">
+                  <button className="btn sm gold" onClick={acceptPending}>✓ Confirmar</button>
+                  <button className="btn ghost sm" onClick={rejectPending}>Não é essa</button>
+                  <button className="btn ghost sm" onClick={() => { setPending(null); setPickerOpen(true) }}>Escolher manualmente</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* dentro do palco para funcionar também em tela cheia nativa */}
+          {pickerOpen && <CardPicker cards={cards} onClose={() => setPickerOpen(false)} onPick={manualPick} />}
+        </div>
+
+        {/* ---------- Painel lateral ---------- */}
+        <aside className="side-panel">
+          <div className="card stack" style={{ padding: 18 }}>
+            <div>
+              <div className="kicker">Filtro de fundo</div>
+              <h2 style={{ fontSize: 20 }}>Fundo virtual</h2>
+            </div>
+            <div className="bg-picker">
+              <button
+                className={`bg-option ${!backgroundId ? 'sel' : ''}`}
+                onClick={() => setBackgroundId('')}
+                disabled={backgroundBusy}
+              >
+                <span className="bg-none">Sem filtro</span>
+                <strong>Original</strong>
+              </button>
+              {virtualBackgrounds.map(bg => (
+                <button
+                  key={bg.id}
+                  className={`bg-option ${backgroundId === bg.id ? 'sel' : ''}`}
+                  onClick={() => setBackgroundId(bg.id)}
+                  disabled={backgroundBusy}
+                >
+                  {bg.type === 'video'
+                    ? <video src={bg.src} muted playsInline loop autoPlay preload="metadata" />
+                    : <img src={bg.src} alt="" />}
+                  <strong>{bg.name}</strong>
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ fontSize: 12 }}>
+              O recorte preserva o tarólogo e troca apenas o fundo. Se for usar reconhecimento de cartas, o sistema continua lendo a câmera original.
+            </p>
+            {backgroundMsg && <div className={`detect-status ${backgroundBusy ? 'scanning' : ''}`}>{backgroundMsg}</div>}
+          </div>
+
+          <div className="card stack" style={{ padding: 18 }}>
+            <div className="session-row">
+              <div className="grow">
+                <div className="kicker">Reconhecimento</div>
+                <h2 style={{ fontSize: 20 }}>Cartas na câmera</h2>
+              </div>
+            </div>
+            <div className={`detect-status ${scanning ? 'scanning' : ''}`}>{scanMsg}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className={`btn sm ${scanning ? 'danger' : 'gold'}`} onClick={() => setScanning(v => !v)} disabled={!nextPosition}>
+                {scanning ? '⏹ Parar detecção' : '📷 Detectar carta'}
+              </button>
+              <button className="btn ghost sm" onClick={() => setPickerOpen(true)} disabled={!nextPosition}>✋ Escolher manualmente</button>
+            </div>
+            <p className="muted" style={{ fontSize: 12 }}>
+              Mostre a carta para a SUA câmera, bem iluminada e de frente. Vision Mark primeiro; se não achar, o sistema compara com as artes oficiais. Você sempre pode corrigir manualmente.
+            </p>
+          </div>
+
+          <div className="card stack" style={{ padding: 18 }}>
+            <div className="kicker">Tiragem — {drawn.length}/{positions.length || '?'}</div>
+            <div className="spread-track">
+              {positions.map(p => {
+                const dc = drawn.find(d => d.position === p.index)
+                const card = dc ? cardById.get(dc.card_id) : null
+                const isCurrent = nextPosition?.index === p.index
+                return (
+                  <div key={p.index} className={`pos-chip ${dc ? 'filled' : ''} ${isCurrent ? 'current' : ''}`}>
+                    <span className="n">{p.index}</span>
+                    {card && <img src={cardImageUrl(card)} alt="" style={dc!.is_reversed ? { transform: 'rotate(180deg)' } : undefined} />}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 600 }}>{p.name}</div>
+                      <div className="muted" style={{ fontSize: 11.5 }}>
+                        {card ? <>{card.name}{dc!.is_reversed && <span className="rev"> • INVERTIDA</span>}</> : p.description}
+                      </div>
+                    </div>
+                    {dc && <button className="btn ghost sm" style={{ padding: '3px 10px' }} title="Remover" onClick={() => removeCard(dc)}>✕</button>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <AmbientPlayer compact />
+
+    </div>
+  )
+}
