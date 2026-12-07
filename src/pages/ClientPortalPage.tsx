@@ -3,13 +3,20 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 
+type BookingEvent = { id:string; event_type:string; created_at:string }
 type Booking = {
  id: string; client_name: string; status: string; payment_status: string; created_at: string;
  consultation_slots: { starts_at: string; ends_at: string; price_cents: number } | null
+ consultation_booking_events?: BookingEvent[]
 }
 const formatDate = (d: string) => new Intl.DateTimeFormat('pt-BR', {
  dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
 }).format(new Date(d))
+const eventLabel = (event:string) => ({
+ requested:'Solicitação criada', confirmed:'Consulta confirmada', canceled:'Consulta cancelada',
+ completed:'Consulta concluída', payment_pending:'Pagamento iniciado',
+ paid:'Pagamento confirmado', refunded:'Pagamento estornado',
+} as Record<string,string>)[event] || event
 
 export default function ClientPortalPage() {
  const { session, signOut } = useAuth()
@@ -19,12 +26,13 @@ export default function ClientPortalPage() {
  const [email, setEmail] = useState('')
  const [sent, setSent] = useState(false)
  const [payingId, setPayingId] = useState('')
+
  useEffect(() => {
   if (!session) return
   let alive = true
   const load = () => {
     void supabase.from('consultation_bookings')
-      .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents)')
+      .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents),consultation_booking_events(id,event_type,created_at)')
       .eq('client_user_id', session.user.id).order('created_at', { ascending: false })
       .then(({ data, error }) => {
         if (!alive) return
@@ -46,11 +54,13 @@ export default function ClientPortalPage() {
     void supabase.removeChannel(channel)
   }
  }, [session?.user.id])
+
  const downloadCalendar = (b: Booking) => {
   const starts = b.consultation_slots?.starts_at
+  const ends = b.consultation_slots?.ends_at
   if (!starts) return
   const start = new Date(starts)
-  const end = new Date(start.getTime() + 60*60*1000)
+  const end = ends ? new Date(ends) : new Date(start.getTime() + 60*60*1000)
   const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
   const calendar = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Taro Leituras//pt-BR','BEGIN:VEVENT',
     'UID:'+b.id+'@taro-leituras.vercel.app','DTSTAMP:'+fmt(new Date()),'DTSTART:'+fmt(start),
@@ -62,8 +72,9 @@ export default function ClientPortalPage() {
   a.href = url; a.download = 'consulta-taro.ics'; a.click()
   URL.revokeObjectURL(url)
  }
+
  const checkoutTest = async (id: string) => {
-  setPayingId(id);setError('')
+  setPayingId(id); setError('')
   const {data,error} = await supabase.functions.invoke('consultation-checkout',{body:{booking_id:id}})
   setPayingId('')
   if(error || !data?.url){setError('Checkout de testes indisponível. Nenhuma cobrança foi realizada.');return}
@@ -73,6 +84,15 @@ export default function ClientPortalPage() {
    window.location.assign(url.toString())
   }catch{setError('A página de pagamento retornada é inválida.')}
  }
+
+ const cancelBooking = async (b: Booking) => {
+  if (!window.confirm('Cancelar esta consulta? Essa ação não confirma estorno de pagamentos.')) return
+  setBusy(true); setError('')
+  const {error} = await supabase.from('consultation_bookings').update({status:'canceled'}).eq('id',b.id)
+  setBusy(false)
+  if(error) setError('Não foi possível cancelar. Consulte o profissional, especialmente se houver pagamento confirmado.')
+ }
+
  const signIn = async (e: React.FormEvent) => {
   e.preventDefault(); setBusy(true); setError('')
   const {error} = await supabase.auth.signInWithOtp({email:email.trim(),
@@ -81,6 +101,7 @@ export default function ClientPortalPage() {
   if (error) setError('Não foi possível enviar o link de acesso.')
   else setSent(true)
  }
+
  return <main className="public-site public-content">
   <header className="public-header">
    <Link to="/inicio" className="public-brand"><img src="/logo.png" alt="" /><span><strong>Patrick Fernandez</strong><small>Tarô Leituras</small></span></Link>
@@ -103,12 +124,20 @@ export default function ClientPortalPage() {
     <p><strong>Nome:</strong> {item.client_name}</p>
     <p><strong>Pagamento:</strong> {item.payment_status==='paid'?'Confirmado':'Ainda não realizado'}</p>
     <p className="muted">Para alterar o horário, entre em contato com o profissional. Não realize transferências para pessoas desconhecidas.</p>
+    {(item.consultation_booking_events?.length ?? 0)>0 && <div className="booking-timeline" aria-label="Histórico da consulta">
+      {[...(item.consultation_booking_events ?? [])].sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(ev=>
+        <div className="booking-timeline-item" key={ev.id}><span className="booking-timeline-dot"/><div><strong>{eventLabel(ev.event_type)}</strong><small>{formatDate(ev.created_at)}</small></div></div>
+      )}
+    </div>}
+    {(item.status==='requested'||item.status==='confirmed') && item.payment_status!=='paid'
+      && item.consultation_slots?.starts_at
+      && new Date(item.consultation_slots.starts_at).getTime()-Date.now()>2*60*60*1000
+      && <button className="btn ghost sm" disabled={busy} onClick={()=>void cancelBooking(item)}>Cancelar minha consulta</button>}
     {item.status==='confirmed' && <button className="btn ghost sm" onClick={()=>downloadCalendar(item)}>Adicionar à minha agenda</button>}
     {item.status==='confirmed' && item.payment_status!=='paid'
      && import.meta.env.VITE_TARO_STRIPE_TEST_CHECKOUT_ENABLED==='true'
      && <button className="btn gold sm" disabled={payingId===item.id}
        onClick={()=>void checkoutTest(item.id)}>{payingId===item.id?'Abrindo Stripe…':'Pagar no Stripe — AMBIENTE DE TESTE'}</button>}
-
    </article>)}
   </section>}
   {error&&<div className="alert err" role="alert">{error}</div>}
