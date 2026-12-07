@@ -91,7 +91,7 @@ export default function ClientPortalPage(){
   const fmt=(d:Date)=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z')
   const calendar=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Taro Leituras//pt-BR','BEGIN:VEVENT',
    'UID:'+booking.id+'@taro-leituras.vercel.app','DTSTAMP:'+fmt(new Date()),'DTSTART:'+fmt(start),'DTEND:'+fmt(end),
-   'SUMMARY:Consulta de Tarô com Patrick Fernandez','DESCRIPTION:Acesse sua área do consulente para entrar na sala.',
+   'SUMMARY:Consulta de Tarô','DESCRIPTION:Acesse sua área do consulente para entrar na sala.',
    'END:VEVENT','END:VCALENDAR'].join('\r\n')
   const file=new Blob([calendar],{type:'text/calendar;charset=utf-8'})
   const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='consulta-taro.ics';a.click();URL.revokeObjectURL(url)
@@ -180,7 +180,7 @@ export default function ClientPortalPage(){
      <p>Acompanhe aprovação, pagamento, acesso à sala, consentimento de gravação e os materiais que forem compartilhados com você.</p>
      <div className="pf-banner-meta"><span>Reservas</span><span>Sala segura</span><span>Histórico</span></div>
     </div>
-    <div className="pf-banner-photo" aria-hidden="true"><img src={brandAssets.reading} alt="" width={810} height={1080} data-parallax/></div>
+    <div className="pf-banner-photo" aria-hidden="true"><img src={brandAssets.primary} alt="" width={810} height={1080} data-parallax/></div>
    </div>
   </section>
 
@@ -190,7 +190,7 @@ export default function ClientPortalPage(){
      <span className="pf-overline">SUA EXPERIÊNCIA CONTINUA AQUI</span><h2>Um espaço só seu, com todo cuidado.</h2>
      <p>Entre com seu e-mail para acompanhar solicitações, consultas confirmadas e materiais compartilhados.</p>
      <div className="pf-feature-points"><span>Acesso sem senha</span><span>Privacidade</span><span>Informações organizadas</span></div>
-     <div className="pf-portal-photo"><img src={brandAssets.portrait} alt="Patrick Fernandez em seu espaço de atendimento" width={810} height={1080} loading="lazy" decoding="async" data-parallax/></div>
+     <div className="pf-portal-photo"><img src={brandAssets.secondary} alt="Ambiente visual ligado ao tarô e às práticas oraculares" width={810} height={1080} loading="lazy" decoding="async" data-parallax/></div>
     </div>
     <div className="pf-portal-auth" data-reveal data-delay="1">
      <div className="pf-step-tag"><span>✦</span> ACESSO SEGURO</div><h2>Entre na sua área.</h2>
@@ -251,7 +251,7 @@ export default function ClientPortalPage(){
         {[...(item.consultation_booking_events??[])].sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(event=><div className="pf-timeline-item" key={event.id}><i aria-hidden="true"/><strong>{eventLabel(event.event_type)}</strong><small>{formatDate(event.created_at)}</small></div>)}
        </div>
       </div>
-      {item.shared_at&&item.shared_summary&&<div className="pf-client-timeline"><h4>Resumo compartilhado pelo Patrick</h4><p style={{whiteSpace:'pre-wrap'}}>{item.shared_summary}</p></div>}
+      {item.shared_at&&item.shared_summary&&<div className="pf-client-timeline"><h4>Resumo compartilhado pelo profissional</h4><p style={{whiteSpace:'pre-wrap'}}>{item.shared_summary}</p></div>}
       {item.status==='completed'&&!review&&<div className="pf-client-timeline">
        <h4>Como foi sua experiência?</h4>
        <div className="pf-review-stars" role="group" aria-label="Avaliação de 1 a 5 estrelas">
