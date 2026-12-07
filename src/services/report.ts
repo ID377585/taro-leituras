@@ -13,7 +13,7 @@ export function buildSessionReport(
   readingType: ReadingType | null,
 ): string {
   const lines: string[] = []
-  lines.push('LEITURA DE TARÔ — TARÓLOGO PATRICK FERNANDEZ')
+  lines.push('LEITURA DE TARÔ — TARÔ LEITURAS')
   lines.push('='.repeat(48))
   lines.push('')
   lines.push('DADOS DO ATENDIMENTO')
@@ -51,8 +51,8 @@ export function buildSessionReport(
   lines.push(closingText(s))
   lines.push('')
   lines.push('='.repeat(48))
-  lines.push('Tarólogo Patrick Fernandez • +20 anos iluminando caminhos')
-  lines.push('Tarô do Amor • São Paulo & Online • www.tarologofernandez.com')
+  lines.push('Relatório profissional de atendimento')
+  lines.push('Documento gerado pela plataforma Tarô Leituras')
   return lines.join('\n')
 }
 
@@ -119,7 +119,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setTextColor(255, 255, 255)
   doc.setFont('times', 'bold')
   doc.setFontSize(16)
-  doc.text('Tarólogo Patrick Fernandez', margin, 11)
+  doc.text('Tarô Leituras', margin, 11)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
   doc.setTextColor(252, 245, 208)
