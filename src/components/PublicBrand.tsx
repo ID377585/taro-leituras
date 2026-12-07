@@ -3,10 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import '../styles/fernandez-public.css'
 
 export const brandAssets = {
-  portrait: '/branding/wix/patrick-portrait.jpg',
-  reading: '/branding/wix/patrick-reading.jpg',
-  orchid: '/branding/wix/orchid.png',
-  orchidWide: '/branding/wix/orchid-wide.png',
+  primary: '/backgrounds/indigo-aesthetic.jpg',
+  secondary: '/backgrounds/ceu-estrelado.jpg',
   tarot: '/branding/wix/tarot-symbol.png',
 }
 
@@ -79,20 +77,21 @@ export function usePublicScrollEffects() {
 export function PublicBrandHeader({ compact = false }: { compact?: boolean }) {
   const location = useLocation()
   const isHome = location.pathname === '/' || location.pathname === '/inicio'
-  const isBook = location.pathname === '/reservar'
   const isPortal = location.pathname === '/consulente'
+  const isLogin = location.pathname === '/login'
   return <header className={'pf-header' + (compact ? ' pf-header-compact' : '')}>
     <div className="pf-header-inner">
-      <Link to="/inicio" className="pf-brand" aria-label="Tarólogo Patrick Fernandez — página inicial">
-        <span className="pf-brand-symbol"><img src={brandAssets.tarot} alt="" width={32} height={32}/></span>
-        <span><strong>Patrick Fernandez</strong><small>TARÓLOGO · LEITURAS ONLINE</small></span>
+      <Link to="/inicio" className="pf-brand" aria-label="Tarô Leituras — página inicial">
+        <span className="pf-brand-symbol" aria-hidden="true">✦</span>
+        <span><strong>Tarô Leituras</strong><small>PLATAFORMA PROFISSIONAL</small></span>
       </Link>
       <nav className="pf-nav" aria-label="Navegação principal">
         <Link className={isHome ? 'is-active' : ''} aria-current={isHome ? 'page' : undefined} to="/inicio">Início</Link>
-        <Link className={isBook ? 'is-active' : ''} aria-current={isBook ? 'page' : undefined} to="/reservar">Agendamento</Link>
-        <Link className={isPortal ? 'is-active' : ''} aria-current={isPortal ? 'page' : undefined} to="/consulente">Minhas consultas</Link>
+        <a href="/inicio#recursos">Recursos</a>
+        <Link className={isPortal ? 'is-active' : ''} aria-current={isPortal ? 'page' : undefined} to="/consulente">Área do consulente</Link>
+        <Link className={isLogin ? 'is-active' : ''} aria-current={isLogin ? 'page' : undefined} to="/login">Entrar</Link>
       </nav>
-      <Link className="pf-header-cta" to="/reservar">Agendar leitura <span aria-hidden="true">↗</span></Link>
+      <Link className="pf-header-cta" to="/login">Área profissional <span aria-hidden="true">↗</span></Link>
     </div>
     <div className="pf-scroll-track" aria-hidden="true"><span/></div>
   </header>
@@ -102,19 +101,19 @@ export function PublicBrandFooter() {
   return <footer className="pf-footer">
     <div className="pf-container pf-footer-grid">
       <div className="pf-footer-brand">
-        <span className="pf-overline">TARÓLOGO PATRICK FERNANDEZ</span>
-        <strong>Um encontro com novas perspectivas.</strong>
-        <span>Atendimento online individual, com privacidade e acolhimento.</span>
+        <span className="pf-overline">TARÔ LEITURAS</span>
+        <strong>Gestão profissional para quem trabalha com leituras e oráculos.</strong>
+        <span>Agenda, clientes, consultas, histórico e ferramentas de atendimento em um único ambiente.</span>
       </div>
       <nav aria-label="Links do rodapé" className="pf-footer-links">
         <Link to="/inicio">Página inicial</Link>
-        <Link to="/reservar">Agendar uma leitura</Link>
+        <a href="/inicio#recursos">Recursos da plataforma</a>
         <Link to="/consulente">Área do consulente</Link>
-        <Link to="/login">Área do profissional</Link>
+        <Link to="/login">Área profissional</Link>
       </nav>
       <div className="pf-footer-bottom">
-        <span>© {new Date().getFullYear()} Patrick Fernandez · Tarô Leituras</span>
-        <span>Leituras simbólicas não substituem orientação profissional médica, jurídica ou financeira.</span>
+        <span>© {new Date().getFullYear()} Tarô Leituras</span>
+        <span>Ferramenta de apoio profissional. Leituras simbólicas não substituem orientação médica, jurídica ou financeira.</span>
       </div>
     </div>
   </footer>
@@ -123,12 +122,7 @@ export function PublicBrandFooter() {
 export function ScrollCue({ target }: { target: string }) {
   return <a className="pf-scroll-cue" href={target} aria-label="Rolar para conhecer mais">
     <span className="pf-scroll-cue-line" aria-hidden="true"/>
-    <span>DESCUBRA MAIS</span>
+    <span>CONHEÇA A PLATAFORMA</span>
     <span aria-hidden="true">↓</span>
   </a>
-}
-
-export function BrandOrchid({ wide = false, className = '' }: { wide?: boolean; className?: string }) {
-  return <img className={'pf-orchid ' + className} src={wide ? brandAssets.orchidWide : brandAssets.orchid}
-    alt="" aria-hidden="true" loading="lazy" decoding="async"/>
 }
