@@ -6,8 +6,6 @@ import { useFullscreen } from '../hooks/useFullscreen'
 
 type Stage = 'checking' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
 
-const GOOGLE_REVIEW_URL = 'https://www.google.com/maps/place/Tar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal/@-23.5707545,-46.6655141,943m/data=!3m1!1e3!4m16!1m9!3m8!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!2sTar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal!8m2!3d-23.5707545!4d-46.6629392!9m1!1b1!16s%2Fg%2F11ty7_hzsp!3m5!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!8m2!3d-23.5707545!4d-46.6629392!16s%2Fg%2F11ty7_hzsp?entry=ttu&g_ep=EgoyMDI2MDYyOS4wIKXMDSoASAFQAw%3D%3D'
-
 export default function GuestRoomPage() {
   const { sessionId } = useParams()
   const [params] = useSearchParams()
@@ -138,7 +136,7 @@ export default function GuestRoomPage() {
     return (
       <div className="login-wrap">
         <div className="card login-card stack">
-          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
           <div className="kicker">Sua consulta está confirmada</div>
           <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
           <p className="muted">A sala será liberada 30 minutos antes do horário marcado.</p>
@@ -153,9 +151,9 @@ export default function GuestRoomPage() {
     return (
       <div className="login-wrap">
         <div className="card login-card stack">
-          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
           <h2>Link inválido ou expirado</h2>
-          <p className="muted">Este convite não está mais ativo. Fale com o Tarólogo Fernandez para receber um novo link.</p>
+          <p className="muted">Este convite não está mais ativo. Entre em contato com o profissional responsável pela sua consulta para receber um novo acesso.</p>
         </div>
       </div>
     )
@@ -172,21 +170,14 @@ export default function GuestRoomPage() {
             tenha trazido clareza, acolhimento e uma nova percepção sobre o seu momento.
           </p>
           <p className="muted fade-up d4">
-            Deixe sua avaliação no Google contando como foi a leitura. Seu depoimento
-            ajuda outras pessoas a conhecerem meu trabalho com mais confiança.
+            Você pode acompanhar o histórico da consulta e, quando disponível, deixar sua avaliação pela área do consulente.
           </p>
           <div className="fade-up d5">
-            <a
-              className="btn gold"
-              href={GOOGLE_REVIEW_URL}
-              target="_blank" rel="noreferrer"
-            >
-              Avaliar no Google Maps
-            </a>
+            <a className="btn gold" href="/consulente">Ir para minha área</a>
           </div>
           <p className="muted fade-up d6" style={{ fontSize: 12.5 }}>
-            Obrigado pelo carinho e pela confiança.<br />
-            <strong>Tarólogo Patrick Fernandez</strong>
+            Obrigado pela confiança.<br />
+            <strong>Tarô Leituras</strong>
           </p>
         </div>
       </div>
@@ -197,8 +188,8 @@ export default function GuestRoomPage() {
     return (
       <div className="login-wrap">
         <div className="card login-card stack">
-          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
-          <div className="kicker">Tarólogo Patrick Fernandez</div>
+          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
+          <div className="kicker">Tarô Leituras</div>
           <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
           <p className="muted">Sua leitura <strong>{info?.reading_type}</strong> está pronta para começar. Ao entrar, permita o acesso à câmera e ao microfone.</p>
           {joinError && <div className="alert err" role="alert">{joinError}</div>}
@@ -220,9 +211,9 @@ export default function GuestRoomPage() {
   return (
     <div className="guest-shell">
       <div className="guest-header">
-        <img src="/logo.png" alt="" />
+        <div aria-hidden="true" style={{fontSize:28,lineHeight:1}}>✦</div>
         <div>
-          <div className="kicker">Tarólogo Patrick Fernandez</div>
+          <div className="kicker">Consulta online</div>
           <h2 style={{ fontSize: 22 }}>Leitura {info?.reading_type}</h2>
         </div>
       </div>
