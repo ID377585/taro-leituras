@@ -1,32 +1,26 @@
 import { Link } from 'react-router-dom'
-import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
 import {
-  brandAssets, BrandOrchid, PublicBrandFooter, PublicBrandHeader, ScrollCue,
+  brandAssets, PublicBrandFooter, PublicBrandHeader, ScrollCue,
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 
-type Service = { id: string; name: string; description: string; card_count: number; duration_minutes: number; price_cents: number }
-
 const steps = [
-  { number: '01', title: 'Escolha seu momento', text: 'Conheça as modalidades e encontre um horário disponível para sua consulta.' },
-  { number: '02', title: 'Acompanhe sua reserva', text: 'Registre sua solicitação e confira as atualizações na sua área de consulente.' },
-  { number: '03', title: 'Converse com tranquilidade', text: 'Participe da sua leitura individual por vídeo, em um ambiente reservado.' },
+  { number: '01', title: 'Organize sua operação', text: 'Centralize agenda, clientes, modalidades, consultas e histórico em um único ambiente profissional.' },
+  { number: '02', title: 'Conduza seus atendimentos', text: 'Use sala online, recursos de leitura e ferramentas de acompanhamento sem depender de vários sistemas separados.' },
+  { number: '03', title: 'Acompanhe cada cliente', text: 'Mantenha registros, resumos compartilháveis, avaliações e histórico com separação entre conteúdo privado e conteúdo do consulente.' },
+]
+
+const features = [
+  ['Agenda profissional', 'Publique horários, receba solicitações e confirme consultas com regras de duração e disponibilidade.'],
+  ['Gestão de clientes', 'Organize cadastros, histórico de atendimentos e informações essenciais de cada consulente.'],
+  ['Sala de atendimento', 'Realize consultas online com vídeo, consentimentos e recursos próprios para conduzir leituras.'],
+  ['Modalidades de leitura', 'Configure tipos de atendimento, duração, preços e estruturas de tiragem.'],
+  ['Histórico e pós-consulta', 'Registre sessões, compartilhe resumos quando desejar e acompanhe avaliações dos clientes.'],
+  ['Ambiente profissional', 'Cada profissional acessa sua área central para administrar a própria operação e seus atendimentos.'],
 ]
 
 export default function PublicLandingPage() {
-  const [services, setServices] = useState<Service[]>([])
   usePublicScrollEffects()
-
-  useEffect(() => {
-    let active = true
-    void supabase.from('reading_types').select('id,name,description,card_count,duration_minutes,price_cents')
-      .eq('active', true).order('sort').limit(6)
-      .then(({ data }) => {
-        if (active) setServices((data ?? []) as Service[])
-      })
-    return () => { active = false }
-  }, [])
 
   return <main className="pf-site">
     <PublicBrandHeader />
@@ -34,37 +28,37 @@ export default function PublicLandingPage() {
     <section className="pf-hero">
       <div className="pf-container pf-hero-grid">
         <div className="pf-hero-copy">
-          <div className="pf-overline" data-reveal>UM ENCONTRO COM VOCÊ MESMO</div>
+          <div className="pf-overline" data-reveal>PLATAFORMA PARA PROFISSIONAIS DE LEITURA</div>
           <h1 className="pf-hero-title" data-reveal data-delay="1">
-            Descubra novos caminhos com o <em>Tarô.</em>
+            Sua prática profissional, <em>organizada em um só lugar.</em>
           </h1>
           <p className="pf-hero-description" data-reveal data-delay="2">
-            Uma conversa acolhedora, individual e reservada com o Tarólogo Patrick Fernandez.
-            Clareza para olhar o seu momento com novas perspectivas.
+            Uma plataforma para tarólogos, cartomantes, oraculistas e profissionais de leitura administrarem clientes,
+            agenda, consultas e histórico com uma experiência própria para esse tipo de atendimento.
           </p>
           <div className="pf-buttons" data-reveal data-delay="3">
-            <Link className="pf-btn pf-btn-primary" to="/reservar">
-              Agendar minha leitura <span className="pf-btn-arrow" aria-hidden="true">↗</span>
+            <Link className="pf-btn pf-btn-primary" to="/login">
+              Entrar na área profissional <span className="pf-btn-arrow" aria-hidden="true">↗</span>
             </Link>
-            <a className="pf-btn pf-btn-outline" href="#como-funciona">Como funciona</a>
+            <a className="pf-btn pf-btn-outline" href="#recursos">Conhecer recursos</a>
           </div>
           <div className="pf-hero-note" data-reveal data-delay="3">
             <span aria-hidden="true">✧</span>
-            Consultas online · Atendimento personalizado · Privacidade
+            Agenda · Clientes · Consultas · Histórico · Atendimento online
           </div>
-          <ScrollCue target="#como-funciona" />
+          <ScrollCue target="#recursos" />
         </div>
 
         <div className="pf-hero-photo" data-reveal data-delay="2">
           <div className="pf-photo-outline" aria-hidden="true" />
           <div className="pf-photo-wrap">
-            <img src={brandAssets.reading} alt="Patrick Fernandez segurando cartas de tarô em seu espaço de leitura"
-              width={810} height={1080} fetchPriority="high" decoding="async" data-parallax/>
+            <img src={brandAssets.primary}
+              alt="Ambiente visual ligado ao tarô, astrologia e práticas oraculares"
+              width={1200} height={1600} fetchPriority="high" decoding="async" data-parallax/>
           </div>
-          <BrandOrchid className="pf-hero-orchid"/>
           <div className="pf-photo-signature">
-            <strong>Patrick Fernandez</strong>
-            <span>Tarólogo e orientador</span>
+            <strong>Tarô Leituras</strong>
+            <span>plataforma profissional</span>
           </div>
         </div>
       </div>
@@ -72,21 +66,21 @@ export default function PublicLandingPage() {
 
     <div className="pf-trust-strip">
       <div className="pf-container pf-trust-grid">
-        <div className="pf-trust-item"><span aria-hidden="true">✦</span><strong>Mais de 20 anos de experiência</strong></div>
-        <div className="pf-trust-item"><span aria-hidden="true">◌</span><strong>Atendimento individual e online</strong></div>
-        <div className="pf-trust-item"><span aria-hidden="true">◇</span><strong>Sigilo e atenção a cada história</strong></div>
+        <div className="pf-trust-item"><span aria-hidden="true">✦</span><strong>Operação organizada por profissional</strong></div>
+        <div className="pf-trust-item"><span aria-hidden="true">◌</span><strong>Atendimento online e acompanhamento</strong></div>
+        <div className="pf-trust-item"><span aria-hidden="true">◇</span><strong>Privacidade entre profissional e consulente</strong></div>
       </div>
     </div>
 
-    <section className="pf-section" id="como-funciona">
+    <section className="pf-section" id="recursos">
       <div className="pf-container">
         <div className="pf-section-head" data-reveal>
           <div>
-            <span className="pf-overline">SIMPLES DO INÍCIO AO FIM</span>
-            <h2 className="pf-section-title">Como acontece a sua leitura?</h2>
-            <p className="pf-section-lead">Uma experiência organizada para que você dedique seu tempo ao que realmente importa: sua consulta.</p>
+            <span className="pf-overline">UMA CENTRAL PARA O DIA A DIA</span>
+            <h2 className="pf-section-title">Do agendamento ao pós-consulta.</h2>
+            <p className="pf-section-lead">A plataforma conecta as etapas do atendimento para reduzir retrabalho e manter cada consulta vinculada ao cliente certo.</p>
           </div>
-          <Link className="pf-btn pf-btn-outline" to="/reservar">Ver horários <span aria-hidden="true">↗</span></Link>
+          <Link className="pf-btn pf-btn-outline" to="/login">Acessar plataforma <span aria-hidden="true">↗</span></Link>
         </div>
         <div className="pf-step-grid">
           {steps.map((step, index) => <article className="pf-step-card" data-reveal key={step.number} data-delay={String(index + 1)}>
@@ -98,73 +92,60 @@ export default function PublicLandingPage() {
       </div>
     </section>
 
-    <section className="pf-section pf-section-soft" id="sobre">
+    <section className="pf-section pf-section-soft">
       <div className="pf-container pf-about-grid">
         <div className="pf-about-visual" data-reveal>
           <div className="pf-about-frame">
-            <img src={brandAssets.portrait} width={810} height={1080}
-              alt="Retrato de Patrick Fernandez em seu espaço de atendimento"
-              loading="lazy" decoding="async" data-parallax/>
+            <img src={brandAssets.secondary}
+              alt="Céu estrelado e elementos visuais associados à astrologia e aos oráculos"
+              width={1200} height={900} loading="lazy" decoding="async" data-parallax/>
           </div>
-          <BrandOrchid wide className="pf-about-orchid"/>
         </div>
         <div className="pf-about-copy" data-reveal data-delay="1">
-          <span className="pf-overline">QUEM ESTARÁ COM VOCÊ</span>
-          <h2 className="pf-section-title">Conheça Patrick <em>Fernandez.</em></h2>
+          <span className="pf-overline">FEITA PARA DIFERENTES PROFISSIONAIS</span>
+          <h2 className="pf-section-title">Sua forma de atender continua sendo <em>sua.</em></h2>
           <div className="pf-accent-rule" aria-hidden="true"/>
-          <p>Com mais de 20 anos de experiência em leituras de Tarô presenciais e online, Patrick conduz atendimentos personalizados, com escuta e atenção ao momento de cada pessoa.</p>
-          <p>Um espaço para conversar sobre suas dúvidas e explorar, por meio das cartas, possibilidades de reflexão e orientação.</p>
+          <p>A plataforma não é o site de um único tarólogo. Ela foi estruturada para que diferentes profissionais possam administrar sua própria rotina de consultas.</p>
+          <p>Tarô, cartomancia, baralho cigano e outras práticas oraculares podem conviver no mesmo sistema sem transformar a experiência pública em uma página pessoal de um profissional específico.</p>
           <div className="pf-feature-points">
-            <span>Leitura individual</span><span>Atendimento online</span><span>Conversa reservada</span>
+            <span>Área profissional</span><span>Área do consulente</span><span>Gestão individual</span>
           </div>
           <div className="pf-buttons">
-            <Link to="/reservar" className="pf-btn pf-btn-primary">Escolher um horário <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
+            <Link to="/login" className="pf-btn pf-btn-primary">Entrar na área profissional <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
           </div>
         </div>
       </div>
     </section>
 
-    <section className="pf-section" id="consultas">
+    <section className="pf-section">
       <div className="pf-container">
         <div className="pf-section-head" data-reveal>
           <div>
-            <span className="pf-overline">A LEITURA QUE COMBINA COM SEU MOMENTO</span>
-            <h2 className="pf-section-title">Modalidades disponíveis</h2>
-            <p className="pf-section-lead">Cada tiragem oferece uma forma de explorar suas perguntas e olhar para diferentes aspectos da sua história.</p>
+            <span className="pf-overline">RECURSOS DA PLATAFORMA</span>
+            <h2 className="pf-section-title">Estrutura para trabalhar com mais organização.</h2>
+            <p className="pf-section-lead">O foco público é a plataforma e o trabalho profissional. Recursos técnicos específicos usados dentro do modo profissional não são apresentados como produtos no site.</p>
           </div>
         </div>
-        {services.length === 0
-          ? <div className="pf-empty" data-reveal>
-              <span className="pf-empty-symbol" aria-hidden="true">✦</span>
-              <strong>Conheça as modalidades disponíveis.</strong>
-              <p>As tiragens são apresentadas de acordo com o formato do atendimento. Fale com o profissional para saber mais.</p>
-              <Link className="pf-btn pf-btn-outline pf-btn-sm" to="/reservar">Consultar agenda</Link>
-            </div>
-          : <div className="pf-services-grid">
-              {services.map((service, index) => <article className="pf-service-card" key={service.id} data-reveal data-delay={String((index % 3) + 1)}>
-                <span className="pf-service-card-icon" aria-hidden="true">✧</span>
-                <h3>{service.name}</h3>
-                <p>{service.description || 'Uma experiência de leitura adaptada à sua pergunta.'}</p>
-                <div className="pf-service-meta">
-                  <span>{service.duration_minutes || 60} min · {service.price_cents > 0 ? (service.price_cents / 100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Valor a confirmar'}</span>
-                  <span>{service.card_count} {service.card_count === 1 ? 'carta' : 'cartas'}</span>
-                  <Link to="/reservar" aria-label={'Reservar leitura: ' + service.name}>↗</Link>
-                </div>
-              </article>)}
-            </div>}
-        <p className="pf-section-footnote">Valores e horários dependem da agenda publicada; solicitar uma reserva não realiza cobrança.</p>
+        <div className="pf-services-grid">
+          {features.map(([title, description], index) => <article className="pf-service-card" key={title} data-reveal data-delay={String((index % 3) + 1)}>
+            <span className="pf-service-card-icon" aria-hidden="true">✧</span>
+            <h3>{title}</h3>
+            <p>{description}</p>
+            <div className="pf-service-meta"><span>Incluído no ambiente profissional</span></div>
+          </article>)}
+        </div>
       </div>
     </section>
 
     <section className="pf-cta-section">
       <div className="pf-container pf-cta-grid">
         <div data-reveal>
-          <span className="pf-overline">ESTAMOS PRONTOS PARA CONVERSAR</span>
-          <h2>Dê espaço às perguntas. Encontre novas perspectivas.</h2>
-          <p>Escolha um momento só seu e acompanhe sua consulta em um ambiente reservado.</p>
-          <Link to="/reservar" className="pf-btn pf-btn-white">Ver agenda de consultas <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
+          <span className="pf-overline">ACESSO PROFISSIONAL</span>
+          <h2>Uma área central para administrar sua prática.</h2>
+          <p>Entre na plataforma para gerenciar agenda, clientes, consultas, leituras e configurações do seu ambiente profissional.</p>
+          <Link to="/login" className="pf-btn pf-btn-white">Acessar Tarô Leituras <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
         </div>
-        <BrandOrchid wide className="pf-cta-orchid"/>
+        <img className="pf-cta-orchid" src={brandAssets.tarot} alt="" aria-hidden="true"/>
       </div>
     </section>
 
