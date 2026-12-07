@@ -510,3 +510,25 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
 .consultation-row:last-child{border-bottom:0;}
 @media(max-width:800px){.public-header{align-items:flex-start;flex-direction:column;}.public-header nav{width:100%;justify-content:space-between;}.public-header nav a:not(.btn){font-size:.78rem;}.public-hero{grid-template-columns:1fr;padding-top:48px;}.public-hero-art{min-height:260px;}.public-card-art{width:175px;height:248px;}.public-card-art strong{font-size:2.4rem;}.public-card-art span{font-size:4.2rem;}.public-booking-grid{grid-template-columns:1fr;}}
 @media(max-width:480px){.public-header nav{gap:12px;}.public-header .btn{padding:8px 12px;font-size:.8rem;}.public-header nav a:not(.btn){font-size:.75rem;}.slot-grid{grid-template-columns:1fr;}.public-hero-art{display:none;}.public-hero-content{gap:17px;}.public-hero h1{font-size:clamp(2.65rem,11vw,3.6rem);}.public-actions .btn{width:100%;justify-content:center;}}
+
+/* Mobile: nunca permitir scroll horizontal nem cards mais largos que viewport */
+.public-site,.public-site *{min-width:0}
+.public-site{width:100%;overflow-x:clip}
+.public-hero,.public-booking-grid{width:100%;max-width:100%}
+.public-hero-content,.public-booking-grid>.card,.public-section>.grid>*{min-width:0;max-width:100%}
+.public-site p,.public-site h1,.public-site h2,.public-site h3{overflow-wrap:break-word}
+@media(max-width:600px){
+  .public-header{padding:16px 16px;align-items:stretch}
+  .public-brand{justify-content:flex-start}
+  .public-header nav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .public-header nav a{text-align:center;white-space:normal;min-width:0;padding:7px 5px}
+  .public-header nav .btn{width:100%;padding:9px 6px;justify-content:center}
+  .public-hero{grid-template-columns:minmax(0,1fr);padding:36px 16px 60px}
+  .public-hero-content{width:100%}
+  .public-hero h1{font-size:clamp(2.25rem,10.5vw,3.35rem)}
+  .public-section{padding:40px 16px}
+  .public-booking-grid{grid-template-columns:minmax(0,1fr);padding:0 16px;margin:26px auto;gap:14px}
+  .public-booking-grid .card{padding:18px 16px}
+  .public-content>h1,.public-content>.kicker,.public-content>p{padding:0 16px}
+  .public-footer{padding:25px 16px}
+}

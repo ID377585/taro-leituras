@@ -22,15 +22,29 @@ export default function ClientPortalPage() {
  useEffect(() => {
   if (!session) return
   let alive = true
-  void supabase.from('consultation_bookings')
-   .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents)')
-   .eq('client_user_id', session.user.id).order('created_at', { ascending: false })
-   .then(({ data, error }) => {
-    if (!alive) return
-    if (error) setError('Não foi possível carregar suas reservas.')
-    else setItems((data ?? []) as unknown as Booking[])
-   })
-  return () => { alive = false }
+  const load = () => {
+    void supabase.from('consultation_bookings')
+      .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents)')
+      .eq('client_user_id', session.user.id).order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!alive) return
+        if (error) setError('Não foi possível carregar suas reservas.')
+        else setItems((data ?? []) as unknown as Booking[])
+      })
+  }
+  load()
+  const channel = supabase.channel('consultation-client-' + session.user.id)
+    .on('postgres_changes', {
+      event: 'UPDATE', schema: 'public', table: 'consultation_bookings',
+      filter: 'client_user_id=eq.' + session.user.id,
+    }, () => load()).subscribe()
+  const onFocus = () => load()
+  window.addEventListener('focus', onFocus)
+  return () => {
+    alive = false
+    window.removeEventListener('focus', onFocus)
+    void supabase.removeChannel(channel)
+  }
  }, [session?.user.id])
  const downloadCalendar = (b: Booking) => {
   const starts = b.consultation_slots?.starts_at
