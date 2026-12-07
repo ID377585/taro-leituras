@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, Link, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 
@@ -25,11 +25,11 @@ export default function LoginPage() {
   return (
     <div className="login-wrap">
       <div className="card login-card stack">
-        <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+        <div aria-hidden="true" style={{fontSize:42,lineHeight:1}}>✦</div>
         <div>
-          <div className="kicker">Tarólogo Patrick Fernandez</div>
-          <h2>Leituras Profissionais</h2>
-          <p className="muted">Acesso restrito a tarólogos e administradores.</p>
+          <div className="kicker">Tarô Leituras</div>
+          <h2>Área profissional</h2>
+          <p className="muted">Acesso para profissionais e administradores da plataforma.</p>
         </div>
         <form className="stack" onSubmit={submit}>
           <label className="field">E-mail
@@ -41,7 +41,8 @@ export default function LoginPage() {
           {err && <div className="alert err">{err}</div>}
           <button className="btn" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
         </form>
-        <p className="muted" style={{ fontSize: 12 }}>+20 anos iluminando caminhos • Tarô do Amor • São Paulo &amp; Online</p>
+        <p className="muted" style={{ fontSize: 12 }}>Agenda, clientes, consultas, histórico e ferramentas profissionais em um só ambiente.</p>
+        <Link to="/inicio" className="muted" style={{fontSize:12}}>← Voltar ao site da plataforma</Link>
       </div>
     </div>
   )
