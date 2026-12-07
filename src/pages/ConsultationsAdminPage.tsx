@@ -15,6 +15,7 @@ export default function ConsultationsAdminPage(){
  const [price,setPrice] = useState('')
  const [message,setMessage] = useState('')
  const [busy,setBusy] = useState(false)
+
  const load = async () => {
   const [a,b]=await Promise.all([
    supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(100),
@@ -23,7 +24,15 @@ export default function ConsultationsAdminPage(){
   if(a.error||b.error){setMessage('Não foi possível carregar a agenda. Confira as permissões e a migração do banco.');return}
   setSlots((a.data??[]) as Slot[]);setBookings((b.data??[]) as unknown as Booking[])
  }
- useEffect(()=>{void load()},[])
+
+ useEffect(()=>{
+  void load()
+  const channel=supabase.channel('consultation-admin')
+    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
+    .subscribe()
+  return()=>{void supabase.removeChannel(channel)}
+ },[])
+
  const createSlot=async(e:FormEvent)=>{
   e.preventDefault();if(!session?.user||!when)return
   const start=new Date(when)
@@ -43,13 +52,26 @@ export default function ConsultationsAdminPage(){
   if(error)setMessage(error.code==='23505'?'Já existe um horário nessa data.':'Não foi possível adicionar o horário.')
   else{setMessage('Horário publicado na agenda.');setWhen('');await load()}
  }
- const updateStatus=async(b:Booking,status:'confirmed'|'canceled')=>{
+
+ const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
   setBusy(true);setMessage('')
   const {error}=await supabase.from('consultation_bookings').update({status}).eq('id',b.id)
   setBusy(false)
   if(error)setMessage('Não foi possível atualizar a reserva.')
-  else{setMessage(status==='confirmed'?'Consulta confirmada.':'Consulta cancelada.');await load()}
+  else{setMessage(status==='confirmed'?'Consulta confirmada.':status==='completed'?'Consulta concluída.':'Consulta cancelada.');await load()}
  }
+
+ const copyConfirmation = async (b:Booking) => {
+  const when = b.consultation_slots?.starts_at ? fmt(b.consultation_slots.starts_at) : 'horário a confirmar'
+  const text = 'Olá, '+b.client_name+'. Sua consulta de Tarô com Patrick Fernandez está confirmada para '+when+'. Você pode acompanhar os detalhes em https://taro-leituras.vercel.app/consulente'
+  try { await navigator.clipboard.writeText(text); setMessage('Mensagem de confirmação copiada.') }
+  catch { setMessage('Não foi possível copiar automaticamente.') }
+ }
+
+ const pendingCount=bookings.filter(b=>b.status==='requested').length
+ const confirmedCount=bookings.filter(b=>b.status==='confirmed').length
+ const paidCount=bookings.filter(b=>b.payment_status==='paid').length
+
  return <div className="stack">
   <section className="card stack">
    <div className="kicker">Agenda de atendimento</div><h2>Consultas e reservas</h2>
@@ -70,6 +92,11 @@ export default function ConsultationsAdminPage(){
     <button className="btn gold" disabled={busy||!when}>Publicar horário</button>
    </form>
   </section>
+  <section className="grid cols-3">
+   <div className="stat"><div className="v">{pendingCount}</div><div className="l">Aguardando confirmação</div></div>
+   <div className="stat"><div className="v">{confirmedCount}</div><div className="l">Confirmadas</div></div>
+   <div className="stat"><div className="v">{paidCount}</div><div className="l">Pagamentos confirmados</div></div>
+  </section>
   <section className="card stack">
    <h2>Solicitações recebidas</h2>
    {bookings.length===0&&<p className="muted">Nenhuma consulta solicitada ainda.</p>}
@@ -82,6 +109,8 @@ export default function ConsultationsAdminPage(){
     </div>
     <div className="public-actions">
      {b.status==='requested'&&<button className="btn sm" disabled={busy} onClick={()=>void updateStatus(b,'confirmed')}>Confirmar</button>}
+     {b.status==='confirmed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void copyConfirmation(b)}>Copiar confirmação</button>}
+     {b.status==='confirmed'&&<button className="btn sm" disabled={busy} onClick={()=>void updateStatus(b,'completed')}>Concluir</button>}
      {b.status!=='canceled'&&b.status!=='completed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void updateStatus(b,'canceled')}>Cancelar</button>}
     </div>
    </article>)}

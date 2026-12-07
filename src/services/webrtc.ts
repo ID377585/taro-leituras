@@ -3,8 +3,9 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 
 /**
  * Videochamada 1:1 WebRTC com sinalização via Supabase Realtime (broadcast).
- * Segue o padrão "perfect negotiation": o consulente é o peer educado (polite),
- * o tarólogo é o impolite. Sala com no máximo 2 participantes.
+ * O consulente é o peer educado (polite); o tarólogo é o impolite.
+ * A sinalização fica independente do WebRTC, então podemos renegociar mesmo
+ * quando a conexão P2P falha.
  */
 
 export type RtcRole = 'host' | 'guest'
@@ -18,7 +19,6 @@ export interface RtcCallbacks {
 
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-  // TURN público gratuito (Open Relay / Metered) para redes com NAT restrito.
   {
     urls: [
       'turn:openrelay.metered.ca:80',
@@ -40,6 +40,8 @@ export class RtcSession {
   private myId = Math.random().toString(36).slice(2, 10)
   private peerPresent = false
   private closed = false
+  private reconnectTimer: number | null = null
+  private reconnectAttempts = 0
 
   constructor(
     private roomKey: string,
@@ -50,6 +52,7 @@ export class RtcSession {
   }
 
   async start(localStream: MediaStream) {
+    this.closed = false
     this.localStream = localStream
     this.channel = supabase.channel(`rtc:${this.roomKey}`, {
       config: { broadcast: { self: false }, presence: { key: this.myId } },
@@ -66,11 +69,13 @@ export class RtcSession {
       if (present && !this.peerPresent) {
         this.peerPresent = true
         this.cb.onPeerJoined?.()
-        // host (impolite) inicia a negociação quando o convidado chega
         if (this.role === 'host') this.buildPeer()
       }
       if (!present && this.peerPresent) {
         this.peerPresent = false
+        this.clearReconnectTimer()
+        this.pc?.close()
+        this.pc = null
         this.cb.onPeerLeft?.()
       }
     })
@@ -84,7 +89,26 @@ export class RtcSession {
     await this.channel.track({ role: this.role, at: Date.now() })
   }
 
-  private buildPeer() {
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+  }
+
+  private scheduleReconnect(delay = 2500) {
+    if (this.closed || !this.peerPresent || this.reconnectTimer !== null) return
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null
+      if (this.closed || !this.peerPresent) return
+      this.reconnectAttempts += 1
+      if (this.role === 'host') this.buildPeer(true)
+      else this.send({ kind: 'restart-request' })
+    }, Math.min(delay + this.reconnectAttempts * 1000, 8000))
+  }
+
+  private buildPeer(iceRestart = false) {
+    this.clearReconnectTimer()
     this.pc?.close()
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 })
     this.pc = pc
@@ -95,23 +119,30 @@ export class RtcSession {
 
     pc.ontrack = e => {
       const stream = e.streams[0]
-      if (stream) {
-        this.cb.onRemoteStream(stream)
-      }
+      if (stream) this.cb.onRemoteStream(stream)
     }
     pc.onicecandidate = e => {
       if (e.candidate) this.send({ kind: 'ice', candidate: e.candidate.toJSON() })
     }
     pc.onconnectionstatechange = () => {
-      this.cb.onState?.(pc.connectionState)
-      if ((pc.connectionState === 'failed') && this.role === 'host' && !this.closed) {
-        setTimeout(() => { if (this.peerPresent && !this.closed) this.buildPeer() }, 2000)
+      const state = pc.connectionState
+      this.cb.onState?.(state)
+      if (state === 'connected') {
+        this.reconnectAttempts = 0
+        this.clearReconnectTimer()
+      } else if ((state === 'failed' || state === 'disconnected') && !this.closed) {
+        this.scheduleReconnect(state === 'failed' ? 1000 : 3000)
       }
     }
     pc.onnegotiationneeded = async () => {
       try {
         this.makingOffer = true
-        await pc.setLocalDescription()
+        if (iceRestart && pc.signalingState === 'stable') {
+          const offer = await pc.createOffer({ iceRestart: true })
+          await pc.setLocalDescription(offer)
+        } else {
+          await pc.setLocalDescription()
+        }
         this.send({ kind: 'sdp', description: pc.localDescription })
       } catch { /* noop */ } finally {
         this.makingOffer = false
@@ -121,12 +152,18 @@ export class RtcSession {
   }
 
   private async handleSignal(payload: any) {
+    if (payload.kind === 'restart-request') {
+      if (this.role === 'host' && this.peerPresent && !this.closed) this.buildPeer(true)
+      return
+    }
+
     if (payload.kind === 'sdp') {
       const description: RTCSessionDescriptionInit = payload.description
       if (!this.pc) this.buildPeer()
       const pc = this.pc!
 
-      const readyForOffer = !this.makingOffer && (pc.signalingState === 'stable' || pc.signalingState === 'have-remote-offer')
+      const readyForOffer = !this.makingOffer &&
+        (pc.signalingState === 'stable' || pc.signalingState === 'have-remote-offer')
       const offerCollision = description.type === 'offer' && !readyForOffer
       this.ignoreOffer = !this.polite && offerCollision
       if (this.ignoreOffer) return
@@ -143,6 +180,10 @@ export class RtcSession {
         if (!this.ignoreOffer) throw err
       }
     } else if (payload.kind === 'bye') {
+      this.clearReconnectTimer()
+      this.peerPresent = false
+      this.pc?.close()
+      this.pc = null
       this.cb.onPeerLeft?.()
     }
   }
@@ -151,7 +192,6 @@ export class RtcSession {
     this.channel?.send({ type: 'broadcast', event: 'signal', payload: { ...data, from: this.myId } })
   }
 
-  /** Envia um evento de dados leve pela sinalização (ex.: encerramento). */
   notify(event: string, payload: Record<string, unknown> = {}) {
     this.channel?.send({ type: 'broadcast', event, payload: { ...payload, from: this.myId } })
   }
@@ -172,6 +212,7 @@ export class RtcSession {
 
   async stop() {
     this.closed = true
+    this.clearReconnectTimer()
     try { this.send({ kind: 'bye' }) } catch { /* noop */ }
     this.pc?.close()
     this.pc = null
@@ -189,7 +230,6 @@ export async function getCamera(constraints?: MediaStreamConstraints): Promise<M
   )
 }
 
-/** Prende um MediaStream a um <video>, com play() defensivo (autoplay policies). */
 export function attachStream(el: HTMLVideoElement | null, stream: MediaStream | null) {
   if (!el) return
   if (el.srcObject !== stream) el.srcObject = stream
