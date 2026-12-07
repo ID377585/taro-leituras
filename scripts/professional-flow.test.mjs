@@ -42,7 +42,7 @@ test('resumo compartilhado nao mistura notas privadas',()=>{
  const portal=read('src/pages/ClientPortalPage.tsx')
  assert.match(detail,/Resumo para o consulente/)
  assert.match(detail,/shared_summary/)
- assert.match(portal,/Resumo compartilhado pelo Patrick/)
+ assert.match(portal,/Resumo compartilhado pelo profissional/)
  assert.doesNotMatch(portal,/internal_notes/)
 })
 
