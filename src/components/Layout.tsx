@@ -14,10 +14,10 @@ export default function Layout() {
     <div className="page">
       <header className="topbar">
         <div className="brand">
-          <img src="/logo.png" alt="Tarólogo Fernandez" />
+          <div aria-hidden="true" style={{fontSize:30,lineHeight:1}}>✦</div>
           <div>
-            <div className="kicker">Painel Tarô</div>
-            <h1>Leituras Profissionais</h1>
+            <div className="kicker">Tarô Leituras</div>
+            <h1>Central profissional</h1>
           </div>
         </div>
         <button
