@@ -137,7 +137,7 @@ export default function ConsultationsAdminPage(){
  const copyConfirmation=async(b:Booking)=>{
   const when=b.consultation_slots?.starts_at?fmt(b.consultation_slots.starts_at):'horário a confirmar'
   const modality=b.reading_types?.name?' ('+b.reading_types.name+')':''
-  const text='Olá, '+b.client_name+'. Sua consulta de Tarô'+modality+' com Patrick Fernandez está confirmada para '+when+'. Acompanhe os detalhes e o acesso à sala em https://taro-leituras.vercel.app/consulente'
+  const text='Olá, '+b.client_name+'. Sua consulta de Tarô'+modality+' está confirmada para '+when+'. Acompanhe os detalhes e o acesso à sala em https://taro-leituras.vercel.app/consulente'
   try{await navigator.clipboard.writeText(text);setMessage('Mensagem de confirmação copiada.')}
   catch{setMessage('Não foi possível copiar automaticamente.')}
  }
