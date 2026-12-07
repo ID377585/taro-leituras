@@ -221,34 +221,57 @@ export default function HostRoomPage() {
   useEffect(() => { attachStream(scanSourceRef.current, rawLocalStream) }, [rawLocalStream, s?.id])
   useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, peerHere, s?.id])
 
-  // O leitor NFC insere a carta no banco por trigger. A sala apenas observa o
-  // INSERT Realtime e atualiza sua UI; não chama insertDrawnCard, evitando uma
-  // segunda inserção da mesma carta.
+  // O trigger NFC grava em session_cards; a sala apenas escuta, sem inserir
+  // novamente. Reconciliamos tambem apos reconexao/foco para nao perder cartas.
   useEffect(() => {
     if (!s?.id) return
+    let active = true
+
+    const receiveNfcRow = (row: SessionCardRow) => {
+      if (row.source !== 'nfc') return
+      setDrawn(prev => prev.some(item => item.id === row.id)
+        ? prev
+        : [...prev, row].sort((a, b) => a.position - b.position))
+      const card = cardById.get(row.card_id)
+      if (!card) return
+      setBlocks(prev => prev.some(block => block.id === row.id)
+        ? prev
+        : [...prev, {
+          id: row.id,
+          position: row.position,
+          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null)),
+        }])
+      setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
+    }
+
+    const catchUp = async () => {
+      const { data, error } = await supabase.from('session_cards').select('*')
+        .eq('session_id', s.id).eq('source', 'nfc').order('position')
+      if (error || !active) return
+      for (const row of (data ?? []) as SessionCardRow[]) receiveNfcRow(row)
+    }
+
     const channel = supabase.channel(`nfc-session:${s.id}`)
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'session_cards',
         filter: `session_id=eq.${s.id}`,
-      }, payload => {
-        const row = payload.new as SessionCardRow
-        if (row.source !== 'nfc') return
-        setDrawn(prev => prev.some(item => item.id === row.id)
-          ? prev
-          : [...prev, row].sort((a, b) => a.position - b.position))
-        const card = cardById.get(row.card_id)
-        if (!card) return
-        setBlocks(prev => prev.some(block => block.id === row.id)
-          ? prev
-          : [...prev, {
-            id: row.id,
-            position: row.position,
-            html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null)),
-          }])
-        setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
+      }, payload => receiveNfcRow(payload.new as SessionCardRow))
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') void catchUp()
       })
-      .subscribe()
-    return () => { void supabase.removeChannel(channel) }
+
+    const onFocus = () => { void catchUp() }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void catchUp()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+      void supabase.removeChannel(channel)
+    }
   }, [s, cardById, positions])
 
   useEffect(() => {

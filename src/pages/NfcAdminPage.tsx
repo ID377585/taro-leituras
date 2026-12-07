@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import type { CardRow, SessionRow } from '../types'
 
 type Reader = { id: string; label: string; enabled: boolean; active_session_id: string | null }
+type ScanEvent = { id: string; reader_id: string; uid_hex: string; outcome: string; card_id: number | null; created_at: string }
 
 type AdminResult = {
   reader?: Reader
@@ -12,6 +13,7 @@ type AdminResult = {
 
 export default function NfcAdminPage() {
   const [readers, setReaders] = useState<Reader[]>([])
+  const [scans, setScans] = useState<ScanEvent[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [cards, setCards] = useState<CardRow[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
@@ -26,15 +28,18 @@ export default function NfcAdminPage() {
   const selected = readers.find(reader => reader.id === selectedId) ?? readers[0]
 
   const load = async () => {
-    const [readerResult, cardResult, sessionResult] = await Promise.all([
+    const [readerResult, cardResult, sessionResult, scanResult] = await Promise.all([
       supabase.from('nfc_readers')
         .select('id,label,enabled,active_session_id')
         .order('created_at', { ascending: true }),
       supabase.from('cards').select('*').order('id'),
       supabase.from('sessions').select('*')
         .eq('status', 'live').order('created_at', { ascending: false }),
+      supabase.from('nfc_scan_events')
+        .select('id,reader_id,uid_hex,outcome,card_id,created_at')
+        .order('created_at', { ascending: false }).limit(30),
     ])
-    if (readerResult.error || cardResult.error || sessionResult.error) {
+    if (readerResult.error || cardResult.error || sessionResult.error || scanResult.error) {
       setMessage('Não foi possível carregar leitores, cartas ou sessões. Confira o login e tente atualizar.')
       return
     }
@@ -46,9 +51,23 @@ export default function NfcAdminPage() {
         : loadedReaders[0]?.id ?? '')
     setCards((cardResult.data ?? []) as CardRow[])
     setSessions((sessionResult.data ?? []) as SessionRow[])
+    setScans((scanResult.data ?? []) as ScanEvent[])
   }
 
   useEffect(() => { void load() }, [])
+
+  // Leitura de eventos em tempo real, com RLS do proprietario.
+  useEffect(() => {
+    const channel = supabase.channel('nfc-admin-scans')
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'nfc_scan_events',
+      }, payload => {
+        const event = payload.new as ScanEvent
+        setScans(prev => [event, ...prev.filter(item => item.id !== event.id)].slice(0, 30))
+      }).subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [])
+
 
   useEffect(() => {
     setSessionId(selected?.active_session_id ?? '')
@@ -125,6 +144,8 @@ export default function NfcAdminPage() {
     }
   }
 
+  const recentScans = scans.filter(scan => scan.reader_id === selected?.id).slice(0, 12)
+
   return <div className="content">
     <div className="page-head">
       <div><div className="kicker">Homologação</div><h2>Leitor NFC</h2></div>
@@ -191,6 +212,22 @@ export default function NfcAdminPage() {
       {sessions.length === 0 && <p className="muted">
         Nenhuma leitura está aberta. Crie uma nova leitura para receber as cartas do leitor NFC.
       </p>}
+    </div>
+
+    <div className="card stack">
+      <h3>4. Etiquetas detectadas</h3>
+      <p className="muted">Aproxime uma etiqueta do PN532. O UID aparece aqui mesmo sem uma sessão ativa. Clique em Usar UID, escolha a carta e associe.</p>
+      <button className="btn ghost sm" disabled={busy} onClick={() => void load()}>Atualizar leituras</button>
+      {!selected && <p className="muted">Selecione um leitor para visualizar suas etiquetas.</p>}
+      {selected && recentScans.length === 0 && <p className="muted">Nenhuma etiqueta detectada por este leitor até agora.</p>}
+      {recentScans.map(scan => <div className="form-row" key={scan.id}>
+        <code>{scan.uid_hex}</code>
+        <span className="muted">{scan.outcome} · {new Date(scan.created_at).toLocaleString('pt-BR')}</span>
+        <button className="btn ghost sm" onClick={() => {
+          setUid(scan.uid_hex)
+          setMessage('UID copiado para o campo de associação. Escolha a carta e clique em Associar.')
+        }}>Usar UID</button>
+      </div>)}
     </div>
   </div>
 }
