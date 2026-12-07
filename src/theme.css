@@ -546,3 +546,27 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
  .guest-card-reveal{max-width:64px}
  .guest-card-reveal figcaption{font-size:.52rem}
 }
+
+/* Sala profissional: espera, diagnóstico de conexão e chat privado da consulta. */
+.consultation-countdown{display:grid;gap:4px;text-align:center;padding:16px;border:1px solid rgba(250,175,24,.35);border-radius:12px;background:rgba(250,175,24,.08)}
+.consultation-countdown span{font-size:12px;color:var(--muted)}
+.consultation-countdown strong{font-size:26px;color:var(--gold)}
+.connection-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.connection-check-grid span{padding:9px 10px;border-radius:8px;background:rgba(255,255,255,.05);font-size:12px}
+.connection-check-grid span[data-ok="true"]{border:1px solid rgba(72,187,120,.38);color:#a7f3c3}
+.reconnect-help{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:0 12px 10px;text-align:center;font-size:12px;color:var(--muted)}
+.admission-waiting{gap:9px;text-align:center}
+.admission-waiting span{max-width:360px;color:rgba(255,255,255,.8);font-size:13px}
+.session-chat{position:absolute;right:12px;bottom:82px;z-index:30;width:min(360px,calc(100% - 24px));max-height:min(440px,65%);display:grid;grid-template-rows:auto minmax(80px,1fr) auto;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(10,20,24,.94);box-shadow:0 18px 55px rgba(0,0,0,.38);backdrop-filter:blur(12px);overflow:hidden;color:#fff}
+.session-chat header{display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-bottom:1px solid rgba(255,255,255,.12)}
+.session-chat header button{border:0;background:transparent;color:#fff;font-size:22px;cursor:pointer}
+.session-chat-list{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.session-chat-list>p{font-size:12px;color:rgba(255,255,255,.65);line-height:1.45}
+.session-chat-msg{align-self:flex-start;max-width:86%;display:grid;gap:3px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.1)}
+.session-chat-msg.mine{align-self:flex-end;background:rgba(250,175,24,.2);border:1px solid rgba(250,175,24,.26)}
+.session-chat-msg small{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.55)}
+.session-chat-msg span{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.session-chat form{display:flex;gap:7px;padding:10px;border-top:1px solid rgba(255,255,255,.12)}
+.session-chat input{min-width:0;flex:1;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;border-radius:8px;padding:9px 10px}
+.session-chat form button{border:0;border-radius:8px;padding:8px 12px;background:var(--gold);color:#2b2000;font-weight:700;cursor:pointer}
+@media(max-width:620px){.session-chat{right:8px;bottom:72px;width:calc(100% - 16px);max-height:58%}.connection-check-grid{grid-template-columns:1fr 1fr}}

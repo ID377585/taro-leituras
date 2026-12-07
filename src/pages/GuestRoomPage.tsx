@@ -1,10 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { useFullscreen } from '../hooks/useFullscreen'
+import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
 
 type Stage = 'checking' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
+type GuestInfo = {
+  reading_type: string
+  client_first_name: string
+  room_code: string
+  scheduled_at?: string | null
+  practitioner_name?: string | null
+}
+
+const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+}).format(new Date(value))
+
+const formatRemaining = (ms: number) => {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return `${h}h ${String(m).padStart(2,'0')}min`
+  return `${m}min ${String(s).padStart(2,'0')}s`
+}
 
 export default function GuestRoomPage() {
   const { sessionId } = useParams()
@@ -12,17 +33,25 @@ export default function GuestRoomPage() {
   const token = params.get('t') ?? ''
   const [stage, setStage] = useState<Stage>('checking')
   const [scheduledAt, setScheduledAt] = useState<string | null>(null)
-  const [info, setInfo] = useState<{ reading_type: string; client_first_name: string; room_code: string } | null>(null)
+  const [info, setInfo] = useState<GuestInfo | null>(null)
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
   const [peerHere, setPeerHere] = useState(false)
+  const [admitted, setAdmitted] = useState(false)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
+  const [preflightDetails, setPreflightDetails] = useState<{camera:boolean;microphone:boolean;speaker:boolean;network:boolean;latency:number|null}>({
+    camera:false,microphone:false,speaker:false,network:false,latency:null,
+  })
   const [rtcState, setRtcState] = useState<RTCPeerConnectionState | 'connecting'>('connecting')
   const [revealedCards, setRevealedCards] = useState<Array<{id:string;position:number;name:string;isReversed:boolean;imageUrl:string}>>([])
+  const [now, setNow] = useState(Date.now())
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatDraft, setChatDraft] = useState('')
+  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const rtcRef = useRef<RtcSession | null>(null)
@@ -33,68 +62,125 @@ export default function GuestRoomPage() {
   const { isFull, toggle: toggleFull } = useFullscreen(stageRef)
 
   useEffect(() => {
+    if (!scheduledAt) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [scheduledAt])
+
+  useEffect(() => {
+    if (stage !== 'early' || !scheduledAt) return
+    const opensAt = new Date(scheduledAt).getTime() - 30 * 60 * 1000
+    const delay = Math.max(1000, opensAt - Date.now() + 1200)
+    const timer = window.setTimeout(() => window.location.reload(), delay)
+    return () => window.clearTimeout(timer)
+  }, [stage, scheduledAt])
+
+  const remaining = useMemo(() => scheduledAt ? new Date(scheduledAt).getTime() - now : null, [scheduledAt, now])
+
+  useEffect(() => {
     if (!sessionId || !token) { setStage('invalid'); return }
     supabase.rpc('get_guest_session', { p_session_id: sessionId, p_token: token }).then(({ data, error }) => {
       if (error || !data) { setStage('invalid'); return }
+      if (data.scheduled_at) setScheduledAt(data.scheduled_at)
       if (!data.ok) {
         const reason = String(data.reason ?? '')
         if (reason === 'early' && data.scheduled_at) {
-          setScheduledAt(data.scheduled_at)
-          setInfo(data)
+          setInfo(data as GuestInfo)
           setStage('early')
           return
         }
-        // leitura já encerrada: mostra o agradecimento (com convite à avaliação)
         const endedReasons = new Set(['done', 'ended', 'closed', 'inactive', 'expired', 'link_inactive'])
+        if (endedReasons.has(reason)) setInfo(data as GuestInfo)
         setStage(endedReasons.has(reason) ? 'ended' : 'invalid')
         return
       }
-      setInfo(data)
+      setInfo(data as GuestInfo)
       setStage('lobby')
     })
   }, [sessionId, token])
 
-  // cleanup ao sair da página
   useEffect(() => () => {
-    rtcRef.current?.stop()
+    void rtcRef.current?.stop()
     previewStreamRef.current?.getTracks().forEach(t => t.stop())
     activeStreamRef.current?.getTracks().forEach(t => t.stop())
   }, [])
 
-  // prende os streams nos elementos de vídeo sempre que mudarem/montarem
   useEffect(() => { attachStream(localRef.current, localStream) }, [localStream, stage])
-  useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, stage, peerHere])
+  useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, stage, peerHere, admitted])
+  useEffect(() => { if (preflight === 'ready') attachStream(previewRef.current, previewStreamRef.current) }, [preflight])
 
-  useEffect(() => {
-    if (preflight === 'ready') attachStream(previewRef.current, previewStreamRef.current)
-  }, [preflight])
+  const playSpeakerTest = async () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+    if (!AudioCtx) return false
+    const ctx = new AudioCtx()
+    try {
+      await ctx.resume()
+      const oscillator = ctx.createOscillator()
+      const gain = ctx.createGain()
+      gain.gain.value = 0.06
+      oscillator.frequency.value = 660
+      oscillator.connect(gain)
+      gain.connect(ctx.destination)
+      oscillator.start()
+      oscillator.stop(ctx.currentTime + 0.18)
+      await new Promise(resolve => window.setTimeout(resolve, 220))
+      return true
+    } catch {
+      return false
+    } finally {
+      void ctx.close().catch(() => {})
+    }
+  }
 
   const testDevices = async () => {
     setPreflight('checking')
     setJoinError(null)
+    setPreflightDetails({camera:false,microphone:false,speaker:false,network:false,latency:null})
     try {
       previewStreamRef.current?.getTracks().forEach(t => t.stop())
-      previewStreamRef.current = await getCamera()
+      const stream = await getCamera()
+      previewStreamRef.current = stream
+      const camera = stream.getVideoTracks().some(t => t.readyState === 'live')
+      const microphone = stream.getAudioTracks().some(t => t.readyState === 'live')
+      const start = performance.now()
+      const response = await fetch('/index.html?preflight=' + Date.now(), { cache: 'no-store' })
+      const latency = Math.round(performance.now() - start)
+      const network = navigator.onLine && response.ok
+      const speaker = await playSpeakerTest()
+      setPreflightDetails({camera,microphone,speaker,network,latency})
+      if (!camera || !microphone || !network) throw new Error('preflight')
       setPreflight('ready')
     } catch {
       setPreflight('error')
-      setJoinError('Não foi possível acessar a câmera ou microfone. Confira permissões e conexão HTTPS.')
+      setJoinError('O teste encontrou um problema. Confira câmera, microfone, som e conexão antes de solicitar entrada.')
     }
+  }
+
+  const appendRemoteChat = (payload: any) => {
+    if (payload?.from !== 'host' || typeof payload?.text !== 'string') return
+    const text = payload.text.trim().slice(0, 500)
+    if (!text) return
+    setChatMessages(prev => [...prev.slice(-49), {
+      id: String(payload.id || crypto.randomUUID()),
+      from: 'host', text, at: Number(payload.at) || Date.now(),
+    }])
+    setChatOpen(true)
   }
 
   const join = async () => {
     if (joining) return
     setJoining(true)
     setJoinError(null)
+    setAdmitted(false)
     try {
       const stream = previewStreamRef.current || activeStreamRef.current || await getCamera()
       previewStreamRef.current = null
       activeStreamRef.current = stream
-      rtcRef.current?.stop()
+      setLocalStream(stream)
+      await rtcRef.current?.stop()
       setPeerHere(false)
       setRemoteStream(null)
       setRtcState('connecting')
-      setLocalStream(stream)
       const rtc = new RtcSession(`${sessionId}:${token.slice(0, 12)}`, 'guest', {
         onRemoteStream: s => setRemoteStream(s),
         onPeerJoined: () => setPeerHere(true),
@@ -102,7 +188,12 @@ export default function GuestRoomPage() {
         onState: state => setRtcState(state),
       })
       rtcRef.current = rtc
-      await rtc.start(stream)
+      await rtc.start(new MediaStream())
+      rtc.onEvent('admitted', async () => {
+        setAdmitted(true)
+        await rtc.replaceLocalStream(stream)
+        rtc.notify('guest-admitted-ack', { at: Date.now() })
+      })
       rtc.onEvent('session-ended', () => {
         stream.getTracks().forEach(t => t.stop())
         void rtc.stop()
@@ -115,9 +206,11 @@ export default function GuestRoomPage() {
           && typeof card.position === 'number' && typeof card.imageUrl === 'string'
         ).slice(0, 12))
       })
+      rtc.onEvent('chat-message', appendRemoteChat)
+      rtc.notify('guest-ready', { at: Date.now(), clientFirstName: info?.client_first_name || 'Consulente' })
       setStage('live')
     } catch {
-      setJoinError('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador e tente novamente.')
+      setJoinError('Não foi possível entrar na sala. Verifique câmera, microfone e conexão e tente novamente.')
     } finally {
       setJoining(false)
     }
@@ -130,124 +223,118 @@ export default function GuestRoomPage() {
     if (kind === 'audio') setMicOn(v => !v); else setCamOn(v => !v)
   }
 
+  const sendChat = () => {
+    const text = chatDraft.trim().slice(0, 500)
+    if (!text || !admitted) return
+    const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'guest', text, at: Date.now() }
+    setChatMessages(prev => [...prev.slice(-49), message])
+    rtcRef.current?.notify('chat-message', message)
+    setChatDraft('')
+  }
+
   if (stage === 'checking') return <div className="login-wrap"><div className="muted">Verificando seu convite…</div></div>
 
   if (stage === 'early') {
-    return (
-      <div className="login-wrap">
-        <div className="card login-card stack">
-          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
-          <div className="kicker">Sua consulta está confirmada</div>
-          <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
-          <p className="muted">A sala será liberada 30 minutos antes do horário marcado.</p>
-          {scheduledAt && <div className="alert info">{new Intl.DateTimeFormat('pt-BR', { dateStyle:'full', timeStyle:'short', timeZone:'America/Sao_Paulo' }).format(new Date(scheduledAt))}</div>}
-          <p className="muted">Quando estiver perto do horário, abra novamente o link pela sua área do consulente.</p>
-        </div>
+    return <div className="login-wrap"><div className="card login-card stack">
+      <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
+      <div className="kicker">Sala de espera</div>
+      <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
+      <p className="muted">Sua consulta com <strong>{info?.practitioner_name || 'o profissional responsável'}</strong> está confirmada.</p>
+      <div className="alert info">
+        <strong>{info?.reading_type || 'Leitura'}</strong><br/>
+        {scheduledAt ? formatDate(scheduledAt) : 'Horário confirmado'}
       </div>
-    )
+      {remaining !== null && <div className="consultation-countdown" aria-live="polite">
+        <span>O atendimento começa em</span><strong>{formatRemaining(remaining)}</strong>
+      </div>}
+      <p className="muted">A sala libera automaticamente 30 minutos antes. Você pode deixar esta tela aberta.</p>
+    </div></div>
   }
 
   if (stage === 'invalid') {
-    return (
-      <div className="login-wrap">
-        <div className="card login-card stack">
-          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
-          <h2>Link inválido ou expirado</h2>
-          <p className="muted">Este convite não está mais ativo. Entre em contato com o profissional responsável pela sua consulta para receber um novo acesso.</p>
-        </div>
-      </div>
-    )
+    return <div className="login-wrap"><div className="card login-card stack">
+      <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
+      <h2>Link inválido ou expirado</h2>
+      <p className="muted">Este convite não está mais ativo. Entre em contato com o profissional responsável pela sua consulta para receber um novo acesso.</p>
+    </div></div>
   }
 
   if (stage === 'ended') {
-    return (
-      <div className="login-wrap">
-        <div className="card login-card stack ended-card">
-          <div className="fade-up d1" aria-hidden="true" style={{fontSize:42,lineHeight:1}}>✦</div>
-          <h2 className="fade-up d2">Gratidão pela sua presença</h2>
-          <p className="muted fade-up d3">
-            Foi uma alegria realizar esta leitura com você. Espero que a experiência
-            tenha trazido clareza, acolhimento e uma nova percepção sobre o seu momento.
-          </p>
-          <p className="muted fade-up d4">
-            Você pode acompanhar o histórico da consulta e, quando disponível, deixar sua avaliação pela área do consulente.
-          </p>
-          <div className="fade-up d5">
-            <a className="btn gold" href="/consulente">Ir para minha área</a>
-          </div>
-          <p className="muted fade-up d6" style={{ fontSize: 12.5 }}>
-            Obrigado pela confiança.<br />
-            <strong>Tarô Leituras</strong>
-          </p>
-        </div>
-      </div>
-    )
+    return <div className="login-wrap"><div className="card login-card stack ended-card">
+      <div className="fade-up d1" aria-hidden="true" style={{fontSize:42,lineHeight:1}}>✦</div>
+      <h2 className="fade-up d2">Gratidão pela sua presença</h2>
+      <p className="muted fade-up d3">Sua leitura com <strong>{info?.practitioner_name || 'o profissional responsável'}</strong> foi encerrada. Esperamos que a experiência tenha trazido clareza e novas perspectivas.</p>
+      <p className="muted fade-up d4">Na área do consulente você pode acompanhar o resumo que for compartilhado, deixar sua avaliação e organizar uma próxima consulta.</p>
+      <div className="fade-up d5"><a className="btn gold" href="/consulente">Ir para minha área</a></div>
+      <p className="muted fade-up d6" style={{fontSize:12.5}}>Obrigado pela confiança.<br/><strong>Tarô Leituras</strong></p>
+    </div></div>
   }
 
   if (stage === 'lobby') {
-    return (
-      <div className="login-wrap">
-        <div className="card login-card stack">
-          <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
-          <div className="kicker">Tarô Leituras</div>
-          <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
-          <p className="muted">Sua leitura <strong>{info?.reading_type}</strong> está pronta para começar. Ao entrar, permita o acesso à câmera e ao microfone.</p>
-          {joinError && <div className="alert err" role="alert">{joinError}</div>}
-          <div className="stack" style={{gap:10}}>
-            <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking'}>
-              {preflight === 'checking' ? 'Testando dispositivos…' : preflight === 'ready' ? 'Testar novamente' : 'Testar câmera e microfone'}
-            </button>
-            {preflight === 'ready' && <div className="stack" role="status">
-              <div className="alert ok">Câmera e microfone autorizados. Confira sua imagem antes de entrar.</div>
-              <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />
-            </div>}
-            <button className="btn gold" onClick={join} disabled={joining}>{joining ? 'Entrando…' : 'Entrar na leitura'}</button>
-          </div>
-        </div>
+    return <div className="login-wrap"><div className="card login-card stack">
+      <div aria-hidden="true" style={{fontSize:40,lineHeight:1}}>✦</div>
+      <div className="kicker">Sala de espera personalizada</div>
+      <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
+      <p className="muted">Atendimento com <strong>{info?.practitioner_name || 'seu profissional'}</strong>.</p>
+      <div className="alert info">
+        <strong>{info?.reading_type}</strong>
+        {scheduledAt && <><br/>{formatDate(scheduledAt)}{remaining !== null && remaining > 0 ? ` · começa em ${formatRemaining(remaining)}` : ''}</>}
       </div>
-    )
+      {joinError && <div className="alert err" role="alert">{joinError}</div>}
+      <div className="stack" style={{gap:10}}>
+        <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking'}>
+          {preflight === 'checking' ? 'Testando câmera, áudio e conexão…' : preflight === 'ready' ? '✓ Teste completo aprovado' : 'Testar câmera, microfone, som e conexão'}
+        </button>
+        {(preflight === 'ready' || preflight === 'error') && <div className="connection-check-grid" role="status">
+          <span data-ok={preflightDetails.camera}>Câmera {preflightDetails.camera ? '✓' : '—'}</span>
+          <span data-ok={preflightDetails.microphone}>Microfone {preflightDetails.microphone ? '✓' : '—'}</span>
+          <span data-ok={preflightDetails.speaker}>Alto-falante {preflightDetails.speaker ? '✓' : '—'}</span>
+          <span data-ok={preflightDetails.network}>Conexão {preflightDetails.network ? `✓ ${preflightDetails.latency ?? 0} ms` : '—'}</span>
+        </div>}
+        {preflight === 'ready' && <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />}
+        <button className="btn gold" onClick={join} disabled={joining || preflight !== 'ready'}>{joining ? 'Solicitando entrada…' : 'Solicitar entrada na consulta'}</button>
+        {preflight !== 'ready' && <p className="muted" style={{fontSize:12}}>Faça o teste completo antes de solicitar sua entrada.</p>}
+      </div>
+    </div></div>
   }
 
-  return (
-    <div className="guest-shell">
-      <div className="guest-header">
-        <div aria-hidden="true" style={{fontSize:28,lineHeight:1}}>✦</div>
-        <div>
-          <div className="kicker">Consulta online</div>
-          <h2 style={{ fontSize: 22 }}>Leitura {info?.reading_type}</h2>
-        </div>
-      </div>
-      <p className="muted" role="status" style={{textAlign:'center',padding:'8px 12px'}}>
-        {rtcState === 'connected' ? 'Conexão de vídeo estabelecida' :
-          rtcState === 'failed' || rtcState === 'disconnected' ? 'Conexão instável. Tente reconectar.' :
-          'Preparando a conexão segura de vídeo…'}
-      </p>
-      {(rtcState === 'failed' || rtcState === 'disconnected') && <button className="btn ghost sm" onClick={() => void join()} disabled={joining} style={{margin:'0 auto 10px'}}>Reconectar videochamada</button>}
-      <div className="video-stage" style={{ flex: 1 }} ref={stageRef}>
-        <video ref={remoteRef} className="remote" autoPlay playsInline />
-        {(!peerHere || !remoteStream) && (
-          <div className="waiting">
-            <div style={{ fontSize: 34 }}>🔮</div>
-            <div>{peerHere ? 'Conectando o vídeo do tarólogo…' : 'Aguardando o tarólogo entrar na sala…'}</div>
-          </div>
-        )}
-        <video ref={localRef} className="local" autoPlay playsInline muted />
-        {revealedCards.length > 0 && <div className="guest-card-reveals" aria-live="polite">
-          <div className="guest-card-reveal-title">Cartas reveladas · {revealedCards.length}</div>
-          <div className="guest-card-reveal-row">
-            {revealedCards.slice(-3).map(card => <figure key={card.id} className="guest-card-reveal">
-              <img src={card.imageUrl} alt={card.name}
-                style={card.isReversed ? {transform:'rotate(180deg)'} : undefined}/>
-              <figcaption>{card.position}. {card.name}{card.isReversed ? ' · invertida' : ''}</figcaption>
-            </figure>)}
-          </div>
-        </div>}
-        <div className="controls-bar">
-          <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
-          <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
-          <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>{isFull ? '🗗' : '⛶'}</button>
-        </div>
-      </div>
+  return <div className="guest-shell">
+    <div className="guest-header">
+      <div aria-hidden="true" style={{fontSize:28,lineHeight:1}}>✦</div>
+      <div><div className="kicker">{info?.practitioner_name || 'Consulta online'}</div><h2 style={{fontSize:22}}>{info?.reading_type}</h2></div>
     </div>
-  )
+    <p className="muted" role="status" style={{textAlign:'center',padding:'8px 12px'}}>
+      {!admitted ? 'Você está na sala de espera. Aguarde o profissional admitir sua entrada.' :
+        rtcState === 'connected' ? 'Conexão de vídeo estabelecida' :
+        rtcState === 'failed' || rtcState === 'disconnected' ? 'A conexão caiu. O sistema está tentando recuperar automaticamente.' :
+        'Preparando a conexão segura de vídeo…'}
+    </p>
+    {admitted && (rtcState === 'failed' || rtcState === 'disconnected') && <div className="reconnect-help">
+      <span>Se não voltar sozinho em alguns segundos, confira seu 4G/Wi-Fi e toque em reconectar.</span>
+      <button className="btn ghost sm" onClick={() => void join()} disabled={joining}>Reconectar videochamada</button>
+    </div>}
+    <div className="video-stage" style={{flex:1}} ref={stageRef}>
+      <video ref={remoteRef} className="remote" autoPlay playsInline style={!admitted ? {visibility:'hidden'} : undefined}/>
+      {!admitted ? <div className="waiting">
+        <div style={{fontSize:34}}>🕯️</div><div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
+      </div> : (!peerHere || !remoteStream) && <div className="waiting">
+        <div style={{fontSize:34}}>🔮</div><div>{peerHere ? 'Reconectando o vídeo do profissional…' : 'Aguardando o profissional voltar à sala…'}</div>
+      </div>}
+      <video ref={localRef} className="local" autoPlay playsInline muted />
+      {admitted && revealedCards.length > 0 && <div className="guest-card-reveals" aria-live="polite">
+        <div className="guest-card-reveal-title">Cartas reveladas · {revealedCards.length}</div>
+        <div className="guest-card-reveal-row">{revealedCards.slice(-3).map(card => <figure key={card.id} className="guest-card-reveal">
+          <img src={card.imageUrl} alt={card.name} style={card.isReversed ? {transform:'rotate(180deg)'} : undefined}/>
+          <figcaption>{card.position}. {card.name}{card.isReversed ? ' · invertida' : ''}</figcaption>
+        </figure>)}</div>
+      </div>}
+      <div className="controls-bar">
+        <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
+        <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
+        <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat de suporte">💬</button>
+        <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>{isFull ? '🗗' : '⛶'}</button>
+      </div>
+      <SessionChat open={chatOpen} side="guest" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!admitted}/>
+    </div>
+  </div>
 }

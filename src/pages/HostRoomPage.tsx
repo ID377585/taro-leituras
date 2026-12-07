@@ -8,7 +8,7 @@ import { openingText, cardNarration, closingText } from '../services/readingText
 import { buildSessionReport, copyToClipboard } from '../services/report'
 import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
-import AmbientPlayer from '../components/AmbientPlayer'
+import AmbientPlayer from '../components/AmbientPlayer'\nimport SessionChat, { type SessionChatMessage } from '../components/SessionChat'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { virtualBackgrounds } from '../data/virtualBackgrounds'
 import type { VirtualBackgroundHandle } from '../services/virtualBackground'
@@ -72,7 +72,7 @@ export default function HostRoomPage() {
   const [cards, setCards] = useState<CardRow[]>([])
   const [drawn, setDrawn] = useState<SessionCardRow[]>([])
   const [blocks, setBlocks] = useState<TpBlock[]>([])
-  const [peerHere, setPeerHere] = useState(false)
+  const [peerHere, setPeerHere] = useState(false)\n  const [guestAdmitted, setGuestAdmitted] = useState(false)\n  const [chatOpen, setChatOpen] = useState(false)\n  const [chatDraft, setChatDraft] = useState('')\n  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
   const [rtcState, setRtcState] = useState('novo')
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
@@ -207,11 +207,25 @@ export default function HostRoomPage() {
         const rtc = new RtcSession(`${s.id}:${s.guest_token.slice(0, 12)}`, 'host', {
           onRemoteStream: st => setRemoteStream(st),
           onPeerJoined: () => setPeerHere(true),
-          onPeerLeft: () => setPeerHere(false),
+          onPeerLeft: () => { setPeerHere(false); setGuestAdmitted(false) },
           onState: st => setRtcState(st),
         })
         rtcRef.current = rtc
         await rtc.start(stream)
+        rtc.onEvent('guest-ready', () => setGuestAdmitted(false))
+        rtc.onEvent('guest-admitted-ack', () => setGuestAdmitted(true))
+        rtc.onEvent('chat-message', payload => {
+          if (payload?.from !== 'guest' || typeof payload?.text !== 'string') return
+          const text = payload.text.trim().slice(0, 500)
+          if (!text) return
+          setChatMessages(prev => [...prev.slice(-49), {
+            id: String(payload.id || crypto.randomUUID()),
+            from: 'guest',
+            text,
+            at: Number(payload.at) || Date.now(),
+          }])
+          setChatOpen(true)
+        })
       } catch {
         if (!disposed) setStageError('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador e tente recarregar a página.')
       }
@@ -618,6 +632,21 @@ export default function HostRoomPage() {
     setTimeout(() => nav(`/historico/${s.id}`), 900)
   }
 
+  const admitGuest = () => {
+    if (!peerHere) return
+    rtcRef.current?.notify('admitted', { at: Date.now() })
+    setGuestAdmitted(true)
+  }
+
+  const sendChat = () => {
+    const text = chatDraft.trim().slice(0, 500)
+    if (!text || !guestAdmitted) return
+    const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'host', text, at: Date.now() }
+    setChatMessages(prev => [...prev.slice(-49), message])
+    rtcRef.current?.notify('chat-message', message)
+    setChatDraft('')
+  }
+
   if (!s) return <div className="login-wrap"><div className="muted">Abrindo sala…</div></div>
 
   const guestLink = `${window.location.origin}/sala/${s.id}?t=${s.guest_token}`
@@ -632,7 +661,7 @@ export default function HostRoomPage() {
             <h1 style={{ fontSize: 19 }}>{s.client_name}{s.second_person_name ? ` & ${s.second_person_name}` : ''}</h1>
           </div>
         </div>
-        <span className={`badge ${peerHere ? 'live' : 'off'}`}>{peerHere ? 'Consulente na sala' : 'Aguardando consulente'}</span>
+        <span className={`badge ${peerHere ? 'live' : 'off'}`}>{!peerHere ? 'Aguardando consulente' : guestAdmitted ? 'Consulente conectado' : 'Consulente na sala de espera'}</span>
         <span className="badge gold">{rtcState === 'connected' ? 'Vídeo conectado' : `Conexão: ${rtcState}`}</span>
         <button className="btn ghost sm" onClick={async () => { setLinkCopied(await copyToClipboard(guestLink)); setTimeout(() => setLinkCopied(false), 2000) }}>
           {linkCopied ? '✓ Copiado' : 'Copiar guest link'}
@@ -647,7 +676,15 @@ export default function HostRoomPage() {
           {!peerHere && (
             <div className="waiting">
               <div style={{ fontSize: 34 }}>🕯️</div>
-              <div>Aguardando {s.client_name.split(' ')[0]} entrar pelo guest link…</div>
+              <div>Aguardando {s.client_name.split(' ')[0]} solicitar entrada…</div>
+            </div>
+          )}
+          {peerHere && !guestAdmitted && (
+            <div className="waiting admission-waiting">
+              <div style={{ fontSize: 34 }}>🔔</div>
+              <strong>{s.client_name.split(' ')[0]} está na sala de espera.</strong>
+              <span>Admita quando estiver preparado para iniciar o atendimento.</span>
+              <button className="btn gold sm" type="button" onClick={admitGuest}>Admitir consulente</button>
             </div>
           )}
 
@@ -700,6 +737,7 @@ export default function HostRoomPage() {
             <div className="ctrl-group">
               <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggleTrack('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
               <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggleTrack('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
+              <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat de suporte">💬</button>
               <button
                 className={`ctrl ${recording ? 'off' : ''}`}
                 onClick={toggleRecording}
@@ -732,6 +770,7 @@ export default function HostRoomPage() {
               <button className="ctrl end" onClick={endSession} disabled={ending}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
             </div>
           </div>
+          <SessionChat open={chatOpen} side="host" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!guestAdmitted}/>
           {recording && (
             <div className="stage-tag" style={{ top: 'auto', bottom: 76, left: 12, background: 'rgba(235,34,63,0.85)' }}>
               ⏺ GRAVANDO — o download começa ao parar/encerrar

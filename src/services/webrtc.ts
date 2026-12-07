@@ -203,6 +203,12 @@ export class RtcSession {
     for (const track of stream.getTracks()) {
       const sender = senders.find(s => s.track?.kind === track.kind)
       if (sender) await sender.replaceTrack(track)
+      else this.pc.addTrack(track, stream)
+    }
+    for (const sender of senders) {
+      if (sender.track && !stream.getTracks().some(track => track.kind === sender.track?.kind)) {
+        await sender.replaceTrack(null)
+      }
     }
   }
 
