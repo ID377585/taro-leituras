@@ -42,7 +42,7 @@ void enqueue(const String &uid) {
 
 void maintainWifi() {
   if (WiFi.status() == WL_CONNECTED) {
-    if (!ntpStarted) { configTime(0, 0, "pool.ntp.org", "time.google.com"); ntpStarted = true; }
+    if (!ntpStarted) { configTime(0, 0, "pool.ntp.org", "time.google.com"); ntpStarted = true; Serial.println("WIFI OK: horario sincronizando"); }
     return;
   }
   const unsigned long now = millis();
@@ -64,8 +64,16 @@ void sendOldest() {
   const ScanEvent &scan = queue[queueHead];
   String body = String("{\"uid_hex\":\"") + scan.uid + "\",\"event_key\":\"" + scan.key + "\"}";
   const int status = http.POST(body); const String answer = http.getString(); http.end();
-  if (status >= 200 && status < 300) { queueHead = (queueHead + 1) % QUEUE_CAPACITY; --queueCount; }
-  else if (status == 400 || status == 401 || status == 403) { Serial.printf("ERRO NFC %d: %s\n", status, answer.c_str()); authConfigError = true; }
+  if (status >= 200 && status < 300) {
+    Serial.printf("NFC ENVIADO: UID %s, HTTP %d\n", scan.uid.c_str(), status);
+    queueHead = (queueHead + 1) % QUEUE_CAPACITY; --queueCount;
+  }
+  else if (status == 400 || status == 401 || status == 403) {
+    Serial.printf("ERRO NFC %d: %s\n", status, answer.c_str());
+    authConfigError = true;
+  } else {
+    Serial.printf("NFC REENVIO PENDENTE: HTTP %d\n", status);
+  }
 }
 
 void scanNfc() {
@@ -74,7 +82,10 @@ void scanNfc() {
   const bool seen = nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &len, 160);
   if (seen && (len == 4 || len == 7 || len == 10)) {
     const String value = uidHex(uid, len); absentPolls = 0;
-    if (!latched || currentUid != value) { enqueue(value); latched = true; currentUid = value; }
+    if (!latched || currentUid != value) {
+      Serial.printf("NFC UID DETECTADO: %s\n", value.c_str());
+      enqueue(value); latched = true; currentUid = value;
+    }
   } else {
     if (absentPolls < ABSENT_POLLS_TO_REARM) ++absentPolls;
     if (absentPolls >= ABSENT_POLLS_TO_REARM) { latched = false; currentUid = ""; }
