@@ -5,7 +5,7 @@ import '../styles/platform-public.css'
 export const brandAssets = {
   primary: '/backgrounds/indigo-aesthetic.jpg',
   secondary: '/backgrounds/ceu-estrelado.jpg',
-  tarot: '/branding/wix/tarot-symbol.png',
+  tarot: '/branding/platform/tarot-symbol.png',
 }
 
 export function usePublicScrollEffects() {

@@ -626,7 +626,7 @@ export default function HostRoomPage() {
     <div className="page" style={{ maxWidth: 1400 }}>
       <header className="topbar" style={{ position: 'static' }}>
         <div className="brand">
-          <img src="/logo.png" alt="" />
+          <div aria-hidden="true" style={{fontSize:28,lineHeight:1}}>✦</div>
           <div>
             <div className="kicker">Sala {s.room_code} • {s.reading_type_name}</div>
             <h1 style={{ fontSize: 19 }}>{s.client_name}{s.second_person_name ? ` & ${s.second_person_name}` : ''}</h1>

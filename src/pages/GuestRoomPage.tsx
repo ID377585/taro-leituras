@@ -163,7 +163,7 @@ export default function GuestRoomPage() {
     return (
       <div className="login-wrap">
         <div className="card login-card stack ended-card">
-          <img className="logo fade-up d1" src="/logo.png" alt="Tarólogo Fernandez" />
+          <div className="fade-up d1" aria-hidden="true" style={{fontSize:42,lineHeight:1}}>✦</div>
           <h2 className="fade-up d2">Gratidão pela sua presença</h2>
           <p className="muted fade-up d3">
             Foi uma alegria realizar esta leitura com você. Espero que a experiência
