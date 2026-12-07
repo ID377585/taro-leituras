@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import ConsultationMonthCalendar from '../components/ConsultationMonthCalendar'
 import {
-  brandAssets, BrandOrchid, PublicBrandFooter, PublicBrandHeader,
+  brandAssets, PublicBrandFooter, PublicBrandHeader,
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 import type { ReadingType } from '../types'
@@ -195,7 +195,7 @@ export default function BookingPage() {
           <div className="pf-banner-meta"><span>01 · Modalidade</span><span>02 · Data</span><span>03 · Seus dados</span></div>
         </div>
         <div className="pf-banner-photo" aria-hidden="true">
-          <img src={brandAssets.portrait} alt="" width={810} height={1080} data-parallax/><BrandOrchid/>
+          <img src={brandAssets.secondary} alt="" width={810} height={1080} data-parallax/>
         </div>
       </div>
     </section>
