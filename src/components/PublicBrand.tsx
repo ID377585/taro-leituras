@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import '../styles/fernandez-public.css'
+import '../styles/platform-public.css'
 
 export const brandAssets = {
   primary: '/backgrounds/indigo-aesthetic.jpg',
