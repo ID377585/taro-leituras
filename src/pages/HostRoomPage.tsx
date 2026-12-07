@@ -8,7 +8,8 @@ import { openingText, cardNarration, closingText } from '../services/readingText
 import { buildSessionReport, copyToClipboard } from '../services/report'
 import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
-import AmbientPlayer from '../components/AmbientPlayer'\nimport SessionChat, { type SessionChatMessage } from '../components/SessionChat'
+import AmbientPlayer from '../components/AmbientPlayer'
+import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { virtualBackgrounds } from '../data/virtualBackgrounds'
 import type { VirtualBackgroundHandle } from '../services/virtualBackground'
@@ -72,7 +73,11 @@ export default function HostRoomPage() {
   const [cards, setCards] = useState<CardRow[]>([])
   const [drawn, setDrawn] = useState<SessionCardRow[]>([])
   const [blocks, setBlocks] = useState<TpBlock[]>([])
-  const [peerHere, setPeerHere] = useState(false)\n  const [guestAdmitted, setGuestAdmitted] = useState(false)\n  const [chatOpen, setChatOpen] = useState(false)\n  const [chatDraft, setChatDraft] = useState('')\n  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
+  const [peerHere, setPeerHere] = useState(false)
+  const [guestAdmitted, setGuestAdmitted] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatDraft, setChatDraft] = useState('')
+  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
   const [rtcState, setRtcState] = useState('novo')
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
