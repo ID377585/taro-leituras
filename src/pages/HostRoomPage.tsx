@@ -648,7 +648,7 @@ export default function HostRoomPage() {
     if (!text || !guestAdmitted) return
     const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'host', text, at: Date.now() }
     setChatMessages(prev => [...prev.slice(-49), message])
-    rtcRef.current?.notify('chat-message', message)
+    rtcRef.current?.notify('chat-message', { ...message })
     setChatDraft('')
   }
 

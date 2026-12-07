@@ -228,7 +228,7 @@ export default function GuestRoomPage() {
     if (!text || !admitted) return
     const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'guest', text, at: Date.now() }
     setChatMessages(prev => [...prev.slice(-49), message])
-    rtcRef.current?.notify('chat-message', message)
+    rtcRef.current?.notify('chat-message', { ...message })
     setChatDraft('')
   }
 
