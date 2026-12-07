@@ -5,3 +5,9 @@ verify_jwt = true
 
 [functions.nfc-ingest]
 verify_jwt = false
+
+[functions.consultation-checkout]
+verify_jwt = true
+
+[functions.consultation-stripe-webhook]
+verify_jwt = false

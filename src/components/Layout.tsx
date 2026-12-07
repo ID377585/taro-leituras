@@ -29,15 +29,17 @@ export default function Layout() {
           {open ? '✕' : '☰'}
         </button>
         <nav className={open ? 'open' : ''}>
-          <NavLink to="/" end onClick={close}>Dashboard</NavLink>
+          <NavLink to="/painel" end onClick={close}>Dashboard</NavLink>
           <NavLink to="/nova-leitura" onClick={close}>Nova leitura</NavLink>
           <NavLink to="/historico" onClick={close}>Histórico</NavLink>
           <NavLink to="/clientes" onClick={close}>Clientes</NavLink>
           <NavLink to="/tipos-de-leitura" onClick={close}>Tiragens</NavLink>
           <NavLink to="/cartas" onClick={close}>Cartas</NavLink>
-          <NavLink to="/agendar" onClick={close}>Agendar</NavLink>
+          <NavLink to="/consultas" onClick={close}>Agenda de consultas</NavLink>
+          <NavLink to="/agendar" onClick={close}>Publicações</NavLink>
           <NavLink to="/planos" onClick={close}>Planos</NavLink>
           <NavLink to="/nfc" onClick={close}>NFC</NavLink>
+          <NavLink to="/inicio" onClick={close}>Site público</NavLink>
           {isAdmin && <NavLink to="/usuarios" onClick={close}>Usuários</NavLink>}
           <button className="btn ghost sm nav-signout" onClick={signOut}>Sair</button>
         </nav>

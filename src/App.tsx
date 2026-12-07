@@ -17,14 +17,20 @@ import SchedulePage from './pages/SchedulePage'
 import ReadingTypesAdminPage from './pages/ReadingTypesAdminPage'
 import UsersAdminPage from './pages/UsersAdminPage'
 import NfcAdminPage from './pages/NfcAdminPage'
+import PublicLandingPage from './pages/PublicLandingPage'
+import BookingPage from './pages/BookingPage'
+import ClientPortalPage from './pages/ClientPortalPage'
+import ConsultationsAdminPage from './pages/ConsultationsAdminPage'
 
 function Protected({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth()
+  const { session, profile, loading } = useAuth()
   const loc = useLocation()
   if (loading) {
     return <div className="login-wrap"><div className="muted">Carregando…</div></div>
   }
   if (!session) return <Navigate to="/login" state={{ from: loc.pathname }} replace />
+  if (profile?.role === 'client') return <Navigate to="/consulente" replace />
+  if (!profile || !profile.active) return <div className="card" role="alert">Acesso profissional não autorizado.</div>
   return <>{children}</>
 }
 
@@ -39,13 +45,18 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<PublicLandingPage />} />
+      <Route path="/inicio" element={<PublicLandingPage />} />
+      <Route path="/reservar" element={<BookingPage />} />
+      <Route path="/consulente" element={<ClientPortalPage />} />
       {/* Sala do consulente: pública via guest link */}
       <Route path="/sala/:sessionId" element={<GuestRoomPage />} />
 
       <Route path="/leitura/:sessionId" element={<Protected><HostRoomPage /></Protected>} />
 
       <Route element={<Protected><Layout /></Protected>}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/painel" element={<DashboardPage />} />
+        <Route path="/consultas" element={<ConsultationsAdminPage />} />
         <Route path="/nova-leitura" element={<NewReadingPage />} />
         <Route path="/historico" element={<HistoryPage />} />
         <Route path="/historico/:sessionId" element={<SessionDetailPage />} />
