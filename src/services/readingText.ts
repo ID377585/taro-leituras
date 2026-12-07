@@ -2,7 +2,7 @@ import type { CardRow, ReadingPosition, SessionRow, Sex } from '../types'
 
 /**
  * Gerador de texto do teleprompter, personalizado por nome e gênero,
- * seguindo o modelo de narração do Tarólogo Patrick Fernandez.
+ * seguindo um modelo de narração profissional para leituras de Tarô.
  *
  * Se a carta tiver `script_text` cadastrado, ele tem prioridade e aceita os
  * marcadores: {{nome}}, {{nome2}}, {{interesse}}, além de blocos de gênero
