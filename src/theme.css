@@ -1,5 +1,5 @@
 /* =====================================================
-   Tarólogo Patrick Fernandez — Identidade visual
+   Tarô Leituras — Identidade visual da plataforma
    Paleta oficial: Branco Studio #FFFFFF, Creme #FCF5D0,
    Teal Escuro #2A8E93 / #17786C, Teal Médio #61CDD5,
    Sage #ADC796, Dourado #FFCC67 / #FAAF18
@@ -460,7 +460,7 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
   .route-fade, .route-fade.exiting { animation: none !important; }
 }
 
-/* Portal público — identidade Patrick Fernandez */
+/* Portal público — identidade neutra da plataforma */
 .public-site{--public-bg:#faf8f2;max-width:100%;min-height:100dvh;background:linear-gradient(155deg,#fffcf2 0%,#f1f8f4 100%);color:var(--teal-900);}
 .public-site h1{font-family:var(--font-title);font-size:clamp(2.5rem,5.6vw,5.6rem);line-height:1.04;letter-spacing:-.035em;font-weight:600;}
 .public-site h2{font-size:clamp(1.8rem,3.2vw,2.8rem);line-height:1.1;}
