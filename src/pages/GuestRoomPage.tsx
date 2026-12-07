@@ -21,10 +21,15 @@ export default function GuestRoomPage() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
+  const [rtcState, setRtcState] = useState<RTCPeerConnectionState | 'connecting'>('connecting')
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const rtcRef = useRef<RtcSession | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLVideoElement>(null)
+  const previewStreamRef = useRef<MediaStream | null>(null)
+  const activeStreamRef = useRef<MediaStream | null>(null)
   const { isFull, toggle: toggleFull } = useFullscreen(stageRef)
 
   useEffect(() => {
@@ -45,25 +50,49 @@ export default function GuestRoomPage() {
   // cleanup ao sair da página
   useEffect(() => () => {
     rtcRef.current?.stop()
-    localStream?.getTracks().forEach(t => t.stop())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    previewStreamRef.current?.getTracks().forEach(t => t.stop())
+    activeStreamRef.current?.getTracks().forEach(t => t.stop())
   }, [])
 
   // prende os streams nos elementos de vídeo sempre que mudarem/montarem
   useEffect(() => { attachStream(localRef.current, localStream) }, [localStream, stage])
   useEffect(() => { attachStream(remoteRef.current, remoteStream) }, [remoteStream, stage, peerHere])
 
+  useEffect(() => {
+    if (preflight === 'ready') attachStream(previewRef.current, previewStreamRef.current)
+  }, [preflight])
+
+  const testDevices = async () => {
+    setPreflight('checking')
+    setJoinError(null)
+    try {
+      previewStreamRef.current?.getTracks().forEach(t => t.stop())
+      previewStreamRef.current = await getCamera()
+      setPreflight('ready')
+    } catch {
+      setPreflight('error')
+      setJoinError('Não foi possível acessar a câmera ou microfone. Confira permissões e conexão HTTPS.')
+    }
+  }
+
   const join = async () => {
     if (joining) return
     setJoining(true)
     setJoinError(null)
     try {
-      const stream = await getCamera()
+      const stream = previewStreamRef.current || activeStreamRef.current || await getCamera()
+      previewStreamRef.current = null
+      activeStreamRef.current = stream
+      rtcRef.current?.stop()
+      setPeerHere(false)
+      setRemoteStream(null)
+      setRtcState('connecting')
       setLocalStream(stream)
       const rtc = new RtcSession(`${sessionId}:${token.slice(0, 12)}`, 'guest', {
         onRemoteStream: s => setRemoteStream(s),
         onPeerJoined: () => setPeerHere(true),
         onPeerLeft: () => setPeerHere(false),
+        onState: state => setRtcState(state),
       })
       rtcRef.current = rtc
       await rtc.start(stream)
@@ -142,7 +171,16 @@ export default function GuestRoomPage() {
           <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
           <p className="muted">Sua leitura <strong>{info?.reading_type}</strong> está pronta para começar. Ao entrar, permita o acesso à câmera e ao microfone.</p>
           {joinError && <div className="alert err" role="alert">{joinError}</div>}
-          <button className="btn gold" onClick={join} disabled={joining}>{joining ? 'Entrando…' : 'Entrar na leitura'}</button>
+          <div className="stack" style={{gap:10}}>
+            <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking'}>
+              {preflight === 'checking' ? 'Testando dispositivos…' : preflight === 'ready' ? 'Testar novamente' : 'Testar câmera e microfone'}
+            </button>
+            {preflight === 'ready' && <div className="stack" role="status">
+              <div className="alert ok">Câmera e microfone autorizados. Confira sua imagem antes de entrar.</div>
+              <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />
+            </div>}
+            <button className="btn gold" onClick={join} disabled={joining}>{joining ? 'Entrando…' : 'Entrar na leitura'}</button>
+          </div>
         </div>
       </div>
     )
@@ -157,6 +195,12 @@ export default function GuestRoomPage() {
           <h2 style={{ fontSize: 22 }}>Leitura {info?.reading_type}</h2>
         </div>
       </div>
+      <p className="muted" role="status" style={{textAlign:'center',padding:'8px 12px'}}>
+        {rtcState === 'connected' ? 'Conexão de vídeo estabelecida' :
+          rtcState === 'failed' || rtcState === 'disconnected' ? 'Conexão instável. Tente reconectar.' :
+          'Preparando a conexão segura de vídeo…'}
+      </p>
+      {(rtcState === 'failed' || rtcState === 'disconnected') && <button className="btn ghost sm" onClick={() => void join()} disabled={joining} style={{margin:'0 auto 10px'}}>Reconectar videochamada</button>}
       <div className="video-stage" style={{ flex: 1 }} ref={stageRef}>
         <video ref={remoteRef} className="remote" autoPlay playsInline />
         {(!peerHere || !remoteStream) && (

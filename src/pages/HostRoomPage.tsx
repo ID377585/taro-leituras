@@ -82,9 +82,19 @@ export default function HostRoomPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [stageError, setStageError] = useState<string | null>(null)
   const [tpOn, setTpOn] = useState(true)
-  const [tpFont, setTpFont] = useState(22)
+  const [tpFont, setTpFont] = useState(() => {
+    const value = Number(window.localStorage.getItem('taro_tp_font'))
+    return Number.isFinite(value) && value >= 15 && value <= 40 ? value : 22
+  })
   const [autoScroll, setAutoScroll] = useState(false)
-  const [wpm, setWpm] = useState(140)
+  const [wpm, setWpm] = useState(() => {
+    const value = Number(window.localStorage.getItem('taro_tp_wpm'))
+    return Number.isFinite(value) && value >= 60 && value <= 300 ? value : 140
+  })
+  useEffect(() => {
+    window.localStorage.setItem('taro_tp_font', String(tpFont))
+    window.localStorage.setItem('taro_tp_wpm', String(wpm))
+  }, [tpFont, wpm])
   const [linkCopied, setLinkCopied] = useState(false)
   const [ending, setEnding] = useState(false)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)

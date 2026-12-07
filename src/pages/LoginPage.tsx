@@ -4,14 +4,14 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 
 export default function LoginPage() {
-  const { session } = useAuth()
+  const { session, profile } = useAuth()
   const loc = useLocation() as { state?: { from?: string } }
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (session) return <Navigate to={loc.state?.from || '/'} replace />
+  if (session) return <Navigate to={profile?.role === 'client' ? '/consulente' : (loc.state?.from || '/painel')} replace />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

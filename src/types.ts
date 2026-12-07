@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'tarologist'
+export type Role = 'admin' | 'tarologist' | 'client'
 export type Sex = 'masculino' | 'feminino'
 
 export interface Profile {
