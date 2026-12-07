@@ -532,3 +532,17 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
   .public-content>h1,.public-content>.kicker,.public-content>p{padding:0 16px}
   .public-footer{padding:25px 16px}
 }
+
+/* Consulente: cartas reveladas visualmente durante a leitura, sem textos internos. */
+.guest-card-reveals{position:absolute;top:14px;right:14px;z-index:7;width:min(48%,310px);padding:9px;background:rgba(13,31,29,.72);border:1px solid rgba(255,255,255,.18);border-radius:12px;backdrop-filter:blur(9px);color:#fff}
+.guest-card-reveal-title{font-size:.68rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase;margin:0 0 7px;color:rgba(255,255,255,.88)}
+.guest-card-reveal-row{display:flex;gap:7px;justify-content:flex-end}
+.guest-card-reveal{margin:0;min-width:0;flex:1;max-width:88px}
+.guest-card-reveal img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:5px;box-shadow:0 5px 14px rgba(0,0,0,.26);background:#fff}
+.guest-card-reveal figcaption{font-size:.58rem;line-height:1.25;margin-top:4px;color:#fff;overflow-wrap:anywhere}
+@media(max-width:620px){
+ .guest-card-reveals{top:8px;right:8px;width:min(58%,225px);padding:7px}
+ .guest-card-reveal-row{gap:5px}
+ .guest-card-reveal{max-width:64px}
+ .guest-card-reveal figcaption{font-size:.52rem}
+}

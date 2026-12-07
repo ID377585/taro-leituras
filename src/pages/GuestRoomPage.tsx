@@ -24,6 +24,7 @@ export default function GuestRoomPage() {
   const [joining, setJoining] = useState(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
   const [rtcState, setRtcState] = useState<RTCPeerConnectionState | 'connecting'>('connecting')
+  const [revealedCards, setRevealedCards] = useState<Array<{id:string;position:number;name:string;isReversed:boolean;imageUrl:string}>>([])
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const rtcRef = useRef<RtcSession | null>(null)
@@ -108,6 +109,13 @@ export default function GuestRoomPage() {
         stream.getTracks().forEach(t => t.stop())
         void rtc.stop()
         setStage('ended')
+      })
+      rtc.onEvent('cards-state', payload => {
+        const cards = Array.isArray(payload?.cards) ? payload.cards : []
+        setRevealedCards(cards.filter((card: any) =>
+          card && typeof card.id === 'string' && typeof card.name === 'string'
+          && typeof card.position === 'number' && typeof card.imageUrl === 'string'
+        ).slice(0, 12))
       })
       setStage('live')
     } catch {
@@ -233,6 +241,16 @@ export default function GuestRoomPage() {
           </div>
         )}
         <video ref={localRef} className="local" autoPlay playsInline muted />
+        {revealedCards.length > 0 && <div className="guest-card-reveals" aria-live="polite">
+          <div className="guest-card-reveal-title">Cartas reveladas · {revealedCards.length}</div>
+          <div className="guest-card-reveal-row">
+            {revealedCards.slice(-3).map(card => <figure key={card.id} className="guest-card-reveal">
+              <img src={card.imageUrl} alt={card.name}
+                style={card.isReversed ? {transform:'rotate(180deg)'} : undefined}/>
+              <figcaption>{card.position}. {card.name}{card.isReversed ? ' · invertida' : ''}</figcaption>
+            </figure>)}
+          </div>
+        </div>}
         <div className="controls-bar">
           <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
           <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>

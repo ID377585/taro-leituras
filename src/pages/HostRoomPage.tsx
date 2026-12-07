@@ -408,6 +408,24 @@ export default function HostRoomPage() {
     return () => { void supabase.removeChannel(channel) }
   }, [s?.booking_id, stopRecording])
 
+  // Compartilha somente a apresentação visual das cartas com o consulente.
+  // Nenhum texto de teleprompter, interpretação ou nota interna sai da sala do tarólogo.
+  useEffect(() => {
+    if (!peerHere || !rtcRef.current) return
+    const visualCards = [...drawn].sort((a,b) => a.position-b.position).map(row => {
+      const card = cardById.get(row.card_id)
+      if (!card) return null
+      return {
+        id: row.id,
+        position: row.position,
+        name: card.name,
+        isReversed: row.is_reversed,
+        imageUrl: cardImageUrl(card),
+      }
+    }).filter(Boolean)
+    rtcRef.current.notify('cards-state', { cards: visualCards })
+  }, [peerHere, drawn, cardById])
+
   // ---------- reconhecimento contínuo ----------
 
   /** Inserção efetiva na tiragem — usada tanto pelo caminho automático
