@@ -4,8 +4,15 @@ import type { CardRow, SessionRow } from '../types'
 
 type Reader = { id: string; label: string; enabled: boolean; active_session_id: string | null }
 
+type AdminResult = {
+  reader?: Reader
+  token_once?: string
+  error?: string
+}
+
 export default function NfcAdminPage() {
   const [readers, setReaders] = useState<Reader[]>([])
+  const [selectedId, setSelectedId] = useState('')
   const [cards, setCards] = useState<CardRow[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [label, setLabel] = useState('Leitor NFC')
@@ -16,57 +23,174 @@ export default function NfcAdminPage() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const call = async (body: Record<string, unknown>) => {
-    setBusy(true); setMessage('')
-    const { data, error } = await supabase.functions.invoke('nfc-admin', { body })
-    setBusy(false)
-    if (error) { setMessage(`Erro: ${error.message}`); return null }
-    return data as Record<string, any>
-  }
+  const selected = readers.find(reader => reader.id === selectedId) ?? readers[0]
 
   const load = async () => {
-    const [{ data: c }, { data: s }] = await Promise.all([
+    const [readerResult, cardResult, sessionResult] = await Promise.all([
+      supabase.from('nfc_readers')
+        .select('id,label,enabled,active_session_id')
+        .order('created_at', { ascending: true }),
       supabase.from('cards').select('*').order('id'),
-      supabase.from('sessions').select('*').eq('status', 'live').order('created_at', { ascending: false }),
+      supabase.from('sessions').select('*')
+        .eq('status', 'live').order('created_at', { ascending: false }),
     ])
-    setCards((c as CardRow[]) ?? []); setSessions((s as SessionRow[]) ?? [])
+    if (readerResult.error || cardResult.error || sessionResult.error) {
+      setMessage('Não foi possível carregar leitores, cartas ou sessões. Confira o login e tente atualizar.')
+      return
+    }
+    const loadedReaders = (readerResult.data ?? []) as Reader[]
+    setReaders(loadedReaders)
+    setSelectedId(current =>
+      loadedReaders.some(reader => reader.id === current)
+        ? current
+        : loadedReaders[0]?.id ?? '')
+    setCards((cardResult.data ?? []) as CardRow[])
+    setSessions((sessionResult.data ?? []) as SessionRow[])
   }
+
   useEffect(() => { void load() }, [])
+
+  useEffect(() => {
+    setSessionId(selected?.active_session_id ?? '')
+  }, [selected?.id, selected?.active_session_id])
+
+  const call = async (body: Record<string, unknown>): Promise<AdminResult | null> => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const { data, error } = await supabase.functions.invoke('nfc-admin', { body })
+      if (error) {
+        setMessage('Erro: ' + error.message)
+        return null
+      }
+      const result = data as AdminResult
+      if (result?.error) {
+        setMessage('Erro: ' + result.error)
+        return null
+      }
+      return result
+    } catch {
+      setMessage('Não foi possível falar com a função NFC. Tente novamente.')
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const createReader = async () => {
     const data = await call({ action: 'create_reader', label })
-    if (!data) return
-    setToken(data.token_once as string); setReaders(prev => [...prev, data.reader as Reader])
-    setMessage('Leitor criado. Copie o token agora; ele não será mostrado novamente.')
+    if (!data?.reader || !data.token_once) return
+    setReaders(prev => [...prev, data.reader as Reader])
+    setSelectedId(data.reader.id)
+    setToken(data.token_once)
+    setMessage('Leitor criado. O token abaixo aparece uma única vez. Guarde-o com segurança.')
   }
-  const selected = readers[0]
+
   const bind = async () => {
-    if (!selected) return setMessage('Crie um leitor primeiro.')
-    const data = await call({ action: 'bind_tag', uid_hex: uid, card_id: Number(cardId) })
-    if (data) { setUid(''); setMessage('UID associado à carta.') }
+    if (!selected) {
+      setMessage('Cadastre ou selecione um leitor primeiro.')
+      return
+    }
+    if (!/^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)) {
+      setMessage('O UID deve ter 8, 14 ou 20 caracteres hexadecimais.')
+      return
+    }
+    const data = await call({
+      action: 'bind_tag',
+      reader_id: selected.id,
+      uid_hex: uid,
+      card_id: Number(cardId),
+    })
+    if (data) {
+      setUid('')
+      setMessage('Etiqueta NFC vinculada à carta.')
+    }
   }
+
   const setActiveSession = async () => {
-    if (!selected) return setMessage('Crie um leitor primeiro.')
-    const data = await call({ action: 'set_session', reader_id: selected.id, session_id: sessionId || null })
-    if (data) { setReaders(prev => prev.map(r => r.id === selected.id ? { ...r, active_session_id: sessionId || null } : r)); setMessage('Sessão NFC atualizada.') }
+    if (!selected) {
+      setMessage('Cadastre ou selecione um leitor primeiro.')
+      return
+    }
+    const data = await call({
+      action: 'set_session',
+      reader_id: selected.id,
+      session_id: sessionId || null,
+    })
+    if (data) {
+      setReaders(prev => prev.map(reader => reader.id === selected.id
+        ? { ...reader, active_session_id: sessionId || null }
+        : reader))
+      setMessage('Sessão do leitor NFC atualizada.')
+    }
   }
 
   return <div className="content">
-    <div className="page-head"><div><div className="kicker">Homologação</div><h2>Leitor NFC</h2></div></div>
+    <div className="page-head">
+      <div><div className="kicker">Homologação</div><h2>Leitor NFC</h2></div>
+      <button className="btn ghost sm" disabled={busy} onClick={() => void load()}>Atualizar leitores</button>
+    </div>
     {message && <div className="alert ok">{message}</div>}
     <div className="card stack">
-      <h3>1. Cadastrar leitor</h3>
-      <div className="form-row"><label>Nome<input value={label} onChange={e => setLabel(e.target.value)} /></label><button className="btn gold" disabled={busy} onClick={() => void createReader()}>Criar leitor</button></div>
-      {token && <div className="alert warn"><strong>Token único:</strong> <code>{token}</code><br />Guarde em um gerenciador de segredos. Não publique nem envie para o GitHub.</div>}
-      {selected && <p className="muted">Leitor ativo: <strong>{selected.label}</strong> ({selected.id})</p>}
+      <h3>1. Selecionar ou cadastrar leitor</h3>
+      {readers.length > 0 && <label>Leitor cadastrado
+        <select value={selected?.id ?? ''} onChange={event => {
+          setSelectedId(event.target.value)
+          setToken(null)
+          setMessage('')
+        }}>
+          {readers.map(reader => <option key={reader.id} value={reader.id}>
+            {reader.label}{reader.enabled ? '' : ' (desativado)'}
+          </option>)}
+        </select>
+      </label>}
+      <div className="form-row">
+        <label>Nome do novo leitor<input value={label} maxLength={80} onChange={event => setLabel(event.target.value)} /></label>
+        <button className="btn gold" disabled={busy || !label.trim()} onClick={() => void createReader()}>Criar novo leitor</button>
+      </div>
+      {token && <div className="alert warn">
+        <strong>Token único:</strong> <code>{token}</code>
+        <p>Guarde em um gerenciador de senhas. Não publique no GitHub e não compartilhe em mensagens.</p>
+        <button className="btn ghost sm" onClick={() => setToken(null)}>Ocultar token</button>
+      </div>}
+      {selected && <p className="muted">Leitor selecionado: <strong>{selected.label}</strong> ({selected.id})</p>}
     </div>
+
     <div className="card stack">
-      <h3>2. Associar etiqueta a carta</h3>
-      <div className="form-row"><label>UID hexadecimal<input value={uid} onChange={e => setUid(e.target.value.toUpperCase())} placeholder="04AA1122334455" maxLength={20} /></label><label>Carta<select value={cardId} onChange={e => setCardId(e.target.value)}><option value="">Selecione</option>{cards.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}</select></label><button className="btn gold" disabled={busy || !uid || !cardId} onClick={() => void bind()}>Associar</button></div>
+      <h3>2. Associar etiqueta à carta</h3>
+      <div className="form-row">
+        <label>UID hexadecimal
+          <input value={uid} onChange={event => setUid(event.target.value.toUpperCase().trim())}
+            placeholder="04AA1122334455" maxLength={20} />
+        </label>
+        <label>Carta
+          <select value={cardId} onChange={event => setCardId(event.target.value)}>
+            <option value="">Selecione</option>
+            {cards.map(card => <option key={card.id} value={card.id}>{card.id} — {card.name}</option>)}
+          </select>
+        </label>
+        <button className="btn gold" disabled={busy || !selected || !uid || cardId === ''}
+          onClick={() => void bind()}>Associar</button>
+      </div>
     </div>
+
     <div className="card stack">
-      <h3>3. Selecionar sessão viva</h3>
-      <div className="form-row"><select value={sessionId} onChange={e => setSessionId(e.target.value)}><option value="">Sem sessão ativa</option>{sessions.map(s => <option key={s.id} value={s.id}>{s.client_name} — {s.room_code}</option>)}</select><button className="btn gold" disabled={busy || !selected} onClick={() => void setActiveSession()}>Salvar sessão</button></div>
+      <h3>3. Selecionar sessão de leitura</h3>
+      <div className="form-row">
+        <label>Sessão ativa
+          <select value={sessionId} onChange={event => setSessionId(event.target.value)}>
+            <option value="">Sem sessão ativa</option>
+            {sessions.map(session => <option key={session.id} value={session.id}>
+              {session.client_name} — {session.room_code}
+            </option>)}
+          </select>
+        </label>
+        <button className="btn gold" disabled={busy || !selected}
+          onClick={() => void setActiveSession()}>Salvar sessão</button>
+      </div>
+      {sessions.length === 0 && <p className="muted">
+        Nenhuma leitura está aberta. Crie uma nova leitura para receber as cartas do leitor NFC.
+      </p>}
     </div>
   </div>
 }
