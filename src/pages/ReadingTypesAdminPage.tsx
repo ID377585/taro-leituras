@@ -11,6 +11,13 @@ function parsePositions(text: string): ReadingPosition[] {
     return { index: i + 1, name: name || `Posição ${i + 1}`, description }
   })
 }
+const moneyToCents = (value: string) => {
+  const n = Number(value.replace(',', '.'))
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN
+}
+const money = (cents: number) => cents > 0
+  ? (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  : 'Valor a confirmar'
 
 export default function ReadingTypesAdminPage() {
   const [types, setTypes] = useState<ReadingType[]>([])
@@ -18,7 +25,15 @@ export default function ReadingTypesAdminPage() {
   const [desc, setDesc] = useState('')
   const [posText, setPosText] = useState('')
   const [opening, setOpening] = useState('')
+  const [duration, setDuration] = useState('60')
+  const [price, setPrice] = useState('')
   const [msg, setMsg] = useState('')
+  const [editing, setEditing] = useState<ReadingType | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editDesc, setEditDesc] = useState('')
+  const [editDuration, setEditDuration] = useState('60')
+  const [editPrice, setEditPrice] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const load = () => supabase.from('reading_types').select('*').order('sort')
     .then(({ data }) => setTypes((data as ReadingType[]) ?? []))
@@ -27,16 +42,24 @@ export default function ReadingTypesAdminPage() {
   const create = async (e: FormEvent) => {
     e.preventDefault()
     const positions = parsePositions(posText)
-    if (!name.trim() || positions.length === 0) { setMsg('Informe nome e ao menos uma posição.'); return }
+    const cents = moneyToCents(price || '0')
+    const minutes = Number(duration)
+    if (!name.trim() || positions.length === 0 || !Number.isInteger(minutes) || minutes < 15 || minutes > 240 || !Number.isInteger(cents)) {
+      setMsg('Informe nome, posições, duração e um valor válido.')
+      return
+    }
+    setBusy(true)
     const { error } = await supabase.from('reading_types').insert({
       slug: slugify(name), name: name.trim(), description: desc.trim(),
       positions, card_count: positions.length,
       opening_text: opening.trim() || `Vamos abrir a leitura ${name.trim()} com ${positions.length} carta${positions.length > 1 ? 's' : ''}.`,
+      duration_minutes: minutes, price_cents: cents,
       active: true, sort: types.length,
     })
-    if (error) { setMsg('Erro: slug já existe ou dados inválidos.'); return }
-    setMsg('Tiragem criada!')
-    setName(''); setDesc(''); setPosText(''); setOpening('')
+    setBusy(false)
+    if (error) { setMsg('Erro: verifique se o nome/slug já existe e se os dados estão válidos.'); return }
+    setMsg('Modalidade criada.')
+    setName(''); setDesc(''); setPosText(''); setOpening(''); setDuration('60'); setPrice('')
     void load()
   }
 
@@ -45,20 +68,59 @@ export default function ReadingTypesAdminPage() {
     void load()
   }
 
+  const startEdit = (t: ReadingType) => {
+    setEditing(t)
+    setEditName(t.name)
+    setEditDesc(t.description)
+    setEditDuration(String(t.duration_minutes || 60))
+    setEditPrice(t.price_cents > 0 ? String((t.price_cents / 100).toFixed(2)).replace('.', ',') : '')
+    setMsg('')
+  }
+
+  const saveEdit = async () => {
+    if (!editing) return
+    const cents = moneyToCents(editPrice || '0')
+    const minutes = Number(editDuration)
+    if (!editName.trim() || !Number.isInteger(minutes) || minutes < 15 || minutes > 240 || !Number.isInteger(cents)) {
+      setMsg('Confira nome, duração e valor da modalidade.')
+      return
+    }
+    setBusy(true)
+    const { error } = await supabase.from('reading_types').update({
+      name: editName.trim(),
+      description: editDesc.trim(),
+      duration_minutes: minutes,
+      price_cents: cents,
+    }).eq('id', editing.id)
+    setBusy(false)
+    if (error) { setMsg('Não foi possível atualizar a modalidade.'); return }
+    setMsg('Modalidade atualizada.')
+    setEditing(null)
+    await load()
+  }
+
   return (
     <div className="grid cols-2" style={{ alignItems: 'start' }}>
       <form className="card stack" onSubmit={create}>
         <div>
-          <div className="kicker">Admin</div>
-          <h2>Cadastrar tipo de leitura</h2>
-          <p className="muted">Crie tiragens sem tocar em código. Uma posição por linha no formato <em>Nome: descrição</em>.</p>
+          <div className="kicker">Catálogo comercial</div>
+          <h2>Cadastrar modalidade de leitura</h2>
+          <p className="muted">Defina tiragem, duração e preço. Esses dados passam a acompanhar o agendamento, a sala e o histórico do cliente.</p>
         </div>
         <label className="field">Nome
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Tiragem do Amor" />
+          <input value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Consulta completa" />
         </label>
-        <label className="field">Descrição resumida
+        <label className="field">Descrição pública
           <textarea value={desc} onChange={e => setDesc(e.target.value)} />
         </label>
+        <div className="grid cols-2">
+          <label className="field">Duração em minutos
+            <input type="number" min={15} max={240} step={15} value={duration} onChange={e => setDuration(e.target.value)} />
+          </label>
+          <label className="field">Preço em R$ (0 = a confirmar)
+            <input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="Ex.: 150,00" />
+          </label>
+        </div>
         <label className="field">Posições (uma por linha — “Nome: descrição”)
           <textarea rows={6} value={posText} onChange={e => setPosText(e.target.value)}
             placeholder={'Situação: O coração da questão\nDesafio: O obstáculo ou suporte\nConselho: A direção recomendada'} />
@@ -66,15 +128,15 @@ export default function ReadingTypesAdminPage() {
         <label className="field">Texto de abertura (teleprompter)
           <textarea value={opening} onChange={e => setOpening(e.target.value)} placeholder="Vamos abrir a leitura…" />
         </label>
-        {msg && <div className={`alert ${msg.startsWith('Erro') ? 'err' : 'ok'}`}>{msg}</div>}
-        <div><button className="btn gold">Salvar tiragem</button></div>
+        {msg && <div className={`alert ${msg.startsWith('Erro') || msg.startsWith('Não') ? 'err' : 'ok'}`}>{msg}</div>}
+        <div><button className="btn gold" disabled={busy}>Salvar modalidade</button></div>
       </form>
 
       <section className="card stack">
         <div>
           <div className="kicker">Catálogo</div>
-          <h2>Tipos existentes</h2>
-          <p className="muted">A tela de nova leitura mostra apenas os ativos.</p>
+          <h2>Modalidades existentes</h2>
+          <p className="muted">Ativas aparecem no site público e podem ser vinculadas aos agendamentos.</p>
         </div>
         <div className="stack">
           {types.map(t => (
@@ -83,17 +145,47 @@ export default function ReadingTypesAdminPage() {
               <div style={{ flex: 1 }}>
                 <strong>{t.name}</strong>
                 <div className="muted" style={{ fontSize: 12 }}>{t.description}</div>
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 5 }}>
+                  {t.duration_minutes || 60} min · {money(t.price_cents || 0)}
+                </div>
                 <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
                   {t.positions.map(p => p.name).join(' → ')}
                 </div>
               </div>
-              <button className={`btn sm ${t.active ? 'ghost' : 'gold'}`} onClick={() => toggle(t)}>
-                {t.active ? 'Ativo ✓' : 'Inativo'}
-              </button>
+              <div className="stack" style={{ gap: 6 }}>
+                <button className="btn ghost sm" type="button" onClick={() => startEdit(t)}>Editar</button>
+                <button className={`btn sm ${t.active ? 'ghost' : 'gold'}`} type="button" onClick={() => toggle(t)}>
+                  {t.active ? 'Ativo ✓' : 'Inativo'}
+                </button>
+              </div>
             </div>
           ))}
         </div>
       </section>
+
+      {editing && <div className="modal-back" onClick={() => setEditing(null)}>
+        <div className="card modal stack" onClick={e => e.stopPropagation()}>
+          <div className="session-row">
+            <div className="grow"><div className="kicker">Editar modalidade</div><h2>{editing.name}</h2></div>
+            <button className="btn ghost sm" type="button" onClick={() => setEditing(null)}>Fechar</button>
+          </div>
+          <label className="field">Nome
+            <input value={editName} onChange={e => setEditName(e.target.value)} />
+          </label>
+          <label className="field">Descrição pública
+            <textarea value={editDesc} onChange={e => setEditDesc(e.target.value)} />
+          </label>
+          <div className="grid cols-2">
+            <label className="field">Duração
+              <input type="number" min={15} max={240} step={15} value={editDuration} onChange={e => setEditDuration(e.target.value)} />
+            </label>
+            <label className="field">Preço em R$
+              <input inputMode="decimal" value={editPrice} onChange={e => setEditPrice(e.target.value)} placeholder="0,00" />
+            </label>
+          </div>
+          <div><button className="btn gold" type="button" onClick={() => void saveEdit()} disabled={busy}>Salvar alterações</button></div>
+        </div>
+      </div>}
     </div>
   )
 }

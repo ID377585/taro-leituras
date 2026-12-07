@@ -128,6 +128,7 @@ export default function ClientsPage() {
               </label>
               <label className="field">Sexo
                 <select value={sel.sex} onChange={e => setSel({ ...sel, sex: e.target.value as Sex })}>
+                  <option value="nao_informado">Não informado</option>
                   <option value="feminino">Feminino</option>
                   <option value="masculino">Masculino</option>
                 </select>

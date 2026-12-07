@@ -1,63 +1,104 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
+import type { ReadingType } from '../types'
 
-type Slot = { id:string; practitioner_id:string; starts_at:string; ends_at:string; price_cents:number; is_active:boolean }
-type Booking = { id:string; slot_id:string; client_name:string; client_email:string; client_phone:string; status:string; payment_status:string; consultation_slots:{starts_at:string}|null }
-type CalendarRequest = { id:string; client_name:string; client_email:string; client_phone:string; starts_at:string; duration_minutes:number; status:string; booking_id:string|null }
-const fmt = (d:string) => new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(d))
+type Slot = {
+  id:string; practitioner_id:string; starts_at:string; ends_at:string;
+  price_cents:number; is_active:boolean; is_bookable:boolean; reading_type_id:string|null
+}
+type Booking = {
+  id:string; slot_id:string; client_name:string; client_email:string; client_phone:string;
+  status:string; payment_status:string; reading_type_id:string|null; client_question:string; client_context:string;
+  session_id:string|null; shared_at:string|null;
+  consultation_slots:{starts_at:string}|null;
+  reading_types:{name:string}|null;
+}
+type CalendarRequest = {
+  id:string; client_name:string; client_email:string; client_phone:string; starts_at:string;
+  duration_minutes:number; status:string; booking_id:string|null; reading_type_id:string|null;
+  client_question:string; client_context:string; reading_types:{name:string}|null
+}
+type Feedback = { rating:number; comment:string; testimonial_consent:boolean; created_at:string }
+
+const fmt = (d:string) => new Intl.DateTimeFormat('pt-BR',{
+  dateStyle:'medium',timeStyle:'short',timeZone:'America/Sao_Paulo',
+}).format(new Date(d))
+const money=(cents:number)=>cents>0
+  ?(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
+  :'Valor a confirmar'
 
 export default function ConsultationsAdminPage(){
- const { session } = useAuth()
- const [slots,setSlots] = useState<Slot[]>([])
- const [bookings,setBookings] = useState<Booking[]>([])
- const [calendarRequests,setCalendarRequests] = useState<CalendarRequest[]>([])
- const [requestPrices,setRequestPrices] = useState<Record<string,string>>({})
- const [when,setWhen] = useState('')
- const [minutes,setMinutes] = useState('60')
- const [price,setPrice] = useState('')
- const [message,setMessage] = useState('')
- const [busy,setBusy] = useState(false)
+ const {session}=useAuth()
+ const [types,setTypes]=useState<ReadingType[]>([])
+ const [slots,setSlots]=useState<Slot[]>([])
+ const [bookings,setBookings]=useState<Booking[]>([])
+ const [calendarRequests,setCalendarRequests]=useState<CalendarRequest[]>([])
+ const [feedback,setFeedback]=useState<Feedback[]>([])
+ const [when,setWhen]=useState('')
+ const [readingTypeId,setReadingTypeId]=useState('')
+ const [requestPrices,setRequestPrices]=useState<Record<string,string>>({})
+ const [message,setMessage]=useState('')
+ const [busy,setBusy]=useState(false)
 
- const load = async () => {
-  const [a,b,c]=await Promise.all([
-   supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(100),
-   supabase.from('consultation_bookings').select('id,slot_id,client_name,client_email,client_phone,status,payment_status,consultation_slots(starts_at)').order('created_at',{ascending:false}).limit(100),
-   supabase.from('consultation_date_requests').select('id,client_name,client_email,client_phone,starts_at,duration_minutes,status,booking_id').order('created_at',{ascending:false}).limit(100),
+ const load=async()=>{
+  const [t,a,b,c,f]=await Promise.all([
+   supabase.from('reading_types').select('*').eq('active',true).order('sort'),
+   supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(150),
+   supabase.from('consultation_bookings')
+    .select('id,slot_id,client_name,client_email,client_phone,status,payment_status,reading_type_id,client_question,client_context,session_id,shared_at,consultation_slots(starts_at),reading_types(name)')
+    .order('created_at',{ascending:false}).limit(150),
+   supabase.from('consultation_date_requests')
+    .select('id,client_name,client_email,client_phone,starts_at,duration_minutes,status,booking_id,reading_type_id,client_question,client_context,reading_types(name)')
+    .order('created_at',{ascending:false}).limit(150),
+   supabase.from('consultation_feedback').select('rating,comment,testimonial_consent,created_at').order('created_at',{ascending:false}).limit(100),
   ])
-  if(a.error||b.error||c.error){setMessage('Não foi possível carregar a agenda. Confira as permissões e a migração do banco.');return}
+  if(t.error||a.error||b.error||c.error){
+   setMessage('Não foi possível carregar toda a central de atendimento.')
+   return
+  }
+  const list=(t.data??[]) as ReadingType[]
+  setTypes(list)
+  if(!readingTypeId&&list.length)setReadingTypeId(list[0].id)
   setSlots((a.data??[]) as Slot[])
   setBookings((b.data??[]) as unknown as Booking[])
-  setCalendarRequests((c.data??[]) as CalendarRequest[])
+  setCalendarRequests((c.data??[]) as unknown as CalendarRequest[])
+  setFeedback((f.data??[]) as Feedback[])
  }
 
  useEffect(()=>{
   void load()
   const channel=supabase.channel('consultation-admin')
-    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
-    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
-    .subscribe()
+   .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
+   .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
+   .subscribe()
   return()=>{void supabase.removeChannel(channel)}
  },[])
 
+ const service=useMemo(()=>types.find(t=>t.id===readingTypeId)??null,[types,readingTypeId])
+ const pendingCalendarRequests=calendarRequests.filter(r=>r.status==='requested')
+ const pendingBookings=bookings.filter(b=>b.status==='requested')
+ const confirmedBookings=bookings.filter(b=>b.status==='confirmed')
+ const paidCount=bookings.filter(b=>b.payment_status==='paid').length
+ const avgRating=feedback.length?feedback.reduce((sum,item)=>sum+item.rating,0)/feedback.length:0
+
  const createSlot=async(e:FormEvent)=>{
-  e.preventDefault();if(!session?.user||!when)return
+  e.preventDefault()
+  if(!session?.user||!when||!service)return
   const start=new Date(when)
-  const mins=Number(minutes)
-  const cents=price.trim()===''?0:Math.round(Number(price.replace(',','.'))*100)
-  if(!Number.isFinite(start.valueOf())||start<=new Date()||mins<15||mins>240||!Number.isInteger(cents)||cents<0) {
-   setMessage('Confira data, duração e valor.');return
-  }
+  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return}
   setBusy(true);setMessage('')
   const {error}=await supabase.from('consultation_slots').insert({
    practitioner_id:session.user.id,
    starts_at:start.toISOString(),
-   ends_at:new Date(start.getTime()+mins*60000).toISOString(),
-   price_cents:cents,
+   ends_at:new Date(start.getTime()+(service.duration_minutes||60)*60000).toISOString(),
+   price_cents:service.price_cents||0,
+   reading_type_id:service.id,
   })
   setBusy(false)
-  if(error)setMessage(error.code==='23505'?'Já existe um horário nessa data.':'Não foi possível adicionar o horário.')
-  else{setMessage('Horário publicado na agenda.');setWhen('');await load()}
+  if(error)setMessage(error.code==='23505'?'Já existe um horário iniciando nesse momento.':'Não foi possível publicar o horário.')
+  else{setMessage('Horário publicado no calendário público.');setWhen('');await load()}
  }
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
@@ -65,132 +106,146 @@ export default function ConsultationsAdminPage(){
   const {error}=await supabase.from('consultation_bookings').update({status}).eq('id',b.id)
   setBusy(false)
   if(error)setMessage('Não foi possível atualizar a reserva.')
-  else{setMessage(status==='confirmed'?'Consulta confirmada.':status==='completed'?'Consulta concluída.':'Consulta cancelada.');await load()}
- }
-
- const copyConfirmation = async (b:Booking) => {
-  const when = b.consultation_slots?.starts_at ? fmt(b.consultation_slots.starts_at) : 'horário a confirmar'
-  const text = 'Olá, '+b.client_name+'. Sua consulta de Tarô com Patrick Fernandez está confirmada para '+when+'. Você pode acompanhar os detalhes em https://taro-leituras.vercel.app/consulente'
-  try { await navigator.clipboard.writeText(text); setMessage('Mensagem de confirmação copiada.') }
-  catch { setMessage('Não foi possível copiar automaticamente.') }
+  else{
+   setMessage(status==='confirmed'
+    ?'Consulta confirmada. A sala segura e a ficha do cliente foram preparadas automaticamente.'
+    :status==='completed'?'Consulta marcada como concluída.':'Consulta cancelada.')
+   await load()
+  }
  }
 
  const approveCalendarRequest=async(request:CalendarRequest)=>{
   const raw=requestPrices[request.id]?.trim()||''
-  const cents=raw ? Math.round(Number(raw.replace(',','.'))*100) : 0
-  if(!Number.isInteger(cents)||cents<0||cents>5000000){
-   setMessage('Informe um valor válido ou deixe vazio para confirmar sem valor definido.')
-   return
-  }
+  const cents=raw?Math.round(Number(raw.replace(',','.'))*100):0
+  if(!Number.isInteger(cents)||cents<0||cents>5000000){setMessage('Informe um valor válido ou deixe vazio para usar o valor da modalidade.');return}
   setBusy(true);setMessage('')
-  const {error}=await supabase.rpc('confirm_calendar_request',{
-   p_request_id:request.id,p_price_cents:cents,
-  })
+  const {error}=await supabase.rpc('confirm_calendar_request',{p_request_id:request.id,p_price_cents:cents})
   setBusy(false)
-  if(error){
-   setMessage(error.message.includes('Horarios sobrepostos')
-    ? 'Já há uma consulta nesse período. Combine outro horário com o cliente.'
-    : 'Não foi possível confirmar. Confira a disponibilidade e tente novamente.')
-  }else{
-   setMessage('Data confirmada. A reserva já aparece na área do consulente.')
-   await load()
-  }
+  if(error)setMessage(error.message.includes('Horarios sobrepostos')?'Já existe atendimento nesse período.':'Não foi possível confirmar. Confira a disponibilidade.')
+  else{setMessage('Data confirmada. Reserva, cliente e sala foram preparados automaticamente.');await load()}
  }
 
  const declineCalendarRequest=async(request:CalendarRequest)=>{
   if(!window.confirm('Recusar a data solicitada por '+request.client_name+'?'))return
   setBusy(true);setMessage('')
-  const {error}=await supabase.from('consultation_date_requests')
-   .update({status:'declined'}).eq('id',request.id)
+  const {error}=await supabase.from('consultation_date_requests').update({status:'declined'}).eq('id',request.id)
   setBusy(false)
   if(error)setMessage('Não foi possível recusar essa solicitação.')
-  else{setMessage('Solicitação recusada. O status ficará visível ao consulente.');await load()}
+  else{setMessage('Solicitação recusada e atualizada para o consulente.');await load()}
  }
 
- const pendingCalendarRequests=calendarRequests.filter(r=>r.status==='requested')
- const pendingCount=bookings.filter(b=>b.status==='requested').length
- const confirmedCount=bookings.filter(b=>b.status==='confirmed').length
- const paidCount=bookings.filter(b=>b.payment_status==='paid').length
+ const copyConfirmation=async(b:Booking)=>{
+  const when=b.consultation_slots?.starts_at?fmt(b.consultation_slots.starts_at):'horário a confirmar'
+  const modality=b.reading_types?.name?' ('+b.reading_types.name+')':''
+  const text='Olá, '+b.client_name+'. Sua consulta de Tarô'+modality+' com Patrick Fernandez está confirmada para '+when+'. Acompanhe os detalhes e o acesso à sala em https://taro-leituras.vercel.app/consulente'
+  try{await navigator.clipboard.writeText(text);setMessage('Mensagem de confirmação copiada.')}
+  catch{setMessage('Não foi possível copiar automaticamente.')}
+ }
 
  return <div className="stack">
   <section className="card stack">
-   <div className="kicker">Agenda de atendimento</div><h2>Consultas e reservas</h2>
-   <p className="muted">Organize horários disponíveis e confirme solicitações de clientes. Os pagamentos continuam desabilitados até a homologação do Stripe Kratelis.</p>
+   <div className="session-row">
+    <div className="grow">
+     <div className="kicker">Central de atendimento</div>
+     <h2>Agenda, aprovações e próximas consultas</h2>
+     <p className="muted">Modalidade, preço, cliente, pergunta e sala agora permanecem vinculados no mesmo fluxo.</p>
+    </div>
+    <Link className="btn ghost sm" to="/tipos-de-leitura">Configurar modalidades</Link>
+   </div>
    {message&&<div className="alert info" role="status">{message}</div>}
    <form className="grid cols-3" onSubmit={createSlot}>
+    <label className="field">Modalidade
+     <select value={readingTypeId} onChange={e=>setReadingTypeId(e.target.value)}>
+      {types.map(type=><option value={type.id} key={type.id}>{type.name}</option>)}
+     </select>
+    </label>
     <label className="field">Início da consulta
      <input required type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/>
     </label>
-    <label className="field">Duração
-     <select value={minutes} onChange={e=>setMinutes(e.target.value)}>
-      <option value="30">30 minutos</option><option value="45">45 minutos</option><option value="60">60 minutos</option><option value="90">90 minutos</option>
-     </select>
-    </label>
-    <label className="field">Valor em reais (opcional)
-     <input type="text" inputMode="decimal" placeholder="A confirmar" value={price} onChange={e=>setPrice(e.target.value)}/>
-    </label>
-    <button className="btn gold" disabled={busy||!when}>Publicar horário</button>
+    <div className="stat" style={{alignSelf:'end'}}>
+     <div className="l">Regra da modalidade</div>
+     <div style={{fontWeight:700}}>{service?(service.duration_minutes||60)+' min · '+money(service.price_cents||0):'Selecione a modalidade'}</div>
+    </div>
+    <button className="btn gold" disabled={busy||!when||!service}>Publicar horário</button>
    </form>
   </section>
-  <section className="grid cols-3">
-   <div className="stat"><div className="v">{pendingCount+pendingCalendarRequests.length}</div><div className="l">Aguardando confirmação (inclui datas sugeridas)</div></div>
-   <div className="stat"><div className="v">{confirmedCount}</div><div className="l">Confirmadas</div></div>
+
+  <section className="grid cols-4">
+   <div className="stat"><div className="v">{pendingBookings.length+pendingCalendarRequests.length}</div><div className="l">Aguardando decisão</div></div>
+   <div className="stat"><div className="v">{confirmedBookings.length}</div><div className="l">Confirmadas</div></div>
    <div className="stat"><div className="v">{paidCount}</div><div className="l">Pagamentos confirmados</div></div>
+   <div className="stat"><div className="v">{feedback.length?avgRating.toFixed(1):'—'}</div><div className="l">Avaliação média</div></div>
   </section>
+
   <section className="card stack">
-   <div className="kicker">Calendário do consulente</div>
-   <h2>Datas e horários sugeridos</h2>
-   <p className="muted">O cliente escolhe uma data pelo calendário público. Confirme somente quando puder atendê-lo; a aprovação cria a reserva na agenda automaticamente.</p>
-   {pendingCalendarRequests.length===0&&<p className="muted">Nenhuma sugestão de data aguardando resposta.</p>}
+   <div><div className="kicker">Calendário do consulente</div><h2>Datas e horários sugeridos</h2></div>
+   {pendingCalendarRequests.length===0&&<p className="muted">Nenhuma sugestão aguardando resposta.</p>}
    {pendingCalendarRequests.map(request=><article className="consultation-row pf-admin-request" key={request.id}>
     <div className="stack" style={{gap:5}}>
      <strong>{request.client_name}</strong>
-     <span>{fmt(request.starts_at)} · {request.duration_minutes} minutos</span>
+     <span>{request.reading_types?.name||'Modalidade a definir'} · {fmt(request.starts_at)} · {request.duration_minutes} min</span>
      <span className="muted">{request.client_email}{request.client_phone?' · '+request.client_phone:''}</span>
-     <span className="badge gold">Aguardando sua aprovação</span>
+     {request.client_question&&<span><strong>Pergunta:</strong> {request.client_question}</span>}
+     {request.client_context&&<span className="muted"><strong>Contexto:</strong> {request.client_context}</span>}
+     <span className="badge gold">Aguardando aprovação</span>
     </div>
     <div className="pf-admin-request-actions">
-     <label className="field">Valor da consulta em R$ (opcional)
-      <input type="text" inputMode="decimal" value={requestPrices[request.id]||''}
-       placeholder="Ex.: 150,00" onChange={event=>setRequestPrices(prev=>({...prev,[request.id]:event.target.value}))}/>
+     <label className="field">Preço especial em R$ (opcional)
+      <input type="text" inputMode="decimal" value={requestPrices[request.id]||''} placeholder="Vazio = preço da modalidade"
+       onChange={e=>setRequestPrices(prev=>({...prev,[request.id]:e.target.value}))}/>
      </label>
      <div className="public-actions">
-      <button className="btn sm" disabled={busy} onClick={()=>void approveCalendarRequest(request)}>Confirmar data</button>
+      <button className="btn sm" disabled={busy} onClick={()=>void approveCalendarRequest(request)}>Confirmar e preparar sala</button>
       <button className="btn ghost sm" disabled={busy} onClick={()=>void declineCalendarRequest(request)}>Recusar</button>
      </div>
     </div>
    </article>)}
   </section>
+
   <section className="card stack">
-   <h2>Solicitações recebidas</h2>
-   {bookings.length===0&&<p className="muted">Nenhuma consulta solicitada ainda.</p>}
+   <div><div className="kicker">Reservas</div><h2>Atendimentos</h2></div>
+   {bookings.length===0&&<p className="muted">Nenhuma consulta registrada ainda.</p>}
    {bookings.map(b=><article className="consultation-row" key={b.id}>
     <div className="stack" style={{gap:4}}>
-     <strong>{b.client_name}</strong>
-     <span>{b.consultation_slots?.starts_at?fmt(b.consultation_slots.starts_at):'Sem horário'}</span>
-     <span className="muted">{b.client_email}{b.client_phone?' · '+b.client_phone:''}</span>
-     <span className="muted">Status: {b.status} · Pagamento: {b.payment_status}</span>
+     <div><strong>{b.client_name}</strong> <span className={'badge '+(b.status==='confirmed'?'live':b.status==='completed'?'done':'gold')}>{b.status}</span></div>
+     <span>{b.reading_types?.name||'Leitura'} · {b.consultation_slots?.starts_at?fmt(b.consultation_slots.starts_at):'Sem horário'}</span>
+     <span className="muted">{b.client_email}{b.client_phone?' · '+b.client_phone:''} · Pagamento: {b.payment_status}</span>
+     {b.client_question&&<span><strong>Pergunta:</strong> {b.client_question}</span>}
+     {b.shared_at&&<span className="muted">Resumo compartilhado com o cliente ✓</span>}
     </div>
     <div className="public-actions">
      {b.status==='requested'&&<button className="btn sm" disabled={busy} onClick={()=>void updateStatus(b,'confirmed')}>Confirmar</button>}
+     {b.status==='confirmed'&&b.session_id&&<Link className="btn sm" to={'/leitura/'+b.session_id}>Entrar na sala</Link>}
      {b.status==='confirmed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void copyConfirmation(b)}>Copiar confirmação</button>}
-     {b.status==='confirmed'&&<button className="btn sm" disabled={busy} onClick={()=>void updateStatus(b,'completed')}>Concluir</button>}
+     {b.status==='confirmed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void updateStatus(b,'completed')}>Concluir</button>}
+     {b.session_id&&<Link className="btn ghost sm" to={'/historico/'+b.session_id}>Ficha da leitura</Link>}
      {b.status!=='canceled'&&b.status!=='completed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void updateStatus(b,'canceled')}>Cancelar</button>}
     </div>
    </article>)}
   </section>
+
   <section className="card stack">
-   <h2>Horários publicados</h2>
-   {slots.length===0&&<p className="muted">Nenhum horário publicado.</p>}
-   {slots.map(s=><div key={s.id} className="consultation-row">
-    <span>{fmt(s.starts_at)}</span><span className="muted">{s.is_active?'Publicado':'Oculto'}</span>
-    <span>{s.price_cents>0?(s.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}</span>
-    <button className="btn ghost sm" disabled={busy} onClick={async()=>{
-     if(bookings.some(b=>b.slot_id===s.id&&b.status!=='canceled')){setMessage('Este horário possui reserva. Cancele a reserva antes de ocultá-lo.');return}
-     setBusy(true);const {error}=await supabase.from('consultation_slots').update({is_active:!s.is_active}).eq('id',s.id);setBusy(false)
-     if(error)setMessage('Não foi possível atualizar a disponibilidade.');else await load()
-    }}>{s.is_active?'Ocultar':'Publicar'}</button>
-   </div>)}
+   <div><div className="kicker">Horários publicados</div><h2>Disponibilidade do calendário</h2></div>
+   {slots.length===0&&<p className="muted">Nenhum horário publicado. Clientes ainda podem sugerir datas pelo calendário público.</p>}
+   {slots.map(slot=>{
+    const type=types.find(t=>t.id===slot.reading_type_id)
+    return <div key={slot.id} className="consultation-row">
+     <span>{fmt(slot.starts_at)}</span><span>{type?.name||'Modalidade não vinculada'}</span>
+     <span className="muted">{slot.is_bookable?'Disponível':'Reservado'} · {money(slot.price_cents)}</span>
+     <button className="btn ghost sm" disabled={busy||!slot.is_bookable} onClick={async()=>{
+      setBusy(true);const {error}=await supabase.from('consultation_slots').update({is_active:!slot.is_active}).eq('id',slot.id);setBusy(false)
+      if(error)setMessage('Não foi possível atualizar a disponibilidade.');else await load()
+     }}>{slot.is_active?'Ocultar':'Publicar'}</button>
+    </div>
+   })}
   </section>
+
+  {feedback.length>0&&<section className="card stack">
+   <div><div className="kicker">Pós-atendimento</div><h2>Avaliações recebidas</h2></div>
+   {feedback.slice(0,8).map((item,index)=><div className="pos-chip filled" key={index}>
+    <span className="n">{item.rating}★</span>
+    <div style={{flex:1}}><strong>{item.comment||'Sem comentário'}</strong><div className="muted" style={{fontSize:12}}>{fmt(item.created_at)} · {item.testimonial_consent?'Autorizou uso como depoimento':'Uso público não autorizado'}</div></div>
+   </div>)}
+  </section>}
  </div>
 }

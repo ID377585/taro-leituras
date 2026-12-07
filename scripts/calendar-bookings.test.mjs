@@ -21,8 +21,8 @@ test('Pode propor dia e horario mesmo sem slots publicados', () => {
   assert.match(booking,/consultation_date_requests/)
   assert.match(booking,/setRequestMode\(!hasPublished\)/)
   assert.match(booking,/step=\{1800\}/)
-  assert.match(booking,/Sua escolha será analisada/)
-  assert.ok(booking.includes(".eq('is_bookable', true)"))
+  assert.match(booking,/solicitação será analisada|solicitação será analisada antes da confirmação/i)
+  assert.match(booking,/\.eq\('is_bookable',\s*true\)/)
   assert.doesNotMatch(booking,/Novos horários serão publicados em breve/)
 })
 

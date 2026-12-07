@@ -15,6 +15,10 @@ export default function SessionDetailPage() {
   const [waMsg, setWaMsg] = useState('')
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
+  const [sharedSummary, setSharedSummary] = useState('')
+  const [sharedAt, setSharedAt] = useState<string | null>(null)
+  const [summaryBusy, setSummaryBusy] = useState(false)
+  const [summaryMsg, setSummaryMsg] = useState('')
 
   useEffect(() => {
     if (!sessionId) return
@@ -22,6 +26,12 @@ export default function SessionDetailPage() {
       .then(async ({ data }) => {
         const sess = data as SessionRow | null
         setS(sess)
+        if (sess?.booking_id) {
+          const { data: booking } = await supabase.from('consultation_bookings')
+            .select('shared_summary,shared_at').eq('id', sess.booking_id).maybeSingle()
+          setSharedSummary(booking?.shared_summary ?? '')
+          setSharedAt(booking?.shared_at ?? null)
+        }
         if (sess?.reading_type_id) {
           const { data: t } = await supabase.from('reading_types').select('*').eq('id', sess.reading_type_id).single()
           setRt((t as ReadingType) ?? null)
@@ -87,6 +97,29 @@ export default function SessionDetailPage() {
     }
   }
 
+  const publishSummary = async () => {
+    if (!s?.booking_id || summaryBusy) return
+    const text = sharedSummary.trim()
+    if (!text) { setSummaryMsg('Escreva um resumo antes de compartilhar.'); return }
+    setSummaryBusy(true); setSummaryMsg('')
+    const now = new Date().toISOString()
+    const { error } = await supabase.from('consultation_bookings')
+      .update({ shared_summary: text, shared_at: now }).eq('id', s.booking_id)
+    setSummaryBusy(false)
+    if (error) setSummaryMsg('Não foi possível compartilhar o resumo.')
+    else { setSharedAt(now); setSummaryMsg('Resumo publicado na área do consulente.') }
+  }
+
+  const unpublishSummary = async () => {
+    if (!s?.booking_id || summaryBusy) return
+    setSummaryBusy(true); setSummaryMsg('')
+    const { error } = await supabase.from('consultation_bookings')
+      .update({ shared_summary: '', shared_at: null }).eq('id', s.booking_id)
+    setSummaryBusy(false)
+    if (error) setSummaryMsg('Não foi possível remover o resumo compartilhado.')
+    else { setSharedAt(null); setSummaryMsg('Resumo removido da área do consulente.') }
+  }
+
   if (!s) return <p className="muted">Carregando…</p>
 
   const fmt = (d: string | null) => (d ? new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('pt-BR') : '—')
@@ -146,6 +179,28 @@ export default function SessionDetailPage() {
           {drawn.length === 0 && <p className="muted">Nenhuma carta registrada nesta sessão.</p>}
         </div>
       </section>
+
+      {s.booking_id && <section className="card stack">
+        <div className="session-row">
+          <div className="grow">
+            <div className="kicker">Pós-consulta</div>
+            <h2>Resumo para o consulente</h2>
+            <p className="muted">Escreva apenas o conteúdo que deseja compartilhar. Notas internas e o relatório completo continuam privados.</p>
+          </div>
+          {sharedAt && <span className="badge live">Compartilhado</span>}
+        </div>
+        <label className="field">Resumo compartilhável
+          <textarea rows={7} maxLength={6000} value={sharedSummary} onChange={e => setSharedSummary(e.target.value)}
+            placeholder="Ex.: principais cartas, reflexões e próximos pontos que você deseja deixar registrados para o consulente." />
+        </label>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          <button className="btn gold" onClick={() => void publishSummary()} disabled={summaryBusy || !sharedSummary.trim()}>
+            {summaryBusy ? 'Salvando…' : sharedAt ? 'Atualizar resumo compartilhado' : 'Publicar na área do consulente'}
+          </button>
+          {sharedAt && <button className="btn ghost" onClick={() => void unpublishSummary()} disabled={summaryBusy}>Remover da área do cliente</button>}
+        </div>
+        {summaryMsg && <div className="alert info" role="status">{summaryMsg}</div>}
+      </section>}
 
       <section className="card stack">
         <div className="session-row">

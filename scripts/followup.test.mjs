@@ -9,13 +9,13 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8')
 test('portal registra timeline e oferece cancelamento controlado',()=>{
  const page=read('src/pages/ClientPortalPage.tsx')
  assert.match(page,/consultation_booking_events/)
- assert.match(page,/Cancelar minha consulta/)
+ assert.match(page,/Cancelar consulta/)
  assert.match(page,/2\*60\*60\*1000/)
 })
 
 test('painel profissional inclui confirmacao, conclusao e resumo',()=>{
  const page=read('src/pages/ConsultationsAdminPage.tsx')
- assert.match(page,/Aguardando confirmação/)
+ assert.match(page,/Aguardando decisão/)
  assert.match(page,/Copiar confirmação/)
  assert.match(page,/updateStatus\(b,'completed'\)/)
 })

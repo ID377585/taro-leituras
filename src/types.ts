@@ -1,5 +1,5 @@
-export type Role = 'admin' | 'tarologist' | 'client'
-export type Sex = 'masculino' | 'feminino'
+export type Role = 'admin' | 'tarologist' | 'client' | 'client'
+export type Sex = 'masculino' | 'feminino' | 'nao_informado'
 
 export interface Profile {
   id: string
@@ -45,9 +45,11 @@ export interface ReadingType {
   opening_text: string
   active: boolean
   sort: number
+  duration_minutes: number
+  price_cents: number
 }
 
-export type SessionStatus = 'live' | 'done' | 'canceled'
+export type SessionStatus = 'scheduled' | 'live' | 'done' | 'canceled'
 
 export interface ClientRow {
   id: string
@@ -62,6 +64,7 @@ export interface ClientRow {
   notes: string
   created_at: string
   updated_at: string
+  user_id?: string | null
 }
 
 export interface Plan {
@@ -106,6 +109,9 @@ export interface SessionRow {
   id: string
   created_by: string
   client_id: string | null
+  client_user_id: string | null
+  booking_id: string | null
+  scheduled_at: string | null
   reading_type_id: string | null
   reading_type_name: string
   status: SessionStatus

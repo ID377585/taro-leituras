@@ -100,6 +100,7 @@ export default function HostRoomPage() {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [recording, setRecording] = useState(false)
+  const [recordingAllowed, setRecordingAllowed] = useState(true)
   const [recPreparing, setRecPreparing] = useState(false)
   const [rawLocalStream, setRawLocalStream] = useState<MediaStream | null>(null)
   const [backgroundId, setBackgroundId] = useState('')
@@ -138,7 +139,22 @@ export default function HostRoomPage() {
     const load = async () => {
       const { data: sess } = await supabase.from('sessions').select('*').eq('id', sessionId).single()
       if (cancel || !sess) return
-      const sessionRow = sess as SessionRow
+      let sessionRow = sess as SessionRow
+      if (sessionRow.status === 'scheduled') {
+        const startedAt = new Date().toISOString()
+        const { data: activated } = await supabase.from('sessions')
+          .update({ status: 'live', started_at: startedAt })
+          .eq('id', sessionRow.id).eq('status', 'scheduled').select('*').maybeSingle()
+        if (activated) sessionRow = activated as SessionRow
+      }
+      if (sessionRow.booking_id) {
+        const { data: booking } = await supabase.from('consultation_bookings')
+          .select('recording_consent_at,recording_consent_revoked_at')
+          .eq('id', sessionRow.booking_id).maybeSingle()
+        setRecordingAllowed(Boolean(booking?.recording_consent_at && !booking?.recording_consent_revoked_at))
+      } else {
+        setRecordingAllowed(true)
+      }
       setS(sessionRow)
       const [{ data: t }, { data: cs }, { data: dcs }] = await Promise.all([
         sessionRow.reading_type_id
@@ -346,6 +362,10 @@ export default function HostRoomPage() {
 
   const toggleRecording = useCallback(() => {
     if (recording) { void stopRecording(true); return }
+    if (!recordingAllowed) {
+      setStageError('O consulente ainda não autorizou a gravação desta consulta.')
+      return
+    }
     if (!localRef.current || !remoteRef.current) return
     setRecPreparing(true)
     setStageError(null)
@@ -363,7 +383,30 @@ export default function HostRoomPage() {
     } finally {
       setRecPreparing(false)
     }
-  }, [recording, localStream, remoteStream, s?.reading_type_name, stopRecording])
+  }, [recording, recordingAllowed, localStream, remoteStream, s?.reading_type_name, stopRecording])
+
+  // Consentimento de gravação pode ser alterado pelo consulente em tempo real.
+  useEffect(() => {
+    if (!s?.booking_id) return
+    const refresh = async () => {
+      const { data } = await supabase.from('consultation_bookings')
+        .select('recording_consent_at,recording_consent_revoked_at')
+        .eq('id', s.booking_id).maybeSingle()
+      const allowed = Boolean(data?.recording_consent_at && !data?.recording_consent_revoked_at)
+      setRecordingAllowed(allowed)
+      if (!allowed && recRef.current) {
+        await stopRecording(true)
+        setStageError('A autorização de gravação foi revogada pelo consulente. A gravação foi encerrada.')
+      }
+    }
+    void refresh()
+    const channel = supabase.channel('recording-consent:' + s.booking_id)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'consultation_bookings',
+        filter: 'id=eq.' + s.booking_id,
+      }, () => { void refresh() }).subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [s?.booking_id, stopRecording])
 
   // ---------- reconhecimento contínuo ----------
 
@@ -550,6 +593,9 @@ export default function HostRoomPage() {
       status: 'done', ended_at: new Date().toISOString(),
       guest_link_active: false, report_text: report,
     }).eq('id', s.id)
+    if (s.booking_id) {
+      await supabase.from('consultation_bookings').update({ status: 'completed' }).eq('id', s.booking_id)
+    }
     rtcRef.current?.notify('session-ended')
     setTimeout(() => nav(`/historico/${s.id}`), 900)
   }
@@ -639,8 +685,8 @@ export default function HostRoomPage() {
               <button
                 className={`ctrl ${recording ? 'off' : ''}`}
                 onClick={toggleRecording}
-                disabled={recPreparing}
-                title={recording ? 'Parar gravação e baixar vídeo' : 'Gravar consulta (1080x1920)'}
+                disabled={recPreparing || (!recording && !recordingAllowed)}
+                title={recording ? 'Parar gravação e baixar vídeo' : recordingAllowed ? 'Gravar consulta (1080x1920)' : 'Aguardando autorização do consulente'}
               >
                 {recording ? '⏺' : '🎬'}
               </button>

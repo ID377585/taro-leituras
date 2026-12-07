@@ -15,7 +15,7 @@ export default function NewReadingPage() {
   const [clientBirth, setClientBirth] = useState('')
   const [clientPhone, setClientPhone] = useState('')
   const [clientAddress, setClientAddress] = useState('')
-  const [clientSex, setClientSex] = useState<Sex>('feminino')
+  const [clientSex, setClientSex] = useState<Sex>('nao_informado')
   const [hasSecond, setHasSecond] = useState(false)
   const [secondName, setSecondName] = useState('')
   const [secondBirth, setSecondBirth] = useState('')
@@ -173,6 +173,7 @@ export default function NewReadingPage() {
               </label>
               <label className="field">Sexo
                 <select value={clientSex} onChange={e => setClientSex(e.target.value as Sex)}>
+                  <option value="nao_informado">Não informado</option>
                   <option value="feminino">Feminino</option>
                   <option value="masculino">Masculino</option>
                 </select>
@@ -204,6 +205,7 @@ export default function NewReadingPage() {
                 </label>
                 <label className="field">Sexo
                   <select value={secondSex} onChange={e => setSecondSex(e.target.value as Sex)}>
+                    <option value="nao_informado">Não informado</option>
                     <option value="masculino">Masculino</option>
                     <option value="feminino">Feminino</option>
                   </select>

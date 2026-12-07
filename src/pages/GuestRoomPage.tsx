@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { useFullscreen } from '../hooks/useFullscreen'
 
-type Stage = 'checking' | 'invalid' | 'lobby' | 'live' | 'ended'
+type Stage = 'checking' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
 
 const GOOGLE_REVIEW_URL = 'https://www.google.com/maps/place/Tar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal/@-23.5707545,-46.6655141,943m/data=!3m1!1e3!4m16!1m9!3m8!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!2sTar%C3%B3logo+Patrick+Fernandez+-+Especialista+em+Uni%C3%A3o+de+Casal!8m2!3d-23.5707545!4d-46.6629392!9m1!1b1!16s%2Fg%2F11ty7_hzsp!3m5!1s0x94ce55a13516cbcf:0xda1fbc7dc35d8e13!8m2!3d-23.5707545!4d-46.6629392!16s%2Fg%2F11ty7_hzsp?entry=ttu&g_ep=EgoyMDI2MDYyOS4wIKXMDSoASAFQAw%3D%3D'
 
@@ -13,6 +13,7 @@ export default function GuestRoomPage() {
   const [params] = useSearchParams()
   const token = params.get('t') ?? ''
   const [stage, setStage] = useState<Stage>('checking')
+  const [scheduledAt, setScheduledAt] = useState<string | null>(null)
   const [info, setInfo] = useState<{ reading_type: string; client_first_name: string; room_code: string } | null>(null)
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
@@ -37,9 +38,16 @@ export default function GuestRoomPage() {
     supabase.rpc('get_guest_session', { p_session_id: sessionId, p_token: token }).then(({ data, error }) => {
       if (error || !data) { setStage('invalid'); return }
       if (!data.ok) {
+        const reason = String(data.reason ?? '')
+        if (reason === 'early' && data.scheduled_at) {
+          setScheduledAt(data.scheduled_at)
+          setInfo(data)
+          setStage('early')
+          return
+        }
         // leitura já encerrada: mostra o agradecimento (com convite à avaliação)
         const endedReasons = new Set(['done', 'ended', 'closed', 'inactive', 'expired', 'link_inactive'])
-        setStage(endedReasons.has(String(data.reason ?? '')) ? 'ended' : 'invalid')
+        setStage(endedReasons.has(reason) ? 'ended' : 'invalid')
         return
       }
       setInfo(data)
@@ -117,6 +125,21 @@ export default function GuestRoomPage() {
   }
 
   if (stage === 'checking') return <div className="login-wrap"><div className="muted">Verificando seu convite…</div></div>
+
+  if (stage === 'early') {
+    return (
+      <div className="login-wrap">
+        <div className="card login-card stack">
+          <img className="logo" src="/logo.png" alt="Tarólogo Fernandez" />
+          <div className="kicker">Sua consulta está confirmada</div>
+          <h2>Olá, {info?.client_first_name || 'consulente'} ✨</h2>
+          <p className="muted">A sala será liberada 30 minutos antes do horário marcado.</p>
+          {scheduledAt && <div className="alert info">{new Intl.DateTimeFormat('pt-BR', { dateStyle:'full', timeStyle:'short', timeZone:'America/Sao_Paulo' }).format(new Date(scheduledAt))}</div>}
+          <p className="muted">Quando estiver perto do horário, abra novamente o link pela sua área do consulente.</p>
+        </div>
+      </div>
+    )
+  }
 
   if (stage === 'invalid') {
     return (

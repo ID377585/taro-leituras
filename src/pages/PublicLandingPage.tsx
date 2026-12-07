@@ -6,7 +6,7 @@ import {
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 
-type Service = { id: string; name: string; description: string; card_count: number }
+type Service = { id: string; name: string; description: string; card_count: number; duration_minutes: number; price_cents: number }
 
 const steps = [
   { number: '01', title: 'Escolha seu momento', text: 'Conheça as modalidades e encontre um horário disponível para sua consulta.' },
@@ -20,7 +20,7 @@ export default function PublicLandingPage() {
 
   useEffect(() => {
     let active = true
-    void supabase.from('reading_types').select('id,name,description,card_count')
+    void supabase.from('reading_types').select('id,name,description,card_count,duration_minutes,price_cents')
       .eq('active', true).order('sort').limit(6)
       .then(({ data }) => {
         if (active) setServices((data ?? []) as Service[])
@@ -146,6 +146,7 @@ export default function PublicLandingPage() {
                 <h3>{service.name}</h3>
                 <p>{service.description || 'Uma experiência de leitura adaptada à sua pergunta.'}</p>
                 <div className="pf-service-meta">
+                  <span>{service.duration_minutes || 60} min · {service.price_cents > 0 ? (service.price_cents / 100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Valor a confirmar'}</span>
                   <span>{service.card_count} {service.card_count === 1 ? 'carta' : 'cartas'}</span>
                   <Link to="/reservar" aria-label={'Reservar leitura: ' + service.name}>↗</Link>
                 </div>
