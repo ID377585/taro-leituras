@@ -59,7 +59,7 @@ Deno.serve(async req => {
     client_reference_id: booking.id,
     'line_items[0][price_data][currency]': 'brl',
     'line_items[0][price_data][unit_amount]': String(slot.price_cents),
-    'line_items[0][price_data][product_data][name]': 'Consulta de Tarô online — Patrick Fernandez',
+    'line_items[0][price_data][product_data][name]': 'Consulta de Tarô online — Tarô Leituras',
     'line_items[0][quantity]': '1',
     'metadata[booking_id]': booking.id,
     'metadata[account]': ACCOUNT,
