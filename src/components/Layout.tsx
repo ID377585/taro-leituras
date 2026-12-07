@@ -38,9 +38,10 @@ export default function Layout() {
           <NavLink to="/consultas" onClick={close}>Agenda de consultas</NavLink>
           <NavLink to="/agendar" onClick={close}>Publicações</NavLink>
           <NavLink to="/planos" onClick={close}>Planos</NavLink>
-          <NavLink to="/nfc" onClick={close}>NFC</NavLink>
+          <NavLink to="/nfc" onClick={close}>Meu kit / NFC</NavLink>
+          <NavLink to="/configuracoes" onClick={close}>Minha conta</NavLink>
           <NavLink to="/inicio" onClick={close}>Site público</NavLink>
-          {isAdmin && <NavLink to="/usuarios" onClick={close}>Usuários</NavLink>}
+          {isAdmin && <><NavLink to="/kits" onClick={close}>Kits</NavLink><NavLink to="/usuarios" onClick={close}>Usuários</NavLink></>}
           <button className="btn ghost sm nav-signout" onClick={signOut}>Sair</button>
         </nav>
         <button className="btn ghost sm topbar-signout" onClick={signOut}>Sair</button>

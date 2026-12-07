@@ -570,3 +570,6 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
 .session-chat input{min-width:0;flex:1;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;border-radius:8px;padding:9px 10px}
 .session-chat form button{border:0;border-radius:8px;padding:8px 12px;background:var(--gold);color:#2b2000;font-weight:700;cursor:pointer}
 @media(max-width:620px){.session-chat{right:8px;bottom:72px;width:calc(100% - 16px);max-height:58%}.connection-check-grid{grid-template-columns:1fr 1fr}}
+
+/* Kits NFC — área interna autenticada */
+.kit-admin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.kit-admin-card{display:grid;gap:7px;text-align:left;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;cursor:pointer}.kit-admin-card.selected{border-color:var(--gold);box-shadow:0 0 0 2px rgba(250,175,24,.12)}.kit-admin-card small{color:var(--muted);line-height:1.35}.kit-scan-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.wifi-setup-steps{display:grid;gap:10px;margin:0;padding-left:22px;line-height:1.55}.wifi-setup-steps code{font-weight:800}@media(max-width:900px){.kit-admin-grid{grid-template-columns:1fr 1fr}}@media(max-width:600px){.kit-admin-grid{grid-template-columns:1fr}}

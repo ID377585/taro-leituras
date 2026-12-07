@@ -18,6 +18,8 @@ const SchedulePage = lazy(() => import('./pages/SchedulePage'))
 const ReadingTypesAdminPage = lazy(() => import('./pages/ReadingTypesAdminPage'))
 const UsersAdminPage = lazy(() => import('./pages/UsersAdminPage'))
 const NfcAdminPage = lazy(() => import('./pages/NfcAdminPage'))
+const KitsAdminPage = lazy(() => import('./pages/KitsAdminPage'))
+const AccountSettingsPage = lazy(() => import('./pages/AccountSettingsPage'))
 const PublicLandingPage = lazy(() => import('./pages/PublicLandingPage'))
 const BookingPage = lazy(() => import('./pages/BookingPage'))
 const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'))
@@ -70,6 +72,8 @@ export default function App() {
           <Route path="/treinar-cartas" element={<TrainCardsPage />} />
           <Route path="/tipos-de-leitura" element={<ReadingTypesAdminPage />} />
           <Route path="/usuarios" element={<AdminOnly><UsersAdminPage /></AdminOnly>} />
+          <Route path="/kits" element={<AdminOnly><KitsAdminPage /></AdminOnly>} />
+          <Route path="/configuracoes" element={<AccountSettingsPage />} />
           <Route path="/nfc" element={<NfcAdminPage />} />
         </Route>
 

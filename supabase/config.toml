@@ -11,3 +11,6 @@ verify_jwt = true
 
 [functions.consultation-stripe-webhook]
 verify_jwt = false
+
+[functions.nfc-kit]
+verify_jwt = true
