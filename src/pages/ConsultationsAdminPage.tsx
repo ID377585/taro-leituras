@@ -4,12 +4,15 @@ import { useAuth } from '../auth/AuthContext'
 
 type Slot = { id:string; practitioner_id:string; starts_at:string; ends_at:string; price_cents:number; is_active:boolean }
 type Booking = { id:string; slot_id:string; client_name:string; client_email:string; client_phone:string; status:string; payment_status:string; consultation_slots:{starts_at:string}|null }
+type CalendarRequest = { id:string; client_name:string; client_email:string; client_phone:string; starts_at:string; duration_minutes:number; status:string; booking_id:string|null }
 const fmt = (d:string) => new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(d))
 
 export default function ConsultationsAdminPage(){
  const { session } = useAuth()
  const [slots,setSlots] = useState<Slot[]>([])
  const [bookings,setBookings] = useState<Booking[]>([])
+ const [calendarRequests,setCalendarRequests] = useState<CalendarRequest[]>([])
+ const [requestPrices,setRequestPrices] = useState<Record<string,string>>({})
  const [when,setWhen] = useState('')
  const [minutes,setMinutes] = useState('60')
  const [price,setPrice] = useState('')
@@ -17,18 +20,22 @@ export default function ConsultationsAdminPage(){
  const [busy,setBusy] = useState(false)
 
  const load = async () => {
-  const [a,b]=await Promise.all([
+  const [a,b,c]=await Promise.all([
    supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(100),
    supabase.from('consultation_bookings').select('id,slot_id,client_name,client_email,client_phone,status,payment_status,consultation_slots(starts_at)').order('created_at',{ascending:false}).limit(100),
+   supabase.from('consultation_date_requests').select('id,client_name,client_email,client_phone,starts_at,duration_minutes,status,booking_id').order('created_at',{ascending:false}).limit(100),
   ])
-  if(a.error||b.error){setMessage('Não foi possível carregar a agenda. Confira as permissões e a migração do banco.');return}
-  setSlots((a.data??[]) as Slot[]);setBookings((b.data??[]) as unknown as Booking[])
+  if(a.error||b.error||c.error){setMessage('Não foi possível carregar a agenda. Confira as permissões e a migração do banco.');return}
+  setSlots((a.data??[]) as Slot[])
+  setBookings((b.data??[]) as unknown as Booking[])
+  setCalendarRequests((c.data??[]) as CalendarRequest[])
  }
 
  useEffect(()=>{
   void load()
   const channel=supabase.channel('consultation-admin')
     .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
+    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
     .subscribe()
   return()=>{void supabase.removeChannel(channel)}
  },[])
@@ -68,6 +75,39 @@ export default function ConsultationsAdminPage(){
   catch { setMessage('Não foi possível copiar automaticamente.') }
  }
 
+ const approveCalendarRequest=async(request:CalendarRequest)=>{
+  const raw=requestPrices[request.id]?.trim()||''
+  const cents=raw ? Math.round(Number(raw.replace(',','.'))*100) : 0
+  if(!Number.isInteger(cents)||cents<0||cents>5000000){
+   setMessage('Informe um valor válido ou deixe vazio para confirmar sem valor definido.')
+   return
+  }
+  setBusy(true);setMessage('')
+  const {error}=await supabase.rpc('confirm_calendar_request',{
+   p_request_id:request.id,p_price_cents:cents,
+  })
+  setBusy(false)
+  if(error){
+   setMessage(error.message.includes('Horarios sobrepostos')
+    ? 'Já há uma consulta nesse período. Combine outro horário com o cliente.'
+    : 'Não foi possível confirmar. Confira a disponibilidade e tente novamente.')
+  }else{
+   setMessage('Data confirmada. A reserva já aparece na área do consulente.')
+   await load()
+  }
+ }
+
+ const declineCalendarRequest=async(request:CalendarRequest)=>{
+  if(!window.confirm('Recusar a data solicitada por '+request.client_name+'?'))return
+  setBusy(true);setMessage('')
+  const {error}=await supabase.from('consultation_date_requests')
+   .update({status:'declined'}).eq('id',request.id)
+  setBusy(false)
+  if(error)setMessage('Não foi possível recusar essa solicitação.')
+  else{setMessage('Solicitação recusada. O status ficará visível ao consulente.');await load()}
+ }
+
+ const pendingCalendarRequests=calendarRequests.filter(r=>r.status==='requested')
  const pendingCount=bookings.filter(b=>b.status==='requested').length
  const confirmedCount=bookings.filter(b=>b.status==='confirmed').length
  const paidCount=bookings.filter(b=>b.payment_status==='paid').length
@@ -93,9 +133,33 @@ export default function ConsultationsAdminPage(){
    </form>
   </section>
   <section className="grid cols-3">
-   <div className="stat"><div className="v">{pendingCount}</div><div className="l">Aguardando confirmação</div></div>
+   <div className="stat"><div className="v">{pendingCount+pendingCalendarRequests.length}</div><div className="l">Aguardando confirmação (inclui datas sugeridas)</div></div>
    <div className="stat"><div className="v">{confirmedCount}</div><div className="l">Confirmadas</div></div>
    <div className="stat"><div className="v">{paidCount}</div><div className="l">Pagamentos confirmados</div></div>
+  </section>
+  <section className="card stack">
+   <div className="kicker">Calendário do consulente</div>
+   <h2>Datas e horários sugeridos</h2>
+   <p className="muted">O cliente escolhe uma data pelo calendário público. Confirme somente quando puder atendê-lo; a aprovação cria a reserva na agenda automaticamente.</p>
+   {pendingCalendarRequests.length===0&&<p className="muted">Nenhuma sugestão de data aguardando resposta.</p>}
+   {pendingCalendarRequests.map(request=><article className="consultation-row pf-admin-request" key={request.id}>
+    <div className="stack" style={{gap:5}}>
+     <strong>{request.client_name}</strong>
+     <span>{fmt(request.starts_at)} · {request.duration_minutes} minutos</span>
+     <span className="muted">{request.client_email}{request.client_phone?' · '+request.client_phone:''}</span>
+     <span className="badge gold">Aguardando sua aprovação</span>
+    </div>
+    <div className="pf-admin-request-actions">
+     <label className="field">Valor da consulta em R$ (opcional)
+      <input type="text" inputMode="decimal" value={requestPrices[request.id]||''}
+       placeholder="Ex.: 150,00" onChange={event=>setRequestPrices(prev=>({...prev,[request.id]:event.target.value}))}/>
+     </label>
+     <div className="public-actions">
+      <button className="btn sm" disabled={busy} onClick={()=>void approveCalendarRequest(request)}>Confirmar data</button>
+      <button className="btn ghost sm" disabled={busy} onClick={()=>void declineCalendarRequest(request)}>Recusar</button>
+     </div>
+    </div>
+   </article>)}
   </section>
   <section className="card stack">
    <h2>Solicitações recebidas</h2>

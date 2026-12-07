@@ -7,6 +7,7 @@ import {
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 
+type CalendarRequest = { id:string; starts_at:string; duration_minutes:number; client_name:string; status:string; created_at:string }
 type BookingEvent = { id: string; event_type: string; created_at: string }
 type Booking = {
   id: string
@@ -42,6 +43,7 @@ const statusLabel = (status: string) => ({
 export default function ClientPortalPage() {
   const { session, signOut } = useAuth()
   const [items, setItems] = useState<Booking[]>([])
+  const [dateRequests, setDateRequests] = useState<CalendarRequest[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -53,19 +55,30 @@ export default function ClientPortalPage() {
     if (!session) return
     let alive = true
     const load = () => {
-      void supabase.from('consultation_bookings')
-        .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents),consultation_booking_events(id,event_type,created_at)')
-        .eq('client_user_id', session.user.id).order('created_at', { ascending: false })
-        .then(({ data, error: loadError }) => {
-          if (!alive) return
-          if (loadError) setError('Não foi possível carregar suas reservas.')
-          else setItems((data ?? []) as unknown as Booking[])
-        })
+      void Promise.all([
+        supabase.from('consultation_bookings')
+          .select('id,client_name,status,payment_status,created_at,consultation_slots(starts_at,ends_at,price_cents),consultation_booking_events(id,event_type,created_at)')
+          .eq('client_user_id',session.user.id).order('created_at',{ascending:false}),
+        supabase.from('consultation_date_requests')
+          .select('id,client_name,starts_at,duration_minutes,status,created_at')
+          .eq('client_user_id',session.user.id).order('created_at',{ascending:false}),
+      ]).then(([bookings,requests]) => {
+        if(!alive)return
+        if(bookings.error||requests.error)setError('Não foi possível carregar suas solicitações.')
+        else{
+          setItems((bookings.data??[]) as unknown as Booking[])
+          setDateRequests((requests.data??[]) as CalendarRequest[])
+        }
+      })
     }
     load()
     const channel = supabase.channel('consultation-client-' + session.user.id)
       .on('postgres_changes', {
-        event: 'UPDATE', schema: 'public', table: 'consultation_bookings',
+        event: '*', schema: 'public', table: 'consultation_bookings',
+        filter: 'client_user_id=eq.' + session.user.id,
+      }, () => load())
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'consultation_date_requests',
         filter: 'client_user_id=eq.' + session.user.id,
       }, () => load()).subscribe()
     const onFocus = () => load()
@@ -130,6 +143,17 @@ export default function ClientPortalPage() {
     setBusy(false)
     if (cancelError) setError('Não foi possível cancelar. Consulte o profissional, especialmente se houver pagamento confirmado.')
   }
+
+  const cancelSuggestedDate=async(request:CalendarRequest)=>{
+    if(!window.confirm('Cancelar a solicitação dessa data?'))return
+    setBusy(true);setError('')
+    const {error:cancelError}=await supabase.from('consultation_date_requests')
+      .update({status:'canceled'}).eq('id',request.id)
+    setBusy(false)
+    if(cancelError)setError('Não foi possível cancelar a data solicitada.')
+  }
+
+  const visibleDateRequests=dateRequests.filter(req=>req.status!=='confirmed')
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault()
@@ -203,7 +227,7 @@ export default function ClientPortalPage() {
               <button className="pf-btn pf-btn-outline" type="button" onClick={() => void signOut()}>Sair</button>
             </div>
           </div>
-          {items.length === 0 && <div className="pf-client-empty" data-reveal>
+          {items.length === 0 && visibleDateRequests.length === 0 && <div className="pf-client-empty" data-reveal>
             <img src={brandAssets.tarot} width={68} height={68} alt="" aria-hidden="true"/>
             <div>
               <span className="pf-overline">SUA JORNADA COMEÇA AQUI</span>
@@ -212,6 +236,29 @@ export default function ClientPortalPage() {
               <Link className="pf-btn pf-btn-outline" to="/reservar">Escolher um horário <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
             </div>
           </div>}
+          {visibleDateRequests.map((request,index)=><article className="pf-client-card pf-client-date-request" key={request.id} data-reveal data-delay={String((index%3)+1)}>
+            <div>
+              <span className="pf-client-status" data-state={request.status==='requested'?'requested':'canceled'}>
+                {request.status==='requested'?'Aguardando confirmação':request.status==='declined'?'Data não confirmada':'Solicitação cancelada'}
+              </span>
+              <h3>{formatDate(request.starts_at)}</h3>
+              <div className="pf-client-meta">
+                <span><strong>Horário sugerido pelo calendário</strong></span>
+                <span>Duração: {request.duration_minutes} minutos</span>
+                <span>{request.status==='requested'
+                  ? 'A data está aguardando análise. Ainda não existe reserva confirmada ou cobrança.'
+                  : request.status==='declined'
+                    ? 'O profissional não confirmou esse horário. Você pode solicitar uma nova data.'
+                    : 'Essa solicitação foi cancelada.'}</span>
+              </div>
+            </div>
+            <div className="pf-client-actions">
+              {request.status==='requested' &&
+                <button className="pf-btn pf-btn-quiet pf-btn-sm" type="button" disabled={busy}
+                  onClick={()=>void cancelSuggestedDate(request)}>Cancelar solicitação</button>}
+              <Link className="pf-btn pf-btn-outline pf-btn-sm" to="/reservar">Escolher outra data</Link>
+            </div>
+          </article>)}
           {items.map((item, index) => <article className="pf-client-card" key={item.id} data-reveal data-delay={String((index % 3) + 1)}>
             <div>
               <span className="pf-client-status" data-state={item.status}>{statusLabel(item.status)}</span>

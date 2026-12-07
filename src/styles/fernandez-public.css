@@ -358,3 +358,59 @@
   .pf-client-empty{flex-direction:column}
   .pf-portal-welcome{align-items:start;flex-direction:column}
 }
+
+/* Calendar request workflow — green / graphite brand; responsive and keyboard-accessible. */
+.pf-calendar{border:1px solid #dce8df;background:linear-gradient(145deg,#fff,#f9fbf7);padding:20px;margin-bottom:23px}
+.pf-calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.pf-calendar-toolbar strong{font-size:1.1rem;font-weight:750;color:var(--pf-green-deep);text-transform:none}
+.pf-calendar-controls{display:flex;align-items:center;gap:7px}
+.pf-calendar-controls button{width:42px;height:42px;display:grid;place-items:center;border:1px solid #d4dfd5;background:#fff;color:var(--pf-green);font-size:1.7rem;cursor:pointer;transition:background .2s ease}
+.pf-calendar-controls button:hover:not(:disabled){background:var(--pf-mint)}
+.pf-calendar-controls button:disabled{opacity:.34;cursor:not-allowed}
+.pf-calendar-weekdays,.pf-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.pf-calendar-weekdays{margin-bottom:8px}
+.pf-calendar-weekdays span{text-align:center;font-size:.68rem;font-weight:800;color:var(--pf-muted);padding:8px 0}
+.pf-calendar-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:45px;aspect-ratio:1;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--pf-ink);font-size:.87rem;font-weight:650;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.pf-calendar-day:hover:not(:disabled){background:#e6f0e7;border-color:#bdd2c2}
+.pf-calendar-day[aria-pressed="true"]{background:var(--pf-green);color:#fff;border-color:var(--pf-green);box-shadow:0 4px 9px rgba(39,96,51,.16)}
+.pf-calendar-day[aria-pressed="true"] .pf-calendar-available-dot{background:#fff}
+.pf-calendar-day:disabled{color:#b8beb8;cursor:not-allowed}
+.pf-calendar-blank{display:block}
+.pf-calendar-available-dot{width:5px;height:5px;border-radius:50%;display:inline-block;flex:none;background:var(--pf-green);box-shadow:0 0 0 2px rgba(63,118,82,.1)}
+.pf-calendar-legend{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;margin-top:15px;padding-top:14px;border-top:1px solid #e6ece4}
+.pf-calendar-legend span{font-size:.69rem;color:var(--pf-muted);display:flex;align-items:center;gap:7px}
+.pf-calendar-legend span .pf-calendar-available-dot{width:7px;height:7px}
+.pf-calendar-selected-title{margin:20px 0 15px}
+.pf-calendar-selected-title h3{font-size:clamp(1.7rem,2.6vw,2.2rem);line-height:1.12;margin-top:8px;text-transform:none}
+.pf-calendar-prompt{display:flex;align-items:flex-start;gap:12px;border-left:3px solid #a1c0a7;background:#edf5ee;color:#3f6045;padding:16px;font-size:.85rem;line-height:1.6}
+.pf-calendar-prompt span{font-weight:750;font-size:1.1rem}
+.pf-calendar-options{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 15px}
+.pf-calendar-mode{border:1px solid #d1dfd2;background:#fff;color:var(--pf-green-deep);border-radius:3px;min-height:42px;padding:9px 13px;cursor:pointer;font-size:.77rem;font-weight:750}
+.pf-calendar-mode:hover{border-color:var(--pf-green)}
+.pf-calendar-mode[aria-pressed=true]{background:#e9f3ea;border-color:var(--pf-green);color:var(--pf-green-deep)}
+.pf-request-time{display:flex;flex-direction:column;gap:18px;margin-top:8px}
+.pf-request-time .pf-notice{font-size:.84rem}
+.pf-request-time-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pf-request-time-fields .field{font-size:.81rem;color:var(--pf-green-deep);font-weight:650;gap:6px}
+.pf-request-time-fields input,.pf-request-time-fields select{border:1px solid #d9e5da;border-radius:3px;background:#fff;min-height:50px;font-size:.88rem}
+.pf-calendar-hint{font-size:.8rem!important;color:#975323!important;line-height:1.55!important}
+.pf-calendar-form-summary{background:#edf4ed;padding:13px 16px;font-size:.82rem!important;color:var(--pf-green-deep)!important;line-height:1.6!important}
+.pf-admin-request-actions{display:flex;flex-direction:column;gap:11px;width:min(100%,350px)}
+.pf-admin-request-actions .field{font-size:.76rem}
+.pf-admin-request-actions input{min-height:41px}
+.pf-admin-request-actions .public-actions{display:flex;flex-wrap:wrap;gap:9px}
+.pf-client-date-request{border-left:4px solid #9abd9d}
+@media(max-width:600px){
+ .pf-calendar{padding:12px}
+ .pf-calendar-toolbar strong{font-size:.97rem}
+ .pf-calendar-weekdays,.pf-calendar-days{gap:2px}
+ .pf-calendar-day{min-height:37px;border-radius:3px;font-size:.78rem}
+ .pf-calendar-weekdays span{font-size:.63rem}
+ .pf-request-time-fields{grid-template-columns:1fr}
+ .pf-calendar-legend{align-items:start;flex-direction:column}
+}
+@media(max-width:380px){
+ .pf-calendar{padding:8px}
+ .pf-calendar-day{min-height:35px;font-size:.76rem}
+ .pf-calendar-weekdays,.pf-calendar-days{gap:1px}
+}
