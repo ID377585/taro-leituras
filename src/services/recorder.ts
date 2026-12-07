@@ -70,7 +70,7 @@ export function startSessionRecording(opts: {
     ctx.fillStyle = '#FCF5D0'
     ctx.font = '600 44px Georgia, serif'
     ctx.textAlign = 'center'
-    ctx.fillText('Tarólogo Patrick Fernandez', W / 2, H - 68)
+    ctx.fillText('Tarô Leituras', W / 2, H - 68)
     ctx.font = '28px Arial, sans-serif'
     ctx.fillText(opts.title, W / 2, H - 26)
     requestAnimationFrame(draw)
