@@ -124,7 +124,7 @@ export default function NewReadingPage() {
           <button className="btn gold" onClick={async () => { setCopied(await copyToClipboard(guestLink)) }}>
             {copied ? '✓ Link copiado!' : 'Copiar guest link'}
           </button>
-          <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(`Olá! Sua leitura de Tarô com o Tarólogo Fernandez está pronta. Entre pelo link: ${guestLink}`)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
+          <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(`Olá! Sua sala de leitura está pronta. Entre pelo link seguro: ${guestLink}`)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
           <button className="btn" onClick={() => nav(`/leitura/${created.id}`)}>Entrar na sala agora →</button>
         </div>
       </div>
