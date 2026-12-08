@@ -272,6 +272,73 @@ function constellation(doc:jsPDF,x:number,y:number,scale:number){
   p.forEach(([a,b],i)=>star(doc,x+a*scale,y+b*scale,(i%3===0?1.8:1)*scale))
 }
 
+// Original folk-celestial illustration, with a limited editorial palette.
+// All details are vector paths, so the artwork remains crisp in print.
+function folkSun(doc:jsPDF,x:number,y:number,r:number,muted=false){
+ if(muted)doc.setDrawColor(235,231,222);else doc.setDrawColor(216,176,89);doc.setLineWidth(muted?.18:.32)
+ for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,b=a+.13,d=a-.13
+   const p=(t:number,k:number)=>[x+Math.cos(t)*r*k,y+Math.sin(t)*r*k] as const
+   const [x1,y1]=p(b,1.04),[x2,y2]=p(a,i%2===0?1.65:1.40),[x3,y3]=p(d,1.04)
+   if(!muted){if(i%2===0)doc.setFillColor(214,174,85);else doc.setFillColor(46,82,166)}
+   doc.triangle(x1,y1,x2,y2,x3,y3,muted?'S':'FD')
+ }
+ if(!muted){doc.setFillColor(236,201,126);doc.circle(x,y,r,'FD');doc.setDrawColor(25,40,90)}
+ else doc.circle(x,y,r)
+ doc.setLineWidth(muted?.18:.38)
+ doc.circle(x,y,r*.83)
+ for(const offset of [-.38,.38]){
+   const ex=x+offset*r,ey=y-r*.17
+   doc.ellipse(ex,ey,r*.21,r*.10)
+   if(!muted){doc.setFillColor(25,40,90);doc.circle(ex,ey,r*.045,'F')}
+   doc.line(ex-r*.18,ey-r*.22,ex+r*.18,ey-r*.25)
+ }
+ doc.lines([[r*.12,r*.23,r*.10,r*.31,-r*.06,r*.34]],x,y-r*.14,[1,1],'S')
+ doc.lines([[r*.15,r*.11,r*.29,r*.11,r*.44,0]],x-r*.22,y+r*.38,[1,1],'S')
+ if(!muted){doc.setFillColor(198,128,75);doc.circle(x-r*.53,y+r*.20,r*.09,'F');doc.circle(x+r*.53,y+r*.20,r*.09,'F')}
+}
+function folkMoon(doc:jsPDF,x:number,y:number,r:number,muted=false){
+ if(muted){doc.setDrawColor(235,231,222);doc.setLineWidth(.2);moon(doc,x,y,r);return}
+ doc.setDrawColor(219,184,110);doc.setFillColor(242,239,224);doc.setLineWidth(.35)
+ doc.lines([[-r*1.45,r*.15,-r*1.45,r*1.85,0,2*r],[r*.20,-r*.38,r*.48,-r*.62,r*.36,-r*.92],[-r*.45,-r*.38,-r*.28,-r*.73,-r*.36,-r*1.08]],x,y-r,[1,1],'FD',true)
+ doc.setDrawColor(25,40,90);doc.ellipse(x-r*.24,y-r*.20,r*.16,r*.085);doc.setFillColor(25,40,90);doc.circle(x-r*.24,y-r*.20,r*.045,'F')
+ doc.line(x-r*.38,y-r*.41,x-r*.10,y-r*.41)
+ doc.setFillColor(204,166,94);doc.circle(x-r*.37,y+r*.25,r*.10,'F')
+}
+function mosaicBand(doc:jsPDF,x:number,y:number,w:number,h:number){
+ const cell=h
+ for(let i=0;i<Math.floor(w/cell);i++){
+   const xx=x+i*cell
+   if(i%3===0)doc.setFillColor(31,63,174);else if(i%3===1)doc.setFillColor(20,34,82);else doc.setFillColor(171,133,65)
+   doc.rect(xx,y,cell,h,'F')
+   doc.setDrawColor(224,192,120);doc.setLineWidth(.22)
+   if(i%3===0){star(doc,xx+cell/2,y+h/2,h*.30);doc.circle(xx+cell/2,y+h/2,h*.37)}
+   else if(i%3===1){moon(doc,xx+cell/2,y+h/2,h*.30);doc.circle(xx+cell*.77,y+h*.22,h*.055)}
+   else {doc.setDrawColor(250,241,214);for(let j=0;j<3;j++)doc.line(xx+cell*.20,y+h*(.25+j*.23),xx+cell*.80,y+h*(.25+j*.23))}
+ }
+}
+function celestialPortrait(doc:jsPDF,W:number){
+ // Symmetric celestial vignette with hand-drawn-style dots and ornamental tiles.
+ mosaicBand(doc,26,32,W-52,8)
+ doc.setDrawColor(202,171,105);doc.setLineWidth(.3)
+ doc.roundedRect(25,41,W-50,75,5,5)
+ doc.setFillColor(18,32,76);doc.roundedRect(27,43,W-54,71,4,4,'F')
+ for(let i=0;i<64;i++){
+   const x=30+((i*43+13)%Math.floor(W-60)),y=46+((i*23+5)%64)
+   doc.setFillColor(i%4===0?224:157,i%4===0?191:178,i%4===0?118:225)
+   doc.circle(x,y,i%7===0?.46:.18,'F')
+ }
+ celestial(doc,W/2,78,30,true)
+ folkSun(doc,54,68,12);folkMoon(doc,W-46,68,15)
+ doc.setDrawColor(224,192,120);doc.setLineWidth(.25)
+ for(const [x,y,r] of [[41,101,3],[74,51,2],[133,103,3],[W-35,98,2],[W/2,78,5]])star(doc,x,y,r)
+ for(let i=0;i<3;i++){
+   doc.setDrawColor(75+i*23,112+i*18,180+i*8)
+   doc.lines([[9,-5,18,5,27,0],[9,-5,18,5,27,0]],36,103+i*3,[1,1],'S')
+   doc.lines([[9,5,18,-5,27,0],[9,5,18,-5,27,0]],W-90,103+i*3,[1,1],'S')
+ }
+}
+
 export async function exportReportPdf(s: SessionRow, reportText: string, cards: ReportCard[] = [], professional: ReportProfessional = {}) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight()
@@ -289,7 +356,10 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     doc.setFillColor(255,255,255);doc.rect(0,0,W,H,'F')
     celestial(doc,W-13,H-57,31)
     doc.setDrawColor(235,231,222);doc.setLineWidth(.15)
-    moon(doc,8,47,5);constellation(doc,W-47,27,.8)
+    folkMoon(doc,8,47,5,true);constellation(doc,W-47,27,.8)
+    folkSun(doc,W-8,94,5,true)
+    doc.setDrawColor(235,231,222);doc.setLineWidth(.16)
+    for(let i=0;i<5;i++)star(doc,7+(i%2)*2,130+i*23,1.3)
     doc.setDrawColor(237,233,225);doc.line(10,25,10,H-27)
     doc.setFillColor(...onyx);doc.rect(0,0,W,18,'F')
     doc.setFillColor(...royal);doc.rect(0,0,5,18,'F')
@@ -304,12 +374,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setFillColor(...royal);doc.rect(0,0,5,H,'F');doc.rect(W-5,0,5,H,'F')
   doc.setDrawColor(...gold);doc.setLineWidth(.28);doc.rect(8,8,W-16,H-16);doc.rect(11,11,W-22,H-22)
   for(const x of [17,W-17])for(const y of [17,H-17])star(doc,x,y,3.5)
-  doc.setFillColor(20,31,75);doc.circle(W/2,73,41,'F')
-  celestial(doc,W/2,73,40,true)
-  doc.setDrawColor(...gold);doc.setLineWidth(.25)
-  for(let i=0;i<12;i++){const a=i*Math.PI/6;star(doc,W/2+Math.cos(a)*46,73+Math.sin(a)*46,i%3===0?2.6:1.4)}
-  moon(doc,W/2,73,9)
-  constellation(doc,22,47,.58);constellation(doc,W-43,96,.58)
+  celestialPortrait(doc,W)
   doc.setDrawColor(...gold);doc.line(19,119,W-19,119)
   doc.setTextColor(226,204,153);doc.setFont('helvetica','normal');doc.setFontSize(11)
   doc.text('T A R Ô   L E I T U R A S',W/2,25,{align:'center'})
@@ -318,7 +383,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setFont('times','bold');doc.setFontSize(31)
   doc.text('Autoconhecimento',W/2,144,{align:'center'})
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
-  doc.text('TARÔ  /  NUMEROLOGIA  /  MAPA ASTRAL',W/2,155,{align:'center'})
+  doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA',W/2,155,{align:'center'})
   doc.setDrawColor(...gold);doc.line(35,162,W-35,162)
   star(doc,W/2,162,2.4)
   doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,255,255)
