@@ -2,6 +2,7 @@ import { lazy, ReactNode, Suspense } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
+import './styles/platform-internal.css'
 
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
@@ -49,7 +50,11 @@ function AdminOnly({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const {pathname}=useLocation()
+  const publicRoute=['/','/inicio','/reservar','/consulente'].includes(pathname.replace(/\/+$/,'')||'/')
+  const platformHost=window.location.hostname.toLowerCase().replace(/^www\./,'')!=='tarologofernandez.com'
   return (
+    <div className={platformHost && !publicRoute ? 'platform-internal' : undefined}>
     <Suspense fallback={<LoadingScreen />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
@@ -84,5 +89,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
+    </div>
   )
 }
