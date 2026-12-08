@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase'
 import { defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from './readingText'
 
 export type ScriptVersion = ScriptConfig & { id: number; created_at: string; card_count: number | null }
-const fields = 'id,opening_style,card_style,closing_style,theme_order,zodiac_enabled,created_at,card_count'
+const fields = 'id,opening_style,card_style,closing_style,theme_order,zodiac_enabled,created_at,card_count,interlude_ids'
 export async function listScriptVersions(): Promise<ScriptVersion[]> {
   const { data, error } = await supabase.from('reading_script_versions').select(fields).order('id', { ascending: false }).limit(100)
   if (error) throw error
