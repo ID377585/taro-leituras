@@ -4,8 +4,9 @@ import { supabase, cardImageUrl } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
-import { openingText, cardNarration, closingText } from '../services/readingText'
+import { openingText, cardNarration, closingText, defaultScriptConfig, type ScriptConfig } from '../services/readingText'
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
+import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
 import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
@@ -71,6 +72,7 @@ export default function HostRoomPage() {
 
   const [s, setS] = useState<SessionRow | null>(null)
   const [rt, setRt] = useState<ReadingType | null>(null)
+  const [scriptConfig, setScriptConfig] = useState<ScriptConfig>(defaultScriptConfig)
   const [cards, setCards] = useState<CardRow[]>([])
   const [drawn, setDrawn] = useState<SessionCardRow[]>([])
   const [blocks, setBlocks] = useState<TpBlock[]>([])
@@ -167,29 +169,31 @@ export default function HostRoomPage() {
         setRecordingAllowed(true)
       }
       setS(sessionRow)
-      const [{ data: t }, { data: cs }, { data: dcs }] = await Promise.all([
+      const [{ data: t }, { data: cs }, { data: dcs }, config] = await Promise.all([
         sessionRow.reading_type_id
           ? supabase.from('reading_types').select('*').eq('id', sessionRow.reading_type_id).single()
           : Promise.resolve({ data: null } as any),
         supabase.from('cards').select('*').order('id'),
         supabase.from('session_cards').select('*').eq('session_id', sessionId).order('position'),
+        getActiveScript().catch(() => ({ ...defaultScriptConfig })),
       ])
       if (cancel) return
       const readingType = (t as ReadingType) ?? null
       const allCards = (cs as CardRow[]) ?? []
       const drawnRows = (dcs as SessionCardRow[]) ?? []
       setRt(readingType)
+      setScriptConfig(config)
       setCards(allCards)
       setDrawn(drawnRows)
 
       // teleprompter inicial: abertura + cartas já reveladas
       const cardMap = new Map(allCards.map(c => [c.id, c]))
-      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50)) }]
+      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config)) }]
       for (const dc of drawnRows) {
         const card = cardMap.get(dc.card_id)
         if (!card) continue
         const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
-        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50)) })
+        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config)) })
       }
       setBlocks(init)
       setLoadedSessionId(sessionRow.id)
@@ -299,7 +303,7 @@ export default function HostRoomPage() {
         : [...prev, {
           id: row.id,
           position: row.position,
-          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null, rt?.card_count ?? 1, rt?.duration_minutes ?? 50)),
+          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null, rt?.card_count ?? 1, rt?.duration_minutes ?? 50, scriptConfig)),
         }])
       setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
     }
@@ -332,7 +336,7 @@ export default function HostRoomPage() {
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)
     }
-  }, [s, cardById, positions, rt])
+  }, [s, cardById, positions, rt, scriptConfig])
 
   useEffect(() => {
     const raw = rawStreamRef.current
@@ -485,10 +489,10 @@ export default function HostRoomPage() {
     setBlocks(prev => [...prev, {
       id: row.id,
       position: row.position,
-      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition, rt?.card_count ?? 1, rt?.duration_minutes ?? 50)),
+      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition, rt?.card_count ?? 1, rt?.duration_minutes ?? 50, scriptConfig)),
     }])
     setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — posição ${nextPosition.index}`)
-  }, [s, nextPosition, rt])
+  }, [s, nextPosition, rt, scriptConfig])
 
   const confirmCard = useCallback(async (result: RecognitionResult) => {
     if (!s || !nextPosition) return
@@ -661,9 +665,9 @@ export default function HostRoomPage() {
     setEnding(true)
     // finaliza a gravação (se ativa) e baixa o vídeo automaticamente
     if (recRef.current) await stopRecording(true)
-    const closing = closingText(s)
+    const closing = closingText(s, scriptConfig)
     setBlocks(prev => [...prev, { id: 'close', html: mdBold(closing) }])
-    const report = buildSessionReport(s, drawn, cardById, rt)
+    const report = buildSessionReport(s, drawn, cardById, rt, scriptConfig)
     const { error: finishError } = await supabase.from('sessions').update({
       status: 'done', ended_at: new Date().toISOString(),
       guest_link_active: false, report_text: report,
