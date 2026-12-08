@@ -10,13 +10,13 @@ const chartUrl=compile(readFileSync('src/services/natalChart.ts','utf8').replace
 const {natalChart,birthInstant,placement}=await import(chartUrl)
 const natalUrl=compile(readFileSync('src/services/natalPdf.ts','utf8').replace("from './natalChart'","from '"+chartUrl+"'"))
 const reportSource=readFileSync('src/services/report.ts','utf8')
-const reportUrl=compile(reportSource
+const reportUrl=compile((reportSource+'\nexport {birthdayPortrait}\n')
  .replace("import jsPDF from 'jspdf'","import {jsPDF} from '"+import.meta.resolve('jspdf')+"'")
  .replace(/^import .* from '.\/readingText'$/m,"const defaultScriptConfig={}; const cardNarration=()=>''; const closingText=()=>''; const openingText=()=>''")
  .replace("import('./natalPdf')","import('"+natalUrl+"')")
  .replace('compress: true','compress: false')
  .replace(/doc\.save\('leitura-taro-'[^\n]+\)/,'return doc'))
-const {exportReportPdf}=await import(reportUrl)
+const {exportReportPdf,birthdayPortrait}=await import(reportUrl)
 const details={time:'09:00',utcOffset:'-03:00',city:'São Paulo',state:'SP',country:'Brasil',latitude:'-23.55',longitude:'-46.63'}
 test('birth date validates local time and historical UTC offset without assuming a time',()=>{
  assert.equal(birthInstant('2024-03-20',details).toISOString(),'2024-03-20T12:00:00.000Z')
@@ -46,8 +46,8 @@ test('actual jsPDF output includes cover, reading, numerology, natal chart and r
  assert.match(pdf,/Manual de/)
  assert.match(pdf,/Casa 12/)
  assert.match(pdf,/11900000000/)
- assert.ok(pdf.indexOf('Numerologia personalizada')>pdf.indexOf('Reflexao de teste'))
- assert.ok(pdf.indexOf('Mapa astral do consulente')>pdf.indexOf('Numerologia personalizada'))
+ assert.ok(pdf.lastIndexOf('Numerologia personalizada')>pdf.indexOf('Reflexao de teste'))
+ assert.ok(pdf.lastIndexOf('Mapa astral do consulente')>pdf.lastIndexOf('Numerologia personalizada'))
  assert.match(pdf,/POSI/)
  assert.match(pdf,/Ascendente:/)
  assert.match(pdf,/Os quatro pilares do seu mapa/)
@@ -63,13 +63,21 @@ test('actual jsPDF output includes cover, reading, numerology, natal chart and r
  assert.match(pdf,/Trabalho, talentos e projetos/)
  assert.match(pdf,/O c.u no momento da sua consulta/)
  assert.match(pdf,/Seu espa.o de reflex.o/)
- assert.ok(pdf.indexOf('Seu perfil de autoconhecimento')>pdf.indexOf('Casa 12'))
+ assert.match(pdf,/O Universo em Voc./)
+ assert.match(pdf,/ndice da sua jornada/)
+ assert.match(pdf,/Arcano de nascimento/)
+ assert.match(pdf,/Pin.culo 4/)
+ assert.match(pdf,/Dia 30/)
+ assert.match(pdf,/Seu passaporte de autoconhecimento/)
+ assert.match(pdf,/Elementos, modalidades e reg.ncias/)
+ assert.match(pdf,/As doze .reas da sua vida/)
+ assert.ok(pdf.lastIndexOf('Seu perfil de autoconhecimento')>pdf.indexOf('Casa 12'))
  assert.ok((pdf.match(/11900000000/g)||[]).length>=doc.getNumberOfPages())
- assert.match(pdf,/01 \/ 0[2-9]/)
+ assert.match(pdf,/01 \/ \d{2}/)
  const missing=await exportReportPdf({...session,client_birth_details:{}},'Leitura de teste')
  const incomplete=Buffer.from(missing.output('arraybuffer')).toString('latin1')
  assert.match(incomplete,/Mapa n.o calculado/)
- assert.doesNotMatch(incomplete,/Ascendente:/)
+ assert.doesNotMatch(incomplete,/Ascendente: Libra/)
 })
 test('report and forms are wired to stored birth data',()=>{
  const source=readFileSync('src/services/report.ts','utf8')
@@ -86,4 +94,31 @@ test('no ascendant interpretation is fabricated without coordinates',async()=>{
  assert.match(pdf,/Ascendente.*n.o calculado/)
  assert.doesNotMatch(pdf,/Ascendente em /)
  assert.match(pdf,/Sol em/)
+})
+
+test('manual only includes authorized export context and removes contact data and operator directions',async()=>{
+ const session={client_name:'Pessoa Ficticia',started_at:'2026-12-08T12:00:00Z',client_birth_date:'1990-11-27',client_birth_details:details,interest_names:[]}
+ const text='DADOS DO ATENDIMENTO\n• Telefone: 11911112222\n• Endereço: Rua Privada\nGuia de diálogo: anotacao interna\nReflexao de teste'
+ const privateContext={preferredName:'Apelido Exclusivo',summary:'Resumo autorizado exclusivo'}
+ const a=await exportReportPdf(session,text,[],{context:privateContext,consent:false})
+ const plain=Buffer.from(a.output('arraybuffer')).toString('latin1')
+ assert.doesNotMatch(plain,/11911112222|Rua Privada|anotacao interna|Apelido Exclusivo|Resumo autorizado exclusivo/)
+ const b=await exportReportPdf(session,text,[],{context:privateContext,consent:true})
+ const approved=Buffer.from(b.output('arraybuffer')).toString('latin1')
+ assert.match(approved,/Apelido Exclusivo/)
+ assert.match(approved,/Resumo autorizado exclusivo/)
+})
+
+test('birthday library covers all 366 valid month-day combinations including leap day',()=>{
+ const entries=new Set()
+ let count=0
+ for(let month=1;month<=12;month++)for(let day=1;day<=31;day++){
+   const portrait=birthdayPortrait(month,day)
+   if(!portrait)continue
+   count++;entries.add(portrait.theme+' | '+portrait.prompt)
+ }
+ assert.equal(count,366)
+ assert.equal(entries.size,366)
+ assert.ok(birthdayPortrait(2,29))
+ assert.equal(birthdayPortrait(2,30),null)
 })

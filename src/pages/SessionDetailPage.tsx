@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, cardImageUrl, SUPABASE_URL } from '../lib/supabase'
-import { buildSessionReport, copyToClipboard, exportReportPdf, type ReportCard } from '../services/report'
+import { buildSessionReport, copyToClipboard, exportReportPdf, type ReportCard, type ManualContext } from '../services/report'
 import BirthDetailsFields from '../components/BirthDetailsFields'
 import type { BirthDetails } from '../services/natalChart'
 import type { CardRow, ReadingType, SessionCardRow, SessionRow } from '../types'
@@ -22,6 +22,8 @@ export default function SessionDetailPage() {
   const [professionalName, setProfessionalName] = useState('')
   const [professionalPhone, setProfessionalPhone] = useState('')
   const [professionalReady, setProfessionalReady] = useState(false)
+  const [manualContext,setManualContext]=useState<ManualContext>({})
+  const [manualConsent,setManualConsent]=useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [sharedSummary, setSharedSummary] = useState('')
@@ -30,6 +32,7 @@ export default function SessionDetailPage() {
   const [summaryMsg, setSummaryMsg] = useState('')
 
   useEffect(() => {
+    setManualContext({});setManualConsent(false)
     if (!sessionId) return
     supabase.from('sessions').select('*').eq('id', sessionId).single()
       .then(async ({ data }) => {
@@ -99,11 +102,11 @@ export default function SessionDetailPage() {
     finally{setBirthBusy(false)}
   }
   const handleExportPdf = async () => {
-    if (!s || pdfBusy) return
+    if (!s || s.id!==sessionId || pdfBusy) return
     setPdfBusy(true)
     setPdfError(null)
     try {
-      await exportReportPdf(s, report, reportCards, { name: professionalName, phone: professionalPhone })
+      await exportReportPdf(s, report, reportCards, { name: professionalName, phone: professionalPhone, context: manualContext, consent: manualConsent })
     } catch {
       setPdfError('Não foi possível gerar o PDF. Tente novamente.')
     } finally {
@@ -255,7 +258,7 @@ export default function SessionDetailPage() {
           <button className="btn gold" onClick={async () => { setCopied(await copyToClipboard(report)); setTimeout(() => setCopied(false), 2500) }}>
             {copied ? '✓ Copiado!' : '📋 Copiar todo o texto'}
           </button>
-          <button className="btn" onClick={handleExportPdf} disabled={pdfBusy || !professionalReady}>
+          <button className="btn" onClick={handleExportPdf} disabled={pdfBusy || !professionalReady || s.id!==sessionId}>
             {pdfBusy ? 'Gerando PDF…' : '⬇ Exportar PDF'}
           </button>
           <button className="btn ghost" onClick={sendWhatsApp} disabled={waSending || !s.client_phone}>
@@ -267,6 +270,28 @@ export default function SessionDetailPage() {
           <label className="field">Telefone profissional no PDF<input type="tel" value={professionalPhone} maxLength={40} onChange={e=>setProfessionalPhone(e.target.value)} placeholder="DDD + número profissional" /></label>
         </div>
         <p className="muted" style={{fontSize:12}}>Confira os dados de assinatura antes de exportar. O telefone do consulente nunca é utilizado como contato profissional.</p>
+        <details className="card stack" style={{boxShadow:'none'}}>
+          <summary>Personalizar o livro O Universo em Você</summary>
+          <p className="muted">Registre somente o que o consulente autorizou incluir no PDF. Estes campos são opcionais e ficam apenas nesta tela até a exportação. Não são enviados ao banco. Não copie observações internas, dados de terceiros ou temas que a pessoa pediu para excluir.</p>
+          <label className="field" style={{flexDirection:'row',alignItems:'center'}}>
+            <input type="checkbox" style={{width:'auto'}} checked={manualConsent} onChange={e=>setManualConsent(e.target.checked)}/>
+            O consulente autorizou a inclusão das informações abaixo no manual.
+          </label>
+          {manualConsent && <div className="stack">
+            {([
+              ['preferredName','Como prefere ser chamado(a)'],
+              ['moment','Momento de vida e motivo da consulta'],
+              ['goals','Sonhos, objetivos pessoais e profissionais'],
+              ['relationships','Expectativas afetivas e vínculos'],
+              ['values','Valores, prioridades e preocupações que deseja compartilhar'],
+              ['summary','Reflexões e aprendizados compartilhados durante a consulta'],
+              ['message','Mensagem pessoal de encerramento do tarólogo']
+            ] as [keyof ManualContext,string][]).map(([key,label])=><label key={key} className="field">{label}
+              <textarea maxLength={key==='preferredName'?80:1200} value={manualContext[key]??''} onChange={e=>setManualContext(prev=>({...prev,[key]:e.target.value}))}/>
+            </label>)}
+            <p className="muted">Antes de exportar, confira se os textos respeitam os assuntos que o consulente prefere não abordar.</p>
+          </div>}
+        </details>
         {pdfError && <div className="alert err" role="alert">{pdfError}</div>}
         {waMsg && <div className={`alert ${waMsg.startsWith('✓') ? 'ok' : 'info'}`}>{waMsg}</div>}
         <pre className="report-pre">{report}</pre>
