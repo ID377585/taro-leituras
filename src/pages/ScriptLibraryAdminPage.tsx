@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { cardNarration, closingText, defaultScriptConfig, normalizeScriptConfig, openingText, orderedTopics, type ScriptConfig } from '../services/readingText'
 import { listScriptVersions, publishScript, type ScriptVersion } from '../services/scriptLibrary'
+import { loadPreviewDraft, savePreviewDraft, type PreviewDraft } from '../services/previewDrafts'
 import type { CardRow, SessionRow } from '../types'
 
 const example = { client_name: 'Mariana Exemplo', client_birth_date: '1990-03-21', second_person_name: '', interest_names: [], client_sex: 'nao_informado' } as unknown as SessionRow
@@ -16,6 +17,52 @@ export default function ScriptLibraryAdminPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [count, setCount] = useState(3)
+  const [editedPreview, setEditedPreview] = useState<PreviewDraft | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(true)
+  const [previewReady, setPreviewReady] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [savedAt, setSavedAt] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const generatedPreview: PreviewDraft = {
+    opening_text: openingText(example,'',count,50,draft),
+    card_text: cardNarration(example,sampleCard,false,{index:1,name:'Situação',description:'Exemplo'},count,50,draft).replaceAll('**',''),
+    closing_text: closingText(example,draft),
+    card_count: count,
+  }
+  const preview = editedPreview ?? generatedPreview
+  const loadPreview = async () => {
+    setPreviewBusy(true); setPreviewReady(false); setPreviewError('')
+    try {
+      const row = await loadPreviewDraft()
+      if (row) {
+        setEditedPreview({opening_text:row.opening_text,card_text:row.card_text,closing_text:row.closing_text,card_count:row.card_count})
+        setCount(row.card_count); setSavedAt(row.created_at); setDirty(false)
+      }
+      setPreviewReady(true)
+    } catch { setPreviewError('Não foi possível carregar o rascunho. Tente novamente antes de editar.') }
+    finally { setPreviewBusy(false) }
+  }
+  useEffect(() => {
+    if (profile?.role === 'admin' && profile.active) void loadPreview()
+  }, [profile?.id, profile?.role, profile?.active])
+  const editPreview = (field: 'opening_text' | 'card_text' | 'closing_text', value: string) => {
+    setEditedPreview({...preview,[field]:value})
+    setDirty(true)
+  }
+  const savePreview = async () => {
+    if (previewBusy || !previewReady || profile?.role !== 'admin' || !profile.active) return
+    setPreviewBusy(true); setPreviewError('')
+    try {
+      const row = await savePreviewDraft(preview)
+      setEditedPreview({opening_text:row.opening_text,card_text:row.card_text,closing_text:row.closing_text,card_count:row.card_count})
+      setSavedAt(row.created_at); setDirty(false)
+    } catch { setPreviewError('Não foi possível salvar. O texto digitado foi preservado; tente novamente.') }
+    finally { setPreviewBusy(false) }
+  }
+  const resetPreview = () => {
+    if (editedPreview && !window.confirm('Substituir a edição exibida pelo exemplo gerado? O último rascunho salvo permanece no histórico.')) return
+    setEditedPreview(null); setDirty(true)
+  }
   const reload = async () => {
     setBusy(true); setError(''); setLoaded(false)
     try {
@@ -57,10 +104,17 @@ export default function ScriptLibraryAdminPage() {
       <p className="muted">A prévia não altera a versão vigente. O conteúdo automático permanece limitado às variantes revisadas, sem edição de afirmações livres.</p>
     </section>
     <section className="card stack"><h2>Pré-visualização fictícia</h2>
-      <label className="field">Quantidade de cartas<select value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,3,5,7,10].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-      <h3>Abertura</h3><div style={{whiteSpace:'pre-wrap'}}>{openingText(example,'',count,50,draft)}</div>
-      <h3>Primeira carta · exemplo</h3><div style={{whiteSpace:'pre-wrap'}}>{cardNarration(example,sampleCard,false,{index:1,name:'Situação',description:'Exemplo'},count,50,draft).replaceAll('**','')}</div>
-      <h3>Encerramento</h3><div style={{whiteSpace:'pre-wrap'}}>{closingText(example,draft)}</div>
+      <label className="field">Quantidade de cartas<select disabled={previewBusy || !!editedPreview} value={count} onChange={e=>{setCount(Number(e.target.value));setDirty(true)}}>{[1,3,5,7,10].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+      <p className="muted">Edite os textos da simulação abaixo e salve um rascunho privado. Use apenas dados fictícios. Este editor não altera o roteiro automático das consultas reais.</p>
+      {previewError && <div role="alert" className="alert err">{previewError} {!previewReady && <button className="btn ghost sm" disabled={previewBusy} onClick={loadPreview}>Tentar novamente</button>}</div>}
+      <label className="field">Abertura<textarea rows={9} maxLength={20000} disabled={previewBusy || !previewReady} value={preview.opening_text} onChange={e=>editPreview('opening_text',e.target.value)} /></label>
+      <label className="field">Primeira carta · exemplo<textarea rows={14} maxLength={30000} disabled={previewBusy || !previewReady} value={preview.card_text} onChange={e=>editPreview('card_text',e.target.value)} /></label>
+      <label className="field">Encerramento<textarea rows={8} maxLength={20000} disabled={previewBusy || !previewReady} value={preview.closing_text} onChange={e=>editPreview('closing_text',e.target.value)} /></label>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button className="btn gold" disabled={previewBusy || !previewReady || !loaded} onClick={savePreview}>{previewBusy ? 'Processando…' : 'Salvar alterações'}</button>
+        <button className="btn ghost" disabled={previewBusy || !previewReady} onClick={resetPreview}>Gerar exemplo novamente</button>
+      </div>
+      <p role="status" className="muted">{dirty ? 'Alterações não salvas.' : savedAt ? 'Rascunho salvo em '+new Date(savedAt).toLocaleString('pt-BR') : 'Nenhum rascunho salvo ainda.'}</p>
       <details><summary>Todos os 26 temas na ordem selecionada</summary><ol>{orderedTopics(draft).map(([label,question])=><li key={label}><strong>{label}</strong> — {question}</li>)}</ol></details>
     </section>
     <section className="card stack"><h2>Histórico de versões</h2>

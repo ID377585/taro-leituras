@@ -125,3 +125,24 @@ test('library routes, history and host integration are restricted and wired',()=
   assert.match(admin,/Mariana Exemplo/)
   assert.match(admin,/profile\?\.role !== 'admin'/)
 })
+
+test('editable fictitious preview persists separately from live script',()=>{
+  const admin=readFileSync(new URL('../src/pages/ScriptLibraryAdminPage.tsx',import.meta.url),'utf8')
+  const storage=readFileSync(new URL('../src/services/previewDrafts.ts',import.meta.url),'utf8')
+  const host=readFileSync(new URL('../src/pages/HostRoomPage.tsx',import.meta.url),'utf8')
+  const library=readFileSync(new URL('../src/services/scriptLibrary.ts',import.meta.url),'utf8')
+  const sql=readFileSync(new URL('../supabase/migrations/20261208050045_reading_preview_drafts.sql',import.meta.url),'utf8')
+  for(const field of ['opening_text','card_text','closing_text']){
+    assert.ok(admin.includes('value={preview.'+field+'}'))
+    assert.ok(admin.includes("editPreview('"+field+"'"))
+    assert.ok(storage.includes(field+': draft.'+field))
+  }
+  assert.match(admin,/Salvar alterações/)
+  assert.match(admin,/await savePreviewDraft\(preview\)/)
+  assert.match(admin,/await loadPreviewDraft\(\)/)
+  assert.match(storage,/\.insert\(payload\)\.select\(fields\)\.single\(\)/)
+  assert.match(sql,/enable row level security/)
+  assert.match(sql,/owner_id=\(select auth.uid\(\)\)/)
+  assert.match(sql,/p.role='admin'/)
+  assert.doesNotMatch(host+library,/reading_preview_drafts|previewDrafts/)
+})
