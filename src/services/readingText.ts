@@ -83,16 +83,31 @@ export const reflectionTopics = [
   ['Síntese', 'Que reflexão desta consulta você deseja levar consigo?'],
 ] as const
 
+export const interludeOptions = [
+  ['deck','Curiosidade · baralho','Um baralho tradicional de tarô reúne 78 cartas: 22 arcanos maiores e 56 menores.'],
+  ['suits','Curiosidade · naipes','Os arcanos menores costumam ser organizados em quatro naipes: copas, espadas, paus e ouros.'],
+  ['art','Curiosidade · imagens','Baralhos diferentes podem representar a mesma carta com imagens e estilos artísticos distintos.'],
+  ['humor_coffee','Humor leve · café','Até o Mago precisa de uma pausa para o café de vez em quando.'],
+  ['humor_hermit','Humor leve · Eremita','O Eremita provavelmente seria o primeiro a ativar o modo não perturbe do celular.'],
+  ['humor_shuffle','Humor leve · baralho','Se a vida viesse com manual de instruções, talvez nem precisássemos embaralhar as cartas!'],
+  ['kindness','Acolhimento · gentileza','Não precisamos resolver tudo hoje. Podemos conversar no seu ritmo, com gentileza e sem cobranças.'],
+  ['pause','Acolhimento · pausa','Se desejar, podemos fazer uma pequena pausa, beber água ou simplesmente mudar de assunto.'],
+] as const
+export function interludeText(config: ScriptConfig, index: number): string {
+  return interludeOptions.find(([id])=>id===config.interlude_ids?.[index])?.[2] ?? ''
+}
+
 export type ScriptConfig = {
   opening_style: 'standard' | 'acolhedor'
   card_style: 'standard' | 'dialogo'
   closing_style: 'standard' | 'pratico'
   theme_order: 'standard' | 'afetivo' | 'familia' | 'pratico'
   zodiac_enabled: boolean
+  interlude_ids: string[]
 }
 export const defaultScriptConfig: ScriptConfig = {
   opening_style: 'standard', card_style: 'standard', closing_style: 'standard',
-  theme_order: 'standard', zodiac_enabled: true,
+  theme_order: 'standard', zodiac_enabled: true, interlude_ids: [],
 }
 export function normalizeScriptConfig(input: unknown): ScriptConfig {
   const v = input && typeof input === 'object' ? input as Partial<ScriptConfig> : {}
@@ -102,6 +117,7 @@ export function normalizeScriptConfig(input: unknown): ScriptConfig {
     closing_style: v.closing_style === 'pratico' ? 'pratico' : 'standard',
     theme_order: v.theme_order === 'afetivo' || v.theme_order === 'familia' || v.theme_order === 'pratico' ? v.theme_order : 'standard',
     zodiac_enabled: v.zodiac_enabled !== false,
+    interlude_ids: Array.isArray(v.interlude_ids) ? v.interlude_ids.slice(0,17).map(id=>interludeOptions.some(([key])=>key===id)?id:'') : [],
   }
 }
 
@@ -175,8 +191,9 @@ export function openingText(s: SessionRow, _opening: string, cardCount = 1, dura
     'Esta consulta utiliza o tarô como linguagem simbólica e exercício de reflexão. Não determina fatos, diagnósticos, sentimentos de terceiros nem resultados futuros. Você pode discordar, pular perguntas ou interromper a leitura.',
     config.opening_style === 'acolhedor' ? name + ', seja bem-vindo a este espaço de reflexão. Podemos conversar com calma, respeitando seu ritmo e o que você se sente à vontade para compartilhar.' : name + ', vamos explorar a questão que você trouxe, no seu ritmo. Sua história e o que você conhece da sua própria vida são mais importantes do que qualquer interpretação.',
     sign ? 'Na tradição astrológica, ' + sign.name + ' está associado a ' + sign.theme + '. Se essa referência fizer sentido para você, podemos refletir sobre ela; não é uma descrição comprovada da sua personalidade.' : 'Podemos começar conversando sobre suas prioridades e valores, sem presumir características pessoais.',
+    interludeText(config,0),
     'Guia de diálogo (não é texto para ler): reserve aproximadamente ' + Math.round(budget.opening) + ' minutos para acolhimento e contexto. Pergunte quais assuntos a pessoa deseja abordar e quais prefere deixar de fora.',
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
 }
 
 // Admin pode selecionar uma pergunta revisada; texto livre não entra no roteiro automático.
@@ -208,8 +225,9 @@ export function cardNarration(
     namedContext ? 'Quando falarmos dos vínculos que você mencionou, vamos considerar apenas suas experiências relatadas e respeitar o que não sabemos sobre outras pessoas.' : 'Podemos relacionar esse símbolo à sua pergunta, se você desejar.',
     ...questions.map(([label, question]) => label + ' — ' + question),
     ...optionalQuestion.map(([label, question]) => 'Reflexão complementar (opcional) — ' + label + ': ' + question),
+    interludeText(config, position?.index ?? 1),
     'Guia de diálogo: aproximadamente ' + budget.perCard.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' min nesta posição. Escute a resposta, peça exemplos concretos quando apropriado e deixe a pessoa decidir se quer aprofundar ou seguir.',
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
 }
 
 export function closingText(s: SessionRow, config: ScriptConfig = defaultScriptConfig): string {
@@ -217,6 +235,7 @@ export function closingText(s: SessionRow, config: ScriptConfig = defaultScriptC
   return [
     config.closing_style === 'pratico' ? name + ', que ideia útil você gostaria de levar consigo? Se desejar, escolha um pequeno passo que esteja sob seu controle e que respeite seus limites.' : name + ', chegamos à síntese da leitura. Quais ideias você considera úteis e quais não fazem sentido para a sua experiência?',
     'As cartas são um recurso simbólico. Você não precisa tomar decisões agora, pagar por intervenções ou agir por medo. Em relacionamentos, respeite o consentimento e a autonomia de todas as pessoas envolvidas.',
+    interludeText(config, config.interlude_ids?.length ? config.interlude_ids.length-1 : -1),
     'Se houver questões de saúde, jurídicas ou financeiras, busque orientação qualificada. Obrigado pela confiança. Desejo paz e clareza no seu caminho.',
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
 }
