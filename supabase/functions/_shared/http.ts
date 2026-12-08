@@ -5,7 +5,7 @@ export const corsHeaders = (request: Request) => {
   const allowOrigin = allowed.includes(origin) ? origin : 'null'
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-reader-id',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-reader-id, x-client-info, x-retry-count',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
     'Content-Type': 'application/json',
