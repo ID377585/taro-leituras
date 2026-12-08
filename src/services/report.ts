@@ -185,13 +185,14 @@ export interface PdfFlow {
   paragraph: (text: string, bold?: boolean, size?: number) => void
 }
 
-const ink = [38, 49, 44] as const
-const green = [24, 61, 53] as const
-const gold = [166, 135, 76] as const
+const ink = [24, 24, 30] as const
+const royal = [31, 63, 174] as const
+const onyx = [15, 15, 18] as const
+const gold = [200, 169, 107] as const
 
 // Native vector artwork: no external requests or image assets.
 function celestial(doc: jsPDF, cx: number, cy: number, r: number, cover = false) {
-  if(cover) doc.setDrawColor(198,171,109); else doc.setDrawColor(232,224,208)
+  if(cover) doc.setDrawColor(198,171,109); else doc.setDrawColor(235,231,222)
   doc.setLineWidth(cover ? .28 : .18)
   const p = (a: number, radius: number) => [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius] as const
   for (const ratio of [1, .91, .73]) doc.circle(cx, cy, r * ratio)
@@ -220,6 +221,26 @@ function tarotOutline(doc: jsPDF,x:number,y:number,w:number,h:number) {
   celestial(doc,x+w/2,y+h/2,w*.32)
 }
 
+// Original engraved celestial ornaments, drawn directly into the PDF.
+function star(doc:jsPDF,x:number,y:number,r:number){
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2
+    const b=a+Math.PI/4,c=a-Math.PI/4
+    doc.line(x+Math.cos(a)*r,y+Math.sin(a)*r,x+Math.cos(b)*r*.24,y+Math.sin(b)*r*.24)
+    doc.line(x+Math.cos(a)*r,y+Math.sin(a)*r,x+Math.cos(c)*r*.24,y+Math.sin(c)*r*.24)
+  }
+}
+function moon(doc:jsPDF,x:number,y:number,r:number){
+  const a=[x,y-r],b=[x,y+r]
+  doc.lines([[ -r*1.25,r*.35,-r*1.25,r*1.65,0,2*r]],a[0],a[1],[1,1],'S')
+  doc.lines([[ r*.65,-r*.55,r*.65,-r*1.45,0,-2*r]],b[0],b[1],[1,1],'S')
+}
+function constellation(doc:jsPDF,x:number,y:number,scale:number){
+  const p=[[0,8],[10,1],[19,5],[28,0],[34,12],[25,19],[12,17]]
+  for(let i=1;i<p.length;i++)doc.line(x+p[i-1][0]*scale,y+p[i-1][1]*scale,x+p[i][0]*scale,y+p[i][1]*scale)
+  p.forEach(([a,b],i)=>star(doc,x+a*scale,y+b*scale,(i%3===0?1.8:1)*scale))
+}
+
 export async function exportReportPdf(s: SessionRow, reportText: string, cards: ReportCard[] = [], professional: ReportProfessional = {}) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight()
@@ -232,13 +253,15 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     while(v.length>1 && doc.getTextWidth(v)>width) v=v.slice(0,-2)+'…'
     return v
   }
-  doc.setProperties({title:'Leitura de Tarô — '+s.client_name,subject:'Tarô, numerologia e mapa astral',creator:'Tarô Leituras'})
+  doc.setProperties({title:'Manual de Autoconhecimento — '+s.client_name,subject:'Tarô, numerologia e mapa astral',creator:'Tarô Leituras'})
   const drawPage=()=>{
-    doc.setFillColor(252,249,243);doc.rect(0,0,W,H,'F')
-    celestial(doc,W-21,H-48,31)
-    doc.setDrawColor(232,224,208)
-    tarotOutline(doc,7,33,18,30)
-    doc.setFillColor(...green);doc.rect(0,0,W,18,'F')
+    doc.setFillColor(255,255,255);doc.rect(0,0,W,H,'F')
+    celestial(doc,W-13,H-57,31)
+    doc.setDrawColor(235,231,222);doc.setLineWidth(.15)
+    moon(doc,8,47,5);constellation(doc,W-47,27,.8)
+    doc.setDrawColor(237,233,225);doc.line(10,25,10,H-27)
+    doc.setFillColor(...onyx);doc.rect(0,0,W,18,'F')
+    doc.setFillColor(...royal);doc.rect(0,0,5,18,'F')
     doc.setFont('times','bold');doc.setFontSize(12);doc.setTextColor(255,252,244)
     doc.text('Tarô Leituras',margin,11)
     doc.setFont('helvetica','normal');doc.setFontSize(9)
@@ -246,27 +269,39 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     doc.setDrawColor(...gold);doc.setLineWidth(.35);doc.line(margin,21,W-margin,21)
   }
   // Dedicated cover.
-  doc.setFillColor(...green);doc.rect(0,0,W,H,'F')
-  doc.setDrawColor(...gold);doc.setLineWidth(.35);doc.rect(8,8,W-16,H-16);doc.rect(11,11,W-22,H-22)
-  celestial(doc,W/2,72,37,true)
+  doc.setFillColor(...onyx);doc.rect(0,0,W,H,'F')
+  doc.setFillColor(...royal);doc.rect(0,0,5,H,'F');doc.rect(W-5,0,5,H,'F')
+  doc.setDrawColor(...gold);doc.setLineWidth(.28);doc.rect(8,8,W-16,H-16);doc.rect(11,11,W-22,H-22)
+  for(const x of [17,W-17])for(const y of [17,H-17])star(doc,x,y,3.5)
+  doc.setFillColor(20,31,75);doc.circle(W/2,73,41,'F')
+  celestial(doc,W/2,73,40,true)
+  doc.setDrawColor(...gold);doc.setLineWidth(.25)
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;star(doc,W/2+Math.cos(a)*46,73+Math.sin(a)*46,i%3===0?2.6:1.4)}
+  moon(doc,W/2,73,9)
+  constellation(doc,22,47,.58);constellation(doc,W-43,96,.58)
+  doc.setDrawColor(...gold);doc.line(19,119,W-19,119)
   doc.setTextColor(226,204,153);doc.setFont('helvetica','normal');doc.setFontSize(11)
   doc.text('T A R Ô   L E I T U R A S',W/2,25,{align:'center'})
-  doc.setTextColor(255,250,237);doc.setFont('times','normal');doc.setFontSize(32)
-  doc.text('Sua leitura de tarô',W/2,127,{align:'center'})
-  doc.setFontSize(13);doc.setTextColor(226,204,153)
-  doc.text('TARÔ  /  NUMEROLOGIA  /  MAPA ASTRAL',W/2,140,{align:'center'})
-  doc.setDrawColor(...gold);doc.line(44,149,W-44,149)
-  doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,250,237)
+  doc.setTextColor(255,255,255);doc.setFont('times','normal');doc.setFontSize(29)
+  doc.text('Manual de',W/2,132,{align:'center'})
+  doc.setFont('times','bold');doc.setFontSize(31)
+  doc.text('Autoconhecimento',W/2,144,{align:'center'})
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
+  doc.text('TARÔ  /  NUMEROLOGIA  /  MAPA ASTRAL',W/2,155,{align:'center'})
+  doc.setDrawColor(...gold);doc.line(35,162,W-35,162)
+  star(doc,W/2,162,2.4)
+  doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,255,255)
   const nameLines=doc.splitTextToSize(s.client_name || 'Consulente',W-48) as string[]
   if(nameLines.length>3)doc.setFontSize(17)
   const coverName=doc.splitTextToSize(s.client_name || 'Consulente',W-48) as string[]
-  doc.text(coverName.slice(0,4),W/2,162,{align:'center',lineHeightFactor:1.15})
-  const coverY=Math.max(191,165+coverName.slice(0,4).length*9)
+  doc.text(coverName.slice(0,4),W/2,177,{align:'center',lineHeightFactor:1.15})
+  const coverY=Math.max(203,179+coverName.slice(0,4).length*9)
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
   doc.text(dateLabel,W/2,coverY,{align:'center'})
   doc.setFontSize(11);doc.setTextColor(255,250,237)
   doc.text(clip(contactName,maxW-12),W/2,coverY+9,{align:'center'})
   doc.text(clip(contactPhone,maxW-12),W/2,coverY+16,{align:'center'})
+  doc.setDrawColor(...gold);doc.setLineWidth(.25);star(doc,W/2,H-42,3);doc.line(70,H-42,W/2-6,H-42);doc.line(W/2+6,H-42,W-70,H-42)
   doc.setFontSize(8);doc.text('DOCUMENTO PESSOAL E CONFIDENCIAL',W/2,H-32,{align:'center'})
 
   doc.addPage();drawPage()
@@ -275,16 +310,17 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     ensure(height){if(this.y+height>bottom){doc.addPage();drawPage();this.y=top}},
     heading(value,reserve=10){
       this.ensure(13+reserve)
-      doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
+      doc.setTextColor(...royal);doc.setFont('times','bold');doc.setFontSize(16)
       const lines=doc.splitTextToSize(value,maxW) as string[]
       this.ensure(lines.length*7+reserve+5)
-      doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
+      doc.setTextColor(...royal);doc.setFont('times','bold');doc.setFontSize(16)
       for(const row of lines){doc.text(row,margin,this.y);this.y+=7}
       doc.setDrawColor(...gold);doc.setLineWidth(.3);doc.line(margin,this.y-2,W-margin,this.y-2)
+      doc.setFillColor(...royal);doc.rect(margin,this.y-2.4,19,.8,'F')
       this.y+=4
     },
     paragraph(value,bold=false,size=10.5){
-      const setStyle=()=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);if(bold) doc.setTextColor(...green); else doc.setTextColor(...ink)}
+      const setStyle=()=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);if(bold) doc.setTextColor(...royal); else doc.setTextColor(...ink)}
       setStyle()
       const lines=doc.splitTextToSize(value,maxW) as string[]
       const lh=size*.43
@@ -335,13 +371,15 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       if(number){
         flow.ensure(19)
         const y=flow.y
-        doc.setFillColor(240,234,220);doc.roundedRect(margin,y-4,16,13,2,2,'F')
-        doc.setFont('times','bold');doc.setFontSize(20);doc.setTextColor(...green);doc.text(number[2],margin+8,y+5,{align:'center'})
-        doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(number[1],margin+21,y)
+        doc.setFillColor(246,247,252);doc.roundedRect(margin,y-4,maxW,13,1.5,1.5,'F')
+        doc.setFillColor(...royal);doc.roundedRect(margin,y-4,16,13,1.5,1.5,'F')
+        doc.setDrawColor(...gold);doc.setLineWidth(.25);doc.roundedRect(margin+.6,y-3.4,14.8,11.8,1,1)
+        doc.setFont('times','bold');doc.setFontSize(20);doc.setTextColor(241,216,160);doc.text(number[2],margin+8,y+5,{align:'center'})
+        doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...royal);doc.text(number[1],margin+21,y)
         doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...ink)
         const lines=doc.splitTextToSize(number[3],maxW-21) as string[]
         lines.forEach((line,i)=>doc.text(line,margin+21,y+4.5+i*4))
-        flow.y+=Math.max(17,8+lines.length*4)
+        flow.y+=Math.max(16,8+lines.length*4)
       }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p))
     }
   }
@@ -354,7 +392,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     doc.setPage(i)
     const cover=i===1
     doc.setDrawColor(...gold);doc.setLineWidth(.25);doc.line(margin,H-23,W-margin,H-23)
-    if(cover) doc.setTextColor(226,204,153); else doc.setTextColor(...green);doc.setFont('helvetica','normal');doc.setFontSize(8)
+    if(cover) doc.setTextColor(226,204,153); else doc.setTextColor(...ink);doc.setFont('helvetica','normal');doc.setFontSize(8)
     doc.text(clip(contactName, maxW-38),margin,H-17)
     doc.text(clip(contactPhone,maxW-38),margin,H-12)
     doc.text(dateLabel,W-margin,H-17,{align:'right'})
