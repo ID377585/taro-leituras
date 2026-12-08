@@ -51,6 +51,87 @@ function appendPillars(chart:NonNullable<ReturnType<typeof natalChart>>,line:(va
  }
 }
 
+
+// Original editorial material, not extracted from any published book.
+const solarPortraits:Record<string,{daily:string;work:string;bond:string;growth:string}> = {
+ 'Áries':{daily:'A imagem de quem acende a primeira chama inspira experiências em que tomar a iniciativa é tão importante quanto concluir o que começou.',work:'Experimente objetivos curtos, autonomia e desafios com etapas claras. Dividir responsabilidades pode tornar a iniciativa mais sustentável.',bond:'Franqueza e movimento podem ser temas úteis para conversar sobre expectativas, sem confundir intensidade com reciprocidade.',growth:'Antes de responder a uma situação difícil, reserve alguns instantes para avaliar as alternativas.'},
+ 'Touro':{daily:'O símbolo da terra fértil convida a apreciar o tempo, a qualidade das experiências e os resultados construídos com constância.',work:'Considere rotinas que permitam desenvolver habilidades, cuidar de recursos e acompanhar o progresso sem pressa.',bond:'Explore o valor da presença, dos gestos cotidianos e da segurança que se constrói por meio de acordos.',growth:'Escolha uma pequena mudança que respeite sua necessidade de estabilidade.'},
+ 'Gêmeos':{daily:'O símbolo dos gêmeos convida a explorar perspectivas diferentes, trocar ideias e encontrar palavras para aquilo que desperta curiosidade.',work:'Observe atividades que combinam aprendizado, comunicação e variedade; organize prioridades para transformar ideias em resultados.',bond:'Experimente conversas em que ouvir seja tão importante quanto contar suas próprias histórias.',growth:'Escolha um assunto para aprofundar antes de buscar outra novidade.'},
+ 'Câncer':{daily:'O símbolo da concha sugere explorar pertencimento, memória e as formas de construir um lugar de acolhimento.',work:'Reflita sobre ambientes com cooperação, continuidade e limites claros entre cuidado e responsabilidade.',bond:'Considere como comunicar necessidades afetivas diretamente, sem esperar que outras pessoas as adivinhem.',growth:'Reserve tempo para algo que lhe faça bem, independentemente das demandas de outras pessoas.'},
+ 'Leão':{daily:'O símbolo solar convida a reconhecer a alegria de criar, compartilhar e ocupar espaço com autenticidade.',work:'Investigue oportunidades de expressão, criação e contribuição, sem medir seu valor apenas pelo reconhecimento externo.',bond:'Observe como carinho, admiração e generosidade podem ser vividos de forma recíproca.',growth:'Celebre uma realização pessoal que não dependa da aprovação de ninguém.'},
+ 'Virgem':{daily:'O arquétipo do cultivo cuidadoso convida a perceber como pequenos ajustes podem transformar uma experiência.',work:'Explore tarefas que permitem aprimorar processos e aplicar conhecimento, reservando margem para descanso e imprevistos.',bond:'Reflita sobre como oferecer cuidado sem transformar a relação em uma lista de correções.',growth:'Escolha uma tarefa que possa ficar suficientemente boa, em vez de perfeita.'},
+ 'Libra':{daily:'A balança oferece uma imagem para pensar em escolhas, convivência e harmonia sem apagar diferenças.',work:'Observe oportunidades de colaboração, negociação e organização de decisões com critérios claros.',bond:'Experimente expressar suas próprias preferências, mesmo quando deseja preservar a harmonia.',growth:'Identifique uma escolha em que sua opinião merece o mesmo espaço que a dos demais.'},
+ 'Escorpião':{daily:'A imagem da transformação convida a refletir sobre mudanças profundas e o significado das experiências.',work:'Considere atividades que valorizem investigação, concentração e confiança, preservando limites saudáveis.',bond:'Reflita sobre intimidade, honestidade e a autonomia necessária para que a confiança possa ser construída.',growth:'Pergunte o que pode ser transformado e o que precisa simplesmente ser aceito.'},
+ 'Sagitário':{daily:'O arqueiro é uma imagem da busca por horizontes, aprendizado e significado. Pode inspirar a reflexão sobre quando explorar e quando permanecer.',work:'Experimente conectar aprendizado e propósito a metas concretas, com espaço para curiosidade e continuidade.',bond:'Considere como liberdade, sinceridade e crescimento compartilhado podem conviver com compromisso e presença.',growth:'Escolha um interesse que mereça dedicação contínua, além do entusiasmo inicial.'},
+ 'Capricórnio':{daily:'A imagem da montanha convida a pensar em construção gradual, responsabilidade e escolhas de longo prazo.',work:'Observe objetivos que possam ser divididos em etapas realizáveis, com critérios de progresso e pausas.',bond:'Reflita sobre maneiras de demonstrar cuidado que não se limitem a cumprir deveres.',growth:'Reserve um momento de descanso sem precisar justificá-lo por produtividade.'},
+ 'Aquário':{daily:'O portador da água simboliza circulação de ideias, independência e a possibilidade de imaginar novas formas de convivência.',work:'Explore soluções originais e colaboração com pessoas de perspectivas distintas, testando ideias na prática.',bond:'Reflita sobre como autonomia e amizade podem coexistir com presença afetiva.',growth:'Escolha uma ideia nova e transforme-a em uma ação pequena e verificável.'},
+ 'Peixes':{daily:'A imagem dos peixes convida a observar sensibilidade, imaginação e a passagem entre experiências internas e realidade cotidiana.',work:'Considere como criatividade e empatia podem ser acompanhadas de organização e limites concretos.',bond:'Explore a diferença entre acolher alguém e assumir responsabilidades que pertencem à outra pessoa.',growth:'Reserve espaço para criar ou descansar, distinguindo desejos, interpretações e fatos.'}
+}
+type Natal = NonNullable<ReturnType<typeof natalChart>>
+function appendPersonalPortrait(chart:Natal,s:SessionRow,flow:PdfFlow){
+ const line=(v:string,b=false,size=10.5)=>flow.paragraph(v,b,size)
+ const first=s.client_name?.trim().split(/\s+/)[0]||'Consulente'
+ const sun=chart.planets.find(p=>p.name==='Sol'),moon=chart.planets.find(p=>p.name==='Lua'),venus=chart.planets.find(p=>p.name==='Vênus'),mars=chart.planets.find(p=>p.name==='Marte'),mercury=chart.planets.find(p=>p.name==='Mercúrio')
+ const asc=chart.ascendant
+ if(!sun)return
+ const portrait=solarPortraits[sun.sign]
+ if(!portrait)return
+ flow.y+=4;flow.heading('04  /  Seu perfil de autoconhecimento',23)
+ line(first+', este capítulo combina os símbolos do seu mapa natal em situações da vida cotidiana. As leituras são hipóteses de reflexão, não um diagnóstico de temperamento ou uma previsão. Sua experiência tem prioridade sobre qualquer interpretação.')
+ const block=(title:string,body:string)=>{flow.ensure(22);line(title,true,12);line(body);flow.y+=1}
+ block('Seu signo solar: '+sun.sign,portrait.daily+' '+signProfiles[sun.sign].balance.charAt(0).toUpperCase()+signProfiles[sun.sign].balance.slice(1)+' é um possível tema de equilíbrio.')
+ if(asc)block('Como você se apresenta e faz escolhas', 'Ao cruzar Sol em '+sun.sign+' com Ascendente em '+asc.sign+', o mapa oferece dois temas: '+signProfiles[sun.sign].essence+' e '+signProfiles[asc.sign].action+'. Em uma situação nova, observe se sua intenção pessoal coincide com a maneira como prefere se apresentar. Que atitude lhe permite agir com autenticidade e respeito?')
+ else line('Ascendente não disponível: o perfil não presume sua postura social sem os dados necessários.')
+ if(moon)block('Seu ritmo emocional e suas necessidades','A Lua em '+moon.sign+' oferece a imagem de '+signProfiles[moon.sign].emotion+'. Em diálogo com o Sol em '+sun.sign+', considere se o que deseja realizar e o que lhe traz conforto podem receber espaço ao mesmo tempo. Quando precisar decidir, nomeie o que sente antes de escolher a próxima ação.')
+ if(venus)block('Afeto, relacionamentos e valores','Vênus em '+venus.sign+' convida a '+signProfiles[venus.sign].affection+'. '+portrait.bond+(moon?' A Lua em '+moon.sign+' acrescenta um segundo tema: '+signProfiles[moon.sign].emotion+'.':'')+' Que acordo concreto poderia expressar carinho e respeitar os limites de todos?')
+ block('Trabalho, talentos e projetos',portrait.work+(mars?' Marte em '+mars.sign+' acrescenta o tema de '+signProfiles[mars.sign].action+'.':'')+(mercury?' Mercúrio em '+mercury.sign+' sugere explorar '+signProfiles[mercury.sign].essence+' na comunicação.':'')+' Avalie essas possibilidades à luz das suas habilidades, oportunidades e interesses reais.')
+ block('Pontos de crescimento',portrait.growth+' '+(moon?'Para o símbolo lunar, outro convite é '+signProfiles[moon.sign].balance+'.':''))
+ const aspects=chart.aspects.filter(a=>['Sol','Lua','Vênus','Marte','Mercúrio'].includes(a.first)&&['Sol','Lua','Vênus','Marte','Mercúrio','Saturno','Júpiter'].includes(a.second)).sort((a,b)=>a.orb-b.orb).slice(0,3)
+ if(aspects.length){
+   flow.ensure(25);line('Encontros entre os símbolos do seu mapa',true,12)
+   const topic:Record<string,string>={'Sol':'identidade e objetivos','Lua':'emoções e acolhimento','Vênus':'afeto e valores','Marte':'ação e iniciativa','Mercúrio':'diálogo e pensamento','Saturno':'limites e responsabilidade','Júpiter':'aprendizado e expansão'}
+   aspects.forEach(a=>{
+     const relation=a.name==='Conjunção'?'aproximar':a.name==='Trígono'||a.name==='Sextil'?'integrar':'equilibrar'
+     line(a.first+' — '+a.name+' — '+a.second,true,10)
+     line('Na tradição astrológica, este aspecto convida a '+relation+' '+topic[a.first]+' com '+topic[a.second]+'. Em que situação concreta essas duas dimensões aparecem juntas?')
+   })
+ }
+ if(chart.midheaven)block('Direção e vocação simbólica','O Meio do Céu em '+chart.midheaven.sign+' oferece como tema '+signProfiles[chart.midheaven.sign].essence+'. Compare esse símbolo com os seus interesses profissionais reais e escolha uma habilidade que deseja desenvolver.')
+ // Calculate the sky at the recorded consultation time, never invent a period.
+ const at=new Date(s.started_at)
+ if(Number.isFinite(at.getTime())){
+   const iso=at.toISOString()
+   let transit:ReturnType<typeof natalChart>=null
+   try{transit=natalChart(iso.slice(0,10),{time:iso.slice(11,16),utcOffset:'+00:00'})}catch{/* no fabricated positions */}
+   if(transit){
+     flow.y+=3;flow.heading('O céu no momento da sua consulta',22)
+     line('Referência: '+at.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (horário de Brasília). Trânsitos são posições do céu nesse instante comparadas às posições natais. A interpretação é simbólica, não uma previsão de acontecimentos.')
+     const targets=[sun,moon,venus,asc?{...asc,name:'Ascendente'}:undefined].filter((v):v is NonNullable<typeof v>=>!!v)
+     const matches:{moving:string;target:string;sign:string;aspect:string;orb:number;longitude:number}[]=[]
+     for(const p of transit.planets.filter(p=>!['Urano','Netuno','Plutão'].includes(p.name)))for(const t of targets){
+       const raw=Math.abs(p.longitude-t.longitude),dist=Math.min(raw,360-raw)
+       for(const [angle,aspect] of [[0,'Conjunção'],[60,'Sextil'],[90,'Quadratura'],[120,'Trígono'],[180,'Oposição']] as [number,string][]){
+         const orb=Math.abs(dist-angle);if(orb<=3)matches.push({moving:p.name,target:t.name,sign:p.sign,aspect,orb,longitude:p.longitude})
+       }
+     }
+     matches.sort((a,b)=>a.orb-b.orb)
+     if(!matches.length)line('Nenhum dos trânsitos selecionados forma um aspecto principal dentro da margem de 3 graus aos quatro pilares. Não foi criada uma tendência artificial.')
+     else for(const m of matches.slice(0,3)){
+       const moving=transit.planets.find(p=>p.name===m.moving)!
+       const target=targets.find(p=>p.name===m.target)!
+       flow.ensure(22);line(m.moving+' em '+m.sign+' — '+m.aspect+' com '+m.target+' natal ('+m.orb.toFixed(1).replace('.',',')+'°)',true,10.5)
+       const house=asc?Math.floor(((m.longitude-asc.longitude+360)%360)/30)+1:null
+       const areas=['identidade e iniciativa','recursos e prioridades','comunicação e aprendizado','lar e pertencimento','criatividade e lazer','rotina e cuidado cotidiano','parcerias e acordos','limites e recursos compartilhados','estudo e perspectivas','projetos e direção profissional','amizades e colaboração','recolhimento e reflexão']
+       line('Tema simbólico: '+moving.topic+' em diálogo com '+(target.name==='Ascendente'?'a forma de se apresentar':(''+target.theme))+'. '+(house?'Casa '+house+': '+areas[house-1]+'. ':'')+' Observe como esse assunto aparece na sua experiência e escolha uma ação que dependa de você, sem tomar decisões importantes apenas por causa do mapa.')
+     }
+   }
+ }
+ flow.y+=3;flow.heading('Seu espaço de reflexão',18)
+ line('1. Qual aspecto desta leitura conversa com a sua história?')
+ line('2. Que valor deseja priorizar nos próximos dias?')
+ line('3. Que pequena ação concreta pode realizar, independentemente da astrologia?')
+}
+
 export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
  const pageW=doc.internal.pageSize.getWidth()
  const line=(value:string,bold=false,size=10.5)=>flow.paragraph(value,bold,size)
@@ -136,5 +217,6 @@ export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
    chart.aspects.forEach(a=>line(a.first+' — '+a.name+' — '+a.second+' (orbe '+a.orb.toFixed(1).replace('.',',')+'°)',false,9.5))
  }
  flow.y+=3;line('Cálculos: Astronomy Engine v2.1.19 (MIT). O resultado depende da exatidão dos dados informados.')
+ appendPersonalPortrait(chart,s,flow)
 }
 function format(p:{sign:string;degree:number;minute:number}){return p.sign+' '+p.degree+'° '+String(p.minute).padStart(2,'0')+"'"}
