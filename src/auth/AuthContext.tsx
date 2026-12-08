@@ -32,18 +32,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.user) return
     let alive = true
-    supabase.from('profiles').select('*').eq('id', session.user.id).single().then(({ data }) => {
-      if (!alive) return
-      setProfile((data as Profile) ?? null)
-      setLoading(false)
-    })
-    return () => { alive = false }
+    let request = 0
+    const userId = session.user.id
+    const refresh = async () => {
+      const current = ++request
+      try {
+        const {data,error} = await supabase.from('profiles').select('*').eq('id',userId).single()
+        if (!alive || current !== request) return
+        setProfile(error ? null : (data as Profile) ?? null)
+      } catch {
+        if (alive && current === request) setProfile(null)
+      } finally {
+        if (alive && current === request) setLoading(false)
+      }
+    }
+    setLoading(true)
+    void refresh()
+    const onVisible = () => { if(document.visibilityState==='visible') void refresh() }
+    const timer = window.setInterval(onVisible,60000)
+    document.addEventListener('visibilitychange',onVisible)
+    return () => { alive=false; window.clearInterval(timer); document.removeEventListener('visibilitychange',onVisible) }
   }, [session?.user?.id])
 
   const signOut = async () => { await supabase.auth.signOut() }
 
   return (
-    <AuthContext.Provider value={{ session, profile, loading, signOut }}>
+    <AuthContext.Provider value={{ session, profile: profile?.id===session?.user.id ? profile : null, loading, signOut }}>
       {children}
     </AuthContext.Provider>
   )

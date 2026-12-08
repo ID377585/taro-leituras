@@ -17,6 +17,7 @@ const PlansPage = lazy(() => import('./pages/PlansPage'))
 const TrainCardsPage = lazy(() => import('./pages/TrainCardsPage'))
 const SchedulePage = lazy(() => import('./pages/SchedulePage'))
 const ReadingTypesAdminPage = lazy(() => import('./pages/ReadingTypesAdminPage'))
+const SecurityAdminPage = lazy(() => import('./pages/SecurityAdminPage'))
 const UsersAdminPage = lazy(() => import('./pages/UsersAdminPage'))
 const NfcAdminPage = lazy(() => import('./pages/NfcAdminPage'))
 const KitsAdminPage = lazy(() => import('./pages/KitsAdminPage'))
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/biblioteca-de-roteiros" element={<AdminOnly><ScriptLibraryAdminPage /></AdminOnly>} />
           <Route path="/treinar-cartas" element={<TrainCardsPage />} />
           <Route path="/tipos-de-leitura" element={<ReadingTypesAdminPage />} />
+          <Route path="/seguranca" element={<AdminOnly><SecurityAdminPage /></AdminOnly>} />
           <Route path="/usuarios" element={<AdminOnly><UsersAdminPage /></AdminOnly>} />
           <Route path="/kits" element={<AdminOnly><KitsAdminPage /></AdminOnly>} />
           <Route path="/configuracoes" element={<AccountSettingsPage />} />
