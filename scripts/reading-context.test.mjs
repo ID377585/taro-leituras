@@ -39,3 +39,50 @@ test('all host paths and report use the configured count',()=>{
   assert.equal((host.match(/cardNarration\([^\n]+card_count/g)||[]).length,3)
   assert.match(report,/cardNarration\([^\n]+card_count/)
 })
+
+const contextSource = readFileSync(new URL('../src/services/readingContext.ts', import.meta.url), 'utf8')
+const contextCompiled = ts.transpileModule(contextSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const ctx = await import('data:text/javascript;base64,' + Buffer.from(contextCompiled).toString('base64'))
+test('declared relationships only; no names, arbitrary claims or guessed relationships', () => {
+  const data = [{name:'Cliente fictício',relationships:['Pai','Pai','Amiga','Ex-namorado','texto não reconhecido']},null,{relationships:'Mãe'}]
+  const groups = ctx.relationshipContext(data)
+  assert.deepEqual(groups.map(g=>g.relationships),[['Pai'],['Ex-namorado'],['Amiga']])
+  assert.doesNotMatch(JSON.stringify(groups), /Cliente fictício|texto não reconhecido/)
+  assert.deepEqual(ctx.relationshipContext(null),[])
+})
+test('admin library accepts only reviewed topics', () => {
+  assert.equal(engine.reflectionTopics.length,26)
+  assert.equal(engine.approvedReflection({reflection_topic:'Família'})[0],'Família')
+  assert.equal(engine.approvedReflection({reflection_topic:'invalid arbitrary content'}),null)
+  const card = {name:'A Lua',arcana:'maior',extra:{reflection_topic:'Família'}}
+  const s={client_name:'Teste'}
+  const text = engine.cardNarration(s,card,false,{index:1,name:'Situação'},5,50)
+  assert.match(text,/Reflexão complementar \(opcional\) — Família/)
+  assert.doesNotMatch(engine.cardNarration(s,{...card,extra:{reflection_topic:'invalid arbitrary content'}},false,null),/invalid arbitrary content/)
+})
+test('bookmarks are independent and store only numeric offsets', () => {
+  const data=new Map()
+  const store={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const a=ctx.bookmarkKey('owner-a','session-a')
+  const b=ctx.bookmarkKey('owner-a','session-b')
+  const c=ctx.bookmarkKey('owner-b','session-a')
+  ctx.saveBookmark(store,a,123.6)
+  assert.equal(ctx.readBookmark(store,a),124)
+  assert.equal(ctx.readBookmark(store,b),0)
+  assert.equal(ctx.readBookmark(store,c),0)
+  ctx.saveBookmark(store,a,NaN)
+  assert.equal(ctx.readBookmark(store,a),124)
+  store.setItem(b,'Infinity')
+  assert.equal(ctx.readBookmark(store,b),0)
+  ctx.clearBookmark(store,a)
+  assert.equal(ctx.readBookmark(store,a),0)
+})
+test('bookmark wiring and declared context remain in the host room',()=>{
+  const host=readFileSync(new URL('../src/pages/HostRoomPage.tsx',import.meta.url),'utf8')
+  const guest=readFileSync(new URL('../src/pages/GuestRoomPage.tsx',import.meta.url),'utf8')
+  assert.match(host,/readBookmark\(store, key\)/)
+  assert.match(host,/saveBookmark\(store, key, el\.scrollTop\)/)
+  assert.match(host,/clearBookmark\(window\.localStorage, key\)/)
+  assert.match(host,/\.eq\('created_by', sessionRow\.created_by\)/)
+  assert.doesNotMatch(guest,/declaredRelationships|readBookmark/)
+})
