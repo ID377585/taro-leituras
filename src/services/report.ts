@@ -57,6 +57,72 @@ export function buildSessionReport(
   return lines.join('\n')
 }
 
+
+const numerologyThemes: Record<number, string> = {
+  1: 'iniciativa, autonomia e liderança',
+  2: 'cooperação, diplomacia e sensibilidade',
+  3: 'criatividade, comunicação e expressão',
+  4: 'organização, estabilidade e disciplina',
+  5: 'liberdade, mudança e versatilidade',
+  6: 'cuidado, responsabilidade e harmonia',
+  7: 'introspecção, reflexão e busca de conhecimento',
+  8: 'realização, organização de recursos e ambição',
+  9: 'generosidade, compreensão e encerramento de ciclos',
+  11: 'inspiração, intuição e sensibilidade',
+  22: 'planejamento, construção e realização coletiva',
+  33: 'compaixão, serviço e cuidado',
+}
+
+function reduceNumerology(n: number): number {
+  while (n > 9 && ![11, 22, 33].includes(n)) {
+    n = String(n).split('').reduce((sum, digit) => sum + Number(digit), 0)
+  }
+  return n
+}
+
+function numerologySection(s: SessionRow): string[] {
+  const people = [
+    { name: s.client_name, role: 'Consulente', birth: s.client_birth_date },
+    { name: s.second_person_name, role: 'Segunda pessoa', birth: s.second_person_birth_date },
+    ...(s.interest_names ?? []).map(name => ({ name, role: 'Pessoa de interesse', birth: null })),
+  ]
+  const lines: string[] = [
+    'NUMEROLOGIA PERSONALIZADA',
+    'Método pitagórico — interpretação simbólica, sem caráter científico ou preditivo.',
+    'Os cálculos utilizam os nomes informados, que podem não corresponder aos nomes completos de nascimento.',
+    '',
+  ]
+  const seen = new Set<string>()
+  for (const person of people) {
+    const name = person.name?.trim()
+    if (!name) continue
+    const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    const key = normalized.replace(/\s+/g, ' ')
+    if (seen.has(key)) continue
+    const letters = normalized.replace(/[^A-Z]/g, '')
+    if (!letters) continue
+    seen.add(key)
+    const sum = (value: string) => [...value].reduce((total, letter) => total + (letter.charCodeAt(0) - 65) % 9 + 1, 0)
+    const describe = (label: string, value: number) => {
+      const number = reduceNumerology(value)
+      return number ? `${label}: ${number} — temas simbólicos de ${numerologyThemes[number]}.` : `${label}: não calculável com o nome informado.`
+    }
+    lines.push(`${name} — ${person.role}`)
+    lines.push(describe('Número de Expressão', sum(letters)))
+    lines.push(describe('Número da Alma', sum(letters.replace(/[^AEIOU]/g, ''))))
+    lines.push(describe('Número da Personalidade', sum(letters.replace(/[AEIOU]/g, ''))))
+    const birth = person.birth?.slice(0, 10)
+    if (birth && /^\d{4}-\d{2}-\d{2}$/.test(birth)) {
+      const parsed = new Date(birth + 'T00:00:00Z')
+      if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === birth && birth <= new Date().toISOString().slice(0, 10)) {
+        lines.push(describe('Número do Caminho de Vida', [...birth.replace(/-/g, '')].reduce((total, digit) => total + Number(digit), 0)))
+      }
+    }
+    lines.push('')
+  }
+  return seen.size ? lines : []
+}
+
 export interface ReportCard {
   position: number
   name: string
@@ -200,6 +266,25 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       }
       doc.text(ln, margin, y)
       y += lineH
+    }
+  }
+
+
+  const numerology = numerologySection(s)
+  if (numerology.length) {
+    doc.addPage()
+    y = 20
+    for (const [index, paragraph] of numerology.entries()) {
+      const heading = index === 0
+      doc.setFont('helvetica', heading ? 'bold' : 'normal')
+      doc.setFontSize(heading ? 14 : 10.5)
+      doc.setTextColor(...(heading ? [23, 120, 108] as const : [29, 43, 42] as const))
+      const chunk = doc.splitTextToSize(paragraph || ' ', maxW) as string[]
+      for (const line of chunk) {
+        if (y > pageH - 18) { doc.addPage(); y = 20 }
+        doc.text(line, margin, y)
+        y += heading ? 8 : lineH
+      }
     }
   }
 
