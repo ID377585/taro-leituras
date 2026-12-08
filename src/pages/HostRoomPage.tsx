@@ -179,7 +179,7 @@ export default function HostRoomPage() {
       ])
       if (cancel) return
       const baseType = (t as ReadingType) ?? null
-      const readingType = baseType && sessionRow.spread_card_count ? { ...baseType, card_count: sessionRow.spread_card_count, positions: sessionRow.spread_positions ?? baseType.positions, duration_minutes: sessionRow.spread_duration_minutes ?? baseType.duration_minutes } : baseType
+      const readingType: ReadingType | null = sessionRow.spread_card_count && sessionRow.spread_positions ? { id: sessionRow.reading_type_id ?? '', slug: '', name: sessionRow.reading_type_name, description: '', opening_text: '', active: false, sort: 0, price_cents: 0, ...baseType, card_count: sessionRow.spread_card_count, positions: sessionRow.spread_positions, duration_minutes: sessionRow.spread_duration_minutes ?? baseType?.duration_minutes ?? 50 } : baseType
       const sessionConfig = sessionRow.spread_script_config ? normalizeScriptConfig(sessionRow.spread_script_config) : config
       const allCards = (cs as CardRow[]) ?? []
       const drawnRows = (dcs as SessionCardRow[]) ?? []
