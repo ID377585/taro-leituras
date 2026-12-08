@@ -10,13 +10,13 @@ const chartUrl=compile(readFileSync('src/services/natalChart.ts','utf8').replace
 const {natalChart,birthInstant,placement}=await import(chartUrl)
 const natalUrl=compile(readFileSync('src/services/natalPdf.ts','utf8').replace("from './natalChart'","from '"+chartUrl+"'"))
 const reportSource=readFileSync('src/services/report.ts','utf8')
-const reportUrl=compile(reportSource
+const reportUrl=compile((reportSource+'\nexport {birthdayPortrait}\n')
  .replace("import jsPDF from 'jspdf'","import {jsPDF} from '"+import.meta.resolve('jspdf')+"'")
  .replace(/^import .* from '.\/readingText'$/m,"const defaultScriptConfig={}; const cardNarration=()=>''; const closingText=()=>''; const openingText=()=>''")
  .replace("import('./natalPdf')","import('"+natalUrl+"')")
  .replace('compress: true','compress: false')
  .replace(/doc\.save\('leitura-taro-'[^\n]+\)/,'return doc'))
-const {exportReportPdf}=await import(reportUrl)
+const {exportReportPdf,birthdayPortrait}=await import(reportUrl)
 const details={time:'09:00',utcOffset:'-03:00',city:'São Paulo',state:'SP',country:'Brasil',latitude:'-23.55',longitude:'-46.63'}
 test('birth date validates local time and historical UTC offset without assuming a time',()=>{
  assert.equal(birthInstant('2024-03-20',details).toISOString(),'2024-03-20T12:00:00.000Z')
@@ -107,4 +107,18 @@ test('manual only includes authorized export context and removes contact data an
  const approved=Buffer.from(b.output('arraybuffer')).toString('latin1')
  assert.match(approved,/Apelido Exclusivo/)
  assert.match(approved,/Resumo autorizado exclusivo/)
+})
+
+test('birthday library covers all 366 valid month-day combinations including leap day',()=>{
+ const entries=new Set()
+ let count=0
+ for(let month=1;month<=12;month++)for(let day=1;day<=31;day++){
+   const portrait=birthdayPortrait(month,day)
+   if(!portrait)continue
+   count++;entries.add(portrait.theme+' | '+portrait.prompt)
+ }
+ assert.equal(count,366)
+ assert.equal(entries.size,366)
+ assert.ok(birthdayPortrait(2,29))
+ assert.equal(birthdayPortrait(2,30),null)
 })
