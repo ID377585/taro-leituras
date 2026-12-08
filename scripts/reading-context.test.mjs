@@ -192,3 +192,25 @@ test('session uses frozen spread and approved script, and refuses incomplete com
   assert.match(scoped,/card_count is null or card_count=t.card_count/)
   assert.doesNotMatch(migration+scoped,/reading_preview_drafts/)
 })
+
+test('reviewed interludes appear only at the assigned stage and do not use arbitrary drafts',()=>{
+  const c=engine.normalizeScriptConfig({interlude_ids:['deck','humor_hermit','kindness','pause']})
+  const s={client_name:'Exemplo',client_birth_date:'1990-03-21'}
+  const card={name:'A Estrela',arcana:'maior',extra:{}}
+  assert.match(engine.openingText(s,'',2,50,c),/78 cartas/)
+  assert.match(engine.cardNarration(s,card,false,{index:1,name:'Carta 1'},2,50,c),/modo não perturbe/)
+  assert.doesNotMatch(engine.cardNarration(s,card,false,{index:2,name:'Carta 2'},2,50,c),/modo não perturbe/)
+  assert.match(engine.closingText(s,c),/beber água/)
+  assert.deepEqual(engine.normalizeScriptConfig({interlude_ids:['texto arbitrário','deck']}).interlude_ids,['','deck'])
+  assert.doesNotMatch(engine.openingText(s,'',2,50,engine.defaultScriptConfig),/78 cartas/)
+})
+test('interludes are persisted by spread and snapshotted without publishing private drafts',()=>{
+  const admin=readFileSync(new URL('../src/pages/ScriptLibraryAdminPage.tsx',import.meta.url),'utf8')
+  const lib=readFileSync(new URL('../src/services/scriptLibrary.ts',import.meta.url),'utf8')
+  const sql=readFileSync(new URL('../supabase/migrations/20261208053523_reviewed_reading_interludes.sql',import.meta.url),'utf8')
+  assert.match(admin,/interludeOptions\.map/)
+  assert.match(lib,/card_count,interlude_ids/)
+  assert.match(sql,/cardinality\(interlude_ids\)=card_count\+2/)
+  assert.match(sql,/to_jsonb\(v.interlude_ids\)/)
+  assert.doesNotMatch(sql,/reading_preview_drafts/)
+})
