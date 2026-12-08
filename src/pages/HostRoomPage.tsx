@@ -5,6 +5,7 @@ import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
 import { openingText, cardNarration, closingText } from '../services/readingText'
+import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { buildSessionReport, copyToClipboard } from '../services/report'
 import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
@@ -73,6 +74,9 @@ export default function HostRoomPage() {
   const [cards, setCards] = useState<CardRow[]>([])
   const [drawn, setDrawn] = useState<SessionCardRow[]>([])
   const [blocks, setBlocks] = useState<TpBlock[]>([])
+  const [loadedSessionId, setLoadedSessionId] = useState<string | null>(null)
+  const [declaredRelationships, setDeclaredRelationships] = useState<ReturnType<typeof relationshipContext>>([])
+  const finishedBookmarkRef = useRef<string | null>(null)
   const [peerHere, setPeerHere] = useState(false)
   const [guestAdmitted, setGuestAdmitted] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -140,6 +144,8 @@ export default function HostRoomPage() {
   // ---------- carga inicial ----------
   useEffect(() => {
     if (!sessionId) return
+    setLoadedSessionId(null)
+    setDeclaredRelationships([])
     let cancel = false
     const load = async () => {
       const { data: sess } = await supabase.from('sessions').select('*').eq('id', sessionId).single()
@@ -186,6 +192,15 @@ export default function HostRoomPage() {
         init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50)) })
       }
       setBlocks(init)
+      setLoadedSessionId(sessionRow.id)
+      // Vínculos declarados no cadastro, restritos ao proprietário da sessão.
+      if (sessionRow.client_id) {
+        void supabase.from('clients').select('interest_people')
+          .eq('id', sessionRow.client_id).eq('created_by', sessionRow.created_by).maybeSingle()
+          .then(({ data, error }) => {
+            if (!cancel && !error) setDeclaredRelationships(relationshipContext(data?.interest_people))
+          })
+      }
 
       // reconhecimento
       const recog = new HybridRecognizer(allCards.map(c => ({ cardId: c.id, url: cardImageUrl(c) })))
@@ -537,6 +552,29 @@ export default function HostRoomPage() {
     }
   }, [nextPosition, positions.length, scanning])
 
+  // ---------- marcador privado de rolagem (mesmo navegador/dispositivo) ----------
+  useEffect(() => {
+    const el = tpScrollRef.current
+    if (!tpOn || !el || !s || loadedSessionId !== s.id || s.status === 'done') return
+    const key = bookmarkKey(s.created_by, s.id)
+    let store: Storage
+    try { store = window.localStorage } catch { return }
+    el.scrollTop = Math.min(readBookmark(store, key), Math.max(0, el.scrollHeight - el.clientHeight))
+    let pending: ReturnType<typeof setTimeout> | null = null
+    const flush = () => {
+      if (pending !== null) { clearTimeout(pending); pending = null }
+      if (finishedBookmarkRef.current !== key) saveBookmark(store, key, el.scrollTop)
+    }
+    const onScroll = () => { if (pending === null) pending = setTimeout(flush, 250) }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', flush)
+    return () => {
+      flush()
+      el.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [tpOn, loadedSessionId, s?.id, s?.created_by, s?.status])
+
   // ---------- teleprompter: rolagem automática ----------
   useEffect(() => {
     if (!autoScroll) {
@@ -626,10 +664,14 @@ export default function HostRoomPage() {
     const closing = closingText(s)
     setBlocks(prev => [...prev, { id: 'close', html: mdBold(closing) }])
     const report = buildSessionReport(s, drawn, cardById, rt)
-    await supabase.from('sessions').update({
+    const { error: finishError } = await supabase.from('sessions').update({
       status: 'done', ended_at: new Date().toISOString(),
       guest_link_active: false, report_text: report,
     }).eq('id', s.id)
+    if (finishError) { setEnding(false); setStageError('Não foi possível encerrar a leitura. Tente novamente.'); return }
+    const key = bookmarkKey(s.created_by, s.id)
+    finishedBookmarkRef.current = key
+    try { clearBookmark(window.localStorage, key) } catch { /* armazenamento indisponível */ }
     if (s.booking_id) {
       await supabase.from('consultation_bookings').update({ status: 'completed' }).eq('id', s.booking_id)
     }
@@ -824,6 +866,20 @@ export default function HostRoomPage() {
 
         {/* ---------- Painel lateral ---------- */}
         <aside className="side-panel">
+          {declaredRelationships.length > 0 && (
+            <section className="card stack" style={{ padding: 18 }}>
+              <div className="kicker">Contexto declarado · privado</div>
+              <h2 style={{ fontSize: 20 }}>Vínculos da consulta</h2>
+              <p className="muted" style={{ fontSize: 12 }}>Referências do cadastro, não revelações sobre outras pessoas. Pergunte se deseja abordar cada assunto.</p>
+              {declaredRelationships.map(group => (
+                <div key={group.label}>
+                  <strong>{group.label}</strong>
+                  <p className="muted">{group.relationships.join(' · ')}</p>
+                  <p>{group.question}</p>
+                </div>
+              ))}
+            </section>
+          )}
           <div className="card stack" style={{ padding: 18 }}>
             <div>
               <div className="kicker">Filtro de fundo</div>
