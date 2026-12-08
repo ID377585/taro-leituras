@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf'
 import type { CardRow, ReadingType, SessionCardRow, SessionRow } from '../types'
-import { cardNarration, closingText, openingText } from './readingText'
+import { cardNarration, closingText, openingText, defaultScriptConfig, type ScriptConfig } from './readingText'
 
 const fmtDate = (d: string | null | undefined) =>
   d ? new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('pt-BR') : '—'
@@ -11,6 +11,7 @@ export function buildSessionReport(
   drawn: SessionCardRow[],
   cardById: Map<number, CardRow>,
   readingType: ReadingType | null,
+  config: ScriptConfig = defaultScriptConfig,
 ): string {
   const lines: string[] = []
   lines.push('LEITURA DE TARÔ — TARÔ LEITURAS')
@@ -31,7 +32,7 @@ export function buildSessionReport(
   lines.push('')
   lines.push('-'.repeat(48))
   lines.push('')
-  lines.push(openingText(s, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50))
+  lines.push(openingText(s, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config))
   lines.push('')
 
   const positions = readingType?.positions ?? []
@@ -42,13 +43,13 @@ export function buildSessionReport(
     const pos = positions.find(p => p.index === dc.position) ?? null
     lines.push('-'.repeat(48))
     lines.push('')
-    lines.push(cardNarration(s, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50).replaceAll('**', ''))
+    lines.push(cardNarration(s, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config).replaceAll('**', ''))
     lines.push('')
   }
 
   lines.push('-'.repeat(48))
   lines.push('')
-  lines.push(closingText(s))
+  lines.push(closingText(s, config))
   lines.push('')
   lines.push('='.repeat(48))
   lines.push('Relatório profissional de atendimento')
