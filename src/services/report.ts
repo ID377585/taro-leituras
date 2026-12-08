@@ -191,7 +191,7 @@ const gold = [166, 135, 76] as const
 
 // Native vector artwork: no external requests or image assets.
 function celestial(doc: jsPDF, cx: number, cy: number, r: number, cover = false) {
-  doc.setDrawColor(...(cover ? [198, 171, 109] as const : [232, 224, 208] as const))
+  if(cover) doc.setDrawColor(198,171,109); else doc.setDrawColor(232,224,208)
   doc.setLineWidth(cover ? .28 : .18)
   const p = (a: number, radius: number) => [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius] as const
   for (const ratio of [1, .91, .73]) doc.circle(cx, cy, r * ratio)
@@ -278,12 +278,13 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
       const lines=doc.splitTextToSize(value,maxW) as string[]
       this.ensure(lines.length*7+reserve+5)
+      doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
       for(const row of lines){doc.text(row,margin,this.y);this.y+=7}
       doc.setDrawColor(...gold);doc.setLineWidth(.3);doc.line(margin,this.y-2,W-margin,this.y-2)
       this.y+=4
     },
     paragraph(value,bold=false,size=10.5){
-      const setStyle=()=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...(bold?green:ink))}
+      const setStyle=()=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);if(bold) doc.setTextColor(...green); else doc.setTextColor(...ink)}
       setStyle()
       const lines=doc.splitTextToSize(value,maxW) as string[]
       const lh=size*.43
@@ -353,7 +354,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     doc.setPage(i)
     const cover=i===1
     doc.setDrawColor(...gold);doc.setLineWidth(.25);doc.line(margin,H-23,W-margin,H-23)
-    doc.setTextColor(...(cover?[226,204,153] as const:green));doc.setFont('helvetica','normal');doc.setFontSize(8)
+    if(cover) doc.setTextColor(226,204,153); else doc.setTextColor(...green);doc.setFont('helvetica','normal');doc.setFontSize(8)
     doc.text(clip(contactName, maxW-38),margin,H-17)
     doc.text(clip(contactPhone,maxW-38),margin,H-12)
     doc.text(dateLabel,W-margin,H-17,{align:'right'})
