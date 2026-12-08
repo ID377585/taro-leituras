@@ -7,7 +7,26 @@ import type { ClientRow, SessionRow, Sex } from '../types'
 const fmt = (d: string | null) => (d ? new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('pt-BR') : '—')
 const onlyDigits = (v: string) => v.replace(/\D/g, '')
 
-type ClientDetail = ClientRow & { phone_secondary?: string; interest_topics?: string[] }
+type InterestPerson = { name: string; relationships: string[] }
+type ClientDetail = ClientRow & { phone_secondary?: string; interest_topics?: string[]; city?: string; interest_people?: InterestPerson[] }
+const relationshipGroups = [
+  { title: 'Família', options: ['Filho','Filha','Pai','Mãe','Irmão','Irmã','Neto','Neta','Avô','Avó','Bisavô','Bisavó','Tio','Tia','Sobrinho','Sobrinha','Primo','Prima','Padrasto','Madrasta','Enteado','Enteada','Sogro','Sogra','Genro','Nora','Cunhado','Cunhada','Padrinho','Madrinha','Afilhado','Afilhada'] },
+  { title: 'Relacionamentos', options: ['Marido','Mulher / esposa','Namorado','Namorada','Noivo','Noiva','Companheiro','Companheira','Amante','Ficante','Ex-marido','Ex-mulher','Ex-namorado','Ex-namorada','Ex-companheiro','Ex-companheira','Interesse amoroso'] },
+  { title: 'Social e profissional', options: ['Amigo','Amiga','Conhecido','Conhecida','Vizinho','Vizinha','Colega de trabalho','Chefe','Funcionário','Sócio','Sócia','Cliente','Professor','Professora','Outro vínculo'] },
+]
+const personKey = (name: string) => name.trim().toLocaleLowerCase('pt-BR')
+const peopleFor = (client: ClientDetail): InterestPerson[] => {
+  const merged = new Map<string,InterestPerson>()
+  for (const p of Array.isArray(client.interest_people) ? client.interest_people : []) {
+    if (!p || typeof p.name !== 'string' || !p.name.trim() || !Array.isArray(p.relationships)) continue
+    const key=personKey(p.name)
+    merged.set(key,{name:p.name,relationships:Array.from(new Set([...(merged.get(key)?.relationships ?? []),...p.relationships.filter(r=>typeof r==='string')]))})
+  }
+  for (const name of client.interest_names ?? []) {
+    if (name.trim() && !merged.has(personKey(name))) merged.set(personKey(name),{name,relationships:[]})
+  }
+  return Array.from(merged.values())
+}
 type ClientPhoto = { id: string; slot: number; image_data: string }
 const topics = ['Amor e relacionamentos', 'Casamento', 'Reconciliação', 'Família', 'Trabalho e carreira', 'Finanças', 'Espiritualidade', 'Autoconhecimento', 'Estudos', 'Amizades', 'Decisões e caminhos', 'Processos e questões jurídicas', 'Outros']
 
@@ -43,7 +62,15 @@ export default function ClientsPage() {
   const [photos, setPhotos] = useState<ClientPhoto[]>([])
   const [photoReady, setPhotoReady] = useState(false)
   const [photoConsent, setPhotoConsent] = useState(false)
+  const [people, setPeople] = useState<InterestPerson[]>([])
   const [personText, setPersonText] = useState('')
+  const addPeople = () => {
+    const names = personText.split(',').map(n=>n.trim()).filter(Boolean)
+    const next = [...people]
+    for (const name of names) if (!next.some(p=>personKey(p.name)===personKey(name))) next.push({name,relationships:[]})
+    if(next.length>100 || names.some(n=>n.length>200)){setError('Limite de 100 pessoas e 200 caracteres por nome.');return}
+    setPeople(next);setPersonText('');setError('')
+  }
 
   const load = async () => {
     const { data, error } = await supabase.from('clients').select('*').order('full_name')
@@ -79,14 +106,14 @@ export default function ClientsPage() {
     return clients.filter(c =>
       c.full_name.toLowerCase().includes(t) ||
       c.phone.includes(t) || (c.phone_secondary ?? '').includes(t) ||
-      c.email.toLowerCase().includes(t) ||
+      c.email.toLowerCase().includes(t) || (c.city ?? '').toLowerCase().includes(t) || c.address.toLowerCase().includes(t) || peopleFor(c).some(p=>p.name.toLowerCase().includes(t)||p.relationships.some(r=>r.toLowerCase().includes(t))) ||
       c.interest_names.join(' ').toLowerCase().includes(t) || (c.interest_topics ?? []).join(' ').toLowerCase().includes(t))
   }, [clients, q])
 
   const openNew = () => {
-    setCreating(true); setError(''); setPersonText('')
+    setCreating(true); setError(''); setPersonText(''); setPeople([])
     setSel({
-      id: '', created_by: '', full_name: '', birth_date: null, phone: '', address: '',
+      id: '', created_by: '', full_name: '', birth_date: null, phone: '', address: '', city: '',
       sex: 'nao_informado', email: '', interest_names: [], interest_topics: [], phone_secondary: '', notes: '',
       created_at: '', updated_at: '',
     })
@@ -94,6 +121,8 @@ export default function ClientsPage() {
 
   const save = async () => {
     if (!sel || !sel.full_name.trim()) return
+    if (personText.trim()) {setError('Clique em Adicionar pessoa antes de salvar.');return}
+    if(people.some(p=>!p.name.trim()) || new Set(people.map(p=>personKey(p.name))).size!==people.length){setError('Preencha os nomes das pessoas e evite duplicidades.');return}
     setBusy(true); setError('')
     try {
     const payload = {
@@ -103,9 +132,11 @@ export default function ClientsPage() {
       phone_secondary: (sel.phone_secondary ?? '').trim(),
       interest_topics: sel.interest_topics ?? [],
       address: sel.address.trim(),
+      city: (sel.city ?? '').trim(),
       sex: sel.sex,
       email: sel.email.trim(),
-      interest_names: personText.split(',').map(s => s.trim()).filter(Boolean),
+      interest_names: people.map(p=>p.name.trim()),
+      interest_people: people.map(p=>({name:p.name.trim(),relationships:p.relationships})),
       notes: sel.notes,
       updated_at: new Date().toISOString(),
     }
@@ -168,7 +199,7 @@ export default function ClientsPage() {
         </div>
         <button className="btn gold" onClick={openNew}>+ Cadastrar cliente</button>
       </div>
-      <input placeholder="Buscar por nome, telefone, e-mail ou interesse…" value={q} onChange={e => setQ(e.target.value)} />
+      <input placeholder="Buscar por nome, telefone, e-mail, cidade ou interesse…" value={q} onChange={e => setQ(e.target.value)} />
       {error && !sel && <div role="alert" className="alert err">{error}</div>}
       {saved && <div className="alert ok">Cliente salvo!</div>}
       {filtered.length === 0 && <p className="muted">Nenhum cliente ainda — eles entram aqui automaticamente ao criar leituras.</p>}
@@ -177,18 +208,18 @@ export default function ClientsPage() {
         <tbody>
           {filtered.map(c => (
             <tr key={c.id}>
-              <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}</td>
+              <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}{c.city && <div className="muted" style={{fontSize:12}}>{c.city}</div>}</td>
               <td>{c.phone || '—'}{c.phone_secondary && <div className="muted">{c.phone_secondary}</div>}</td>
               <td>{fmt(c.birth_date)}</td>
               <td>{zodiacSign(c.birth_date) || '—'}</td>
-              <td className="muted" style={{ fontSize: 13 }}>{(c.interest_topics ?? []).join(', ') || '—'}{c.interest_names.length > 0 && <div className="muted">Pessoas: {c.interest_names.join(', ')}</div>}</td>
+              <td className="muted" style={{ fontSize: 13 }}>{(c.interest_topics ?? []).join(', ') || '—'}{peopleFor(c).length > 0 && <div className="muted">Pessoas: {peopleFor(c).map(p=>p.name+(p.relationships.length?' ('+p.relationships.join(', ')+')':'')).join('; ')}</div>}</td>
               <td>{counts === null ? '—' : counts[c.id] ?? 0}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 {c.phone && (
                   <a className="btn ghost sm" style={{ marginRight: 6 }} target="_blank" rel="noreferrer"
                     href={`https://wa.me/55${onlyDigits(c.phone)}`}>WhatsApp</a>
                 )}
-                <button className="btn sm" onClick={() => { setCreating(false); setError(''); setPersonText(c.interest_names.join(', ')); setSel({ ...c }) }}>Abrir</button>
+                <button className="btn sm" onClick={() => { setCreating(false); setError(''); setPersonText(''); setPeople(peopleFor(c)); setSel({ ...c }) }}>Abrir</button>
                 <button className="btn ghost sm" style={{marginLeft:6,color:'#a52b39'}} disabled={busy} onClick={()=>void removeClient(c)}>Excluir</button>
               </td>
             </tr>
@@ -233,12 +264,36 @@ export default function ClientsPage() {
                 <input type="email" value={sel.email} onChange={e => setSel({ ...sel, email: e.target.value })} />
               </label>
               <label className="field">Endereço
-                <input value={sel.address} onChange={e => setSel({ ...sel, address: e.target.value })} />
+                <input autoComplete="street-address" value={sel.address} onChange={e => setSel({ ...sel, address: e.target.value })} />
+              </label>
+              <label className="field">Cidade
+                <input autoComplete="address-level2" maxLength={160} placeholder="Ex.: São Paulo" value={sel.city ?? ''} onChange={e=>setSel({...sel,city:e.target.value})}/>
               </label>
             </div>
-            <label className="field">Pessoas de interesse (separadas por vírgula)
-              <input value={personText} onChange={e => setPersonText(e.target.value)} />
-            </label>
+            <fieldset className="stack" style={{border:'1px solid #ddd',borderRadius:10,padding:12}}>
+              <legend>Pessoas de interesse</legend>
+              <p className="muted">Adicione os nomes e selecione um ou mais vínculos para cada pessoa. Registre somente informações necessárias à leitura.</p>
+              <label className="field">Nome da pessoa (ou nomes separados por vírgula)
+                <input value={personText} onChange={e=>setPersonText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addPeople()}}} placeholder="Ex.: Maria, João" />
+              </label>
+              <div><button type="button" className="btn ghost sm" disabled={busy||!personText.trim()} onClick={addPeople}>+ Adicionar pessoa</button></div>
+              {people.map((person,index)=><div key={index} className="stack" style={{border:'1px solid #ddd',borderRadius:8,padding:12}}>
+                <label className="field">Nome da pessoa {index+1}
+                  <input maxLength={200} value={person.name} onChange={e=>setPeople(old=>old.map((p,i)=>i===index?{...p,name:e.target.value}:p))}/>
+                </label>
+                <div className="muted">{person.relationships.join(' · ') || 'Vínculo não informado'}</div>
+                <details>
+                  <summary>Selecionar vínculos ({person.relationships.length})</summary>
+                  {relationshipGroups.map(group=><div key={group.title} className="stack" style={{marginTop:12}}>
+                    <strong>{group.title}</strong>
+                    <div className="grid cols-2">{group.options.map(rel=><label key={rel} style={{display:'flex',alignItems:'center',gap:8}}>
+                      <input type="checkbox" style={{width:'auto'}} checked={person.relationships.includes(rel)} onChange={e=>setPeople(old=>old.map((p,i)=>i===index?{...p,relationships:e.target.checked?[...p.relationships,rel]:p.relationships.filter(r=>r!==rel)}:p))}/>{rel}
+                    </label>)}</div>
+                  </div>)}
+                </details>
+                <div><button type="button" className="btn ghost sm" disabled={busy} onClick={()=>setPeople(old=>old.filter((_,i)=>i!==index))}>Remover pessoa</button></div>
+              </div>)}
+            </fieldset>
             <fieldset style={{border:'1px solid #ddd',borderRadius:10,padding:12}}>
               <legend>Interesses da consulta (selecione quantos desejar)</legend>
               <div className="grid cols-2">
