@@ -31,7 +31,7 @@ export function buildSessionReport(
   lines.push('')
   lines.push('-'.repeat(48))
   lines.push('')
-  lines.push(openingText(s, readingType?.opening_text || ''))
+  lines.push(openingText(s, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50))
   lines.push('')
 
   const positions = readingType?.positions ?? []
@@ -42,7 +42,7 @@ export function buildSessionReport(
     const pos = positions.find(p => p.index === dc.position) ?? null
     lines.push('-'.repeat(48))
     lines.push('')
-    lines.push(cardNarration(s, card, dc.is_reversed, pos).replaceAll('**', ''))
+    lines.push(cardNarration(s, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50).replaceAll('**', ''))
     lines.push('')
   }
 
