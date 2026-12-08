@@ -275,8 +275,7 @@ function constellation(doc:jsPDF,x:number,y:number,scale:number){
 // Original folk-celestial illustration, with a limited editorial palette.
 // All details are vector paths, so the artwork remains crisp in print.
 function folkSun(doc:jsPDF,x:number,y:number,r:number,muted=false){
- const colors=muted?[235,231,222] as const:[216,176,89] as const
- doc.setDrawColor(...colors);doc.setLineWidth(muted?.18:.32)
+ if(muted)doc.setDrawColor(235,231,222);else doc.setDrawColor(216,176,89);doc.setLineWidth(muted?.18:.32)
  for(let i=0;i<16;i++){
    const a=i*Math.PI/8,b=a+.13,d=a-.13
    const p=(t:number,k:number)=>[x+Math.cos(t)*r*k,y+Math.sin(t)*r*k] as const
