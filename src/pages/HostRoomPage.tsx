@@ -178,12 +178,12 @@ export default function HostRoomPage() {
 
       // teleprompter inicial: abertura + cartas já reveladas
       const cardMap = new Map(allCards.map(c => [c.id, c]))
-      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '')) }]
+      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50)) }]
       for (const dc of drawnRows) {
         const card = cardMap.get(dc.card_id)
         if (!card) continue
         const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
-        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos)) })
+        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50)) })
       }
       setBlocks(init)
 
@@ -284,7 +284,7 @@ export default function HostRoomPage() {
         : [...prev, {
           id: row.id,
           position: row.position,
-          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null)),
+          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null, rt?.card_count ?? 1, rt?.duration_minutes ?? 50)),
         }])
       setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
     }
@@ -470,10 +470,10 @@ export default function HostRoomPage() {
     setBlocks(prev => [...prev, {
       id: row.id,
       position: row.position,
-      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition)),
+      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition, rt?.card_count ?? 1, rt?.duration_minutes ?? 50)),
     }])
     setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — posição ${nextPosition.index}`)
-  }, [s, nextPosition])
+  }, [s, nextPosition, rt])
 
   const confirmCard = useCallback(async (result: RecognitionResult) => {
     if (!s || !nextPosition) return
