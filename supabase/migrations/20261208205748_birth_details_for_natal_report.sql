@@ -1,0 +1,2 @@
+alter table public.clients add column if not exists birth_details jsonb not null default '{}'::jsonb check (jsonb_typeof(birth_details)='object' and octet_length(birth_details::text)<=2048);
+alter table public.sessions add column if not exists client_birth_details jsonb not null default '{}'::jsonb check (jsonb_typeof(client_birth_details)='object' and octet_length(client_birth_details::text)<=2048);

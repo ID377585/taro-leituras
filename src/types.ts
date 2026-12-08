@@ -1,3 +1,4 @@
+import type { BirthDetails } from './services/natalChart'
 export type Role = 'admin' | 'tarologist' | 'client'
 export type Sex = 'masculino' | 'feminino' | 'nao_informado'
 
@@ -56,6 +57,7 @@ export interface ClientRow {
   created_by: string
   full_name: string
   birth_date: string | null
+  birth_details?: BirthDetails
   phone: string
   address: string
   sex: Sex
@@ -124,6 +126,7 @@ export interface SessionRow {
   guest_link_active: boolean
   client_name: string
   client_birth_date: string | null
+  client_birth_details?: BirthDetails
   client_phone: string
   client_address: string
   client_sex: Sex

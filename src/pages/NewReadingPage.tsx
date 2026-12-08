@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase'
 import { zodiacSign } from '../lib/zodiac'
 import { useAuth } from '../auth/AuthContext'
 import { copyToClipboard } from '../services/report'
-import type { ReadingType, SessionRow, Sex } from '../types'
+import BirthDetailsFields from '../components/BirthDetailsFields'
+import type { BirthDetails } from '../services/natalChart'
+import type { ReadingType, SessionRow, Sex, ClientRow } from '../types'
 
 export default function NewReadingPage() {
   const { session, profile } = useAuth()
@@ -13,6 +15,21 @@ export default function NewReadingPage() {
   const [typeId, setTypeId] = useState('')
   const [clientName, setClientName] = useState('')
   const [clientBirth, setClientBirth] = useState('')
+  const [birthDetails,setBirthDetails]=useState<BirthDetails>({})
+  const [existingClients,setExistingClients]=useState<ClientRow[]>([])
+  const [selectedClient,setSelectedClient]=useState('')
+  useEffect(()=>{
+    if(!session?.user.id)return
+    let alive=true
+    void supabase.from('clients').select('id,full_name,birth_date,birth_details,phone,address,sex,interest_names').eq('created_by',session.user.id).order('full_name').limit(500).then(({data})=>{if(alive)setExistingClients((data??[]) as ClientRow[])})
+    return ()=>{alive=false}
+  },[session?.user.id])
+  const chooseClient=(id:string)=>{
+    setSelectedClient(id)
+    const client=existingClients.find(c=>c.id===id)
+    if(!client){setClientName('');setClientBirth('');setBirthDetails({});setClientPhone('');setClientAddress('');setClientSex('nao_informado');setInterests('');return}
+    setClientName(client.full_name);setClientBirth(client.birth_date??'');setBirthDetails(client.birth_details??{});setClientPhone(client.phone??'');setClientAddress(client.address??'');setClientSex(client.sex);setInterests((client.interest_names??[]).join(', '))
+  }
   const [clientPhone, setClientPhone] = useState('')
   const [clientAddress, setClientAddress] = useState('')
   const [clientSex, setClientSex] = useState<Sex>('nao_informado')
@@ -56,20 +73,12 @@ export default function NewReadingPage() {
     const name = clientName.trim()
     const phone = clientPhone.trim()
     const interestList = interests.split(',').map(s => s.trim()).filter(Boolean)
-    let existing: { id: string; interest_names: string[]; address: string } | null = null
-    if (phone) {
-      const { data } = await supabase.from('clients').select('id,interest_names,address')
-        .eq('created_by', userId).eq('phone', phone).limit(1).maybeSingle()
-      existing = data
-    }
-    if (!existing) {
-      const { data } = await supabase.from('clients').select('id,interest_names,address')
-        .eq('created_by', userId).ilike('full_name', name).limit(1).maybeSingle()
-      existing = data
-    }
+    let existing: { id: string; interest_names: string[]; address: string; birth_details?:BirthDetails; birth_date?:string|null } | null = null
+    if(selectedClient){const {data}=await supabase.from('clients').select('id,interest_names,address,birth_details,birth_date').eq('created_by',userId).eq('id',selectedClient).maybeSingle();existing=data}
     const payload = {
       full_name: name,
-      birth_date: clientBirth || null,
+      birth_date: clientBirth || existing?.birth_date || null,
+      birth_details: {...(existing?.birth_details??{}),...birthDetails},
       phone,
       address: clientAddress.trim() || existing?.address || '',
       sex: clientSex,
@@ -77,10 +86,12 @@ export default function NewReadingPage() {
       updated_at: new Date().toISOString(),
     }
     if (existing) {
-      await supabase.from('clients').update(payload).eq('id', existing.id)
+      const {error}=await supabase.from('clients').update(payload).eq('id', existing.id).eq('created_by',userId)
+      if(error)throw error
       return existing.id
     }
-    const { data } = await supabase.from('clients').insert({ ...payload, created_by: userId }).select('id').single()
+    const { data,error } = await supabase.from('clients').insert({ ...payload, created_by: userId }).select('id').single()
+    if(error)throw error
     return data?.id ?? null
   }
 
@@ -96,6 +107,7 @@ export default function NewReadingPage() {
       reading_type_name: selType.name,
       client_name: clientName.trim(),
       client_birth_date: clientBirth || null,
+      client_birth_details: birthDetails,
       client_phone: clientPhone.trim(),
       client_address: clientAddress.trim(),
       client_sex: clientSex,
@@ -161,6 +173,9 @@ export default function NewReadingPage() {
         <div className="grid cols-2">
           <div className="card stack" style={{ boxShadow: 'none' }}>
             <strong className="kicker" style={{ color: 'var(--teal-800)' }}>Consulente principal</strong>
+            <label className="field">Recuperar ficha existente
+              <select value={selectedClient} onChange={e=>chooseClient(e.target.value)}><option value="">Novo consulente</option>{existingClients.map(c=><option key={c.id} value={c.id}>{c.full_name}{c.phone?' · '+c.phone:''}</option>)}</select>
+            </label>
             <label className="field">Nome completo *
               <input required value={clientName} onChange={e => setClientName(e.target.value)} placeholder="Nome completo" />
             </label>
@@ -179,6 +194,7 @@ export default function NewReadingPage() {
                 </select>
               </label>
             </div>
+            <BirthDetailsFields value={birthDetails} onChange={setBirthDetails}/>
             <label className="field">Telefone
               <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(11) 99999-9999" />
             </label>
