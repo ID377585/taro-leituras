@@ -289,6 +289,9 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     }
   }
 
+  const { appendNatalPdf } = await import('./natalPdf')
+  appendNatalPdf(doc,s)
+
   const date = new Date(s.started_at).toISOString().slice(0, 10)
   const person = (s.client_name || 'leitura').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
