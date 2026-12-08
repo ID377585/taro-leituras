@@ -93,7 +93,7 @@ test('script variants preserve all themes and respect symbolic context',()=>{
   assert.equal(engine.orderedTopics(config)[0][0],'Família')
   for(const order of ['standard','afetivo','familia','pratico']){
     const cfg={...config,theme_order:order}
-    for(const count of [1,3,5,7,10,78]){
+    for(const count of [1,3,5,7,10,15,78]){
       const all=Array.from({length:count},(_,i)=>engine.topicsForPosition(i+1,count,cfg)).flat()
       assert.equal(new Set(all.map(t=>t[0])).size,26)
       assert.equal(all.length,26)
@@ -132,17 +132,43 @@ test('editable fictitious preview persists separately from live script',()=>{
   const host=readFileSync(new URL('../src/pages/HostRoomPage.tsx',import.meta.url),'utf8')
   const library=readFileSync(new URL('../src/services/scriptLibrary.ts',import.meta.url),'utf8')
   const sql=readFileSync(new URL('../supabase/migrations/20261208050045_reading_preview_drafts.sql',import.meta.url),'utf8')
-  for(const field of ['opening_text','card_text','closing_text']){
+  for(const field of ['opening_text','closing_text']){
     assert.ok(admin.includes('value={preview.'+field+'}'))
     assert.ok(admin.includes("editPreview('"+field+"'"))
     assert.ok(storage.includes(field+': draft.'+field))
   }
   assert.match(admin,/Salvar alterações/)
   assert.match(admin,/await savePreviewDraft\(preview\)/)
-  assert.match(admin,/await loadPreviewDraft\(\)/)
+  assert.match(admin,/await loadPreviewDraft\(size\)/)
+  assert.match(admin,/preview\.card_texts\.map/)
+  assert.match(admin,/editCard\(index,e\.target\.value\)/)
+  assert.match(storage,/card_texts: draft\.card_texts/)
+  assert.match(storage,/query\.eq\('card_count', count\)/)
   assert.match(storage,/\.insert\(payload\)\.select\(fields\)\.single\(\)/)
   assert.match(sql,/enable row level security/)
   assert.match(sql,/owner_id=\(select auth.uid\(\)\)/)
   assert.match(sql,/p.role='admin'/)
   assert.doesNotMatch(host+library,/reading_preview_drafts|previewDrafts/)
+})
+
+const positionsSource = readFileSync(new URL('../src/services/previewPositions.ts', import.meta.url), 'utf8')
+const positionsCompiled = ts.transpileModule(positionsSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+const positions = await import('data:text/javascript;base64,'+Buffer.from(positionsCompiled).toString('base64'))
+test('all 15 card positions can be stored and recovered without replacing independent edits',()=>{
+  assert.deepEqual(positions.previewCardCounts,Array.from({length:15},(_,i)=>i+1))
+  for(const count of positions.previewCardCounts){
+    const generated=Array.from({length:count},(_,i)=>'Generated '+(i+1))
+    assert.equal(positions.completePreviewCards(null,'Legacy first',generated).length,count)
+    assert.equal(positions.completePreviewCards(null,'Legacy first',generated)[0],'Legacy first')
+    const edited=generated.map((_,i)=>i===0?'':('Edited '+(i+1)))
+    assert.deepEqual(positions.completePreviewCards(edited,'legacy',generated),edited)
+    assert.deepEqual(positions.completePreviewCards(null,null,generated),generated)
+  }
+})
+test('database supports 15 positions without rewriting legacy drafts',()=>{
+  const sql=readFileSync(new URL('../supabase/migrations/20261208050754_reading_preview_positions.sql',import.meta.url),'utf8')
+  assert.match(sql,/card_count between 1 and 15/)
+  assert.match(sql,/cardinality\(card_texts\)=card_count/)
+  assert.match(sql,/card_texts is null or/)
+  assert.doesNotMatch(sql,/update public\.reading_preview_drafts/i)
 })
