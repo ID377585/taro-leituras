@@ -317,7 +317,7 @@ export default function HostRoomPage() {
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)
     }
-  }, [s, cardById, positions])
+  }, [s, cardById, positions, rt])
 
   useEffect(() => {
     const raw = rawStreamRef.current
