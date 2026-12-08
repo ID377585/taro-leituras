@@ -19,6 +19,7 @@ export default function ScriptLibraryAdminPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [count, setCount] = useState(3)
+  const [scopeCount, setScopeCount] = useState<number | null>(null)
   const [editedPreview, setEditedPreview] = useState<PreviewDraft | null>(null)
   const [previewBusy, setPreviewBusy] = useState(true)
   const [previewReady, setPreviewReady] = useState(false)
@@ -84,7 +85,7 @@ export default function ScriptLibraryAdminPage() {
     try {
       const rows = await listScriptVersions()
       setVersions(rows)
-      setDraft(normalizeScriptConfig(rows[0] ?? defaultScriptConfig))
+      setDraft(normalizeScriptConfig(rows.find(v=>v.card_count===scopeCount) ?? rows.find(v=>v.card_count===null) ?? defaultScriptConfig))
       setLoaded(true)
     } catch { setError('Não foi possível carregar a biblioteca. Nenhuma versão foi publicada.') }
     finally { setBusy(false) }
@@ -95,7 +96,7 @@ export default function ScriptLibraryAdminPage() {
     if (!window.confirm('Publicar esta configuração revisada para as próximas salas abertas?')) return
     setBusy(true); setError(''); setMessage('')
     try {
-      await publishScript(draft)
+      await publishScript(draft, scopeCount)
       setMessage('Nova versão publicada na biblioteca.')
       await reload()
     } catch { setError('Não foi possível publicar a versão. Tente novamente.'); setBusy(false) }
@@ -106,9 +107,11 @@ export default function ScriptLibraryAdminPage() {
       <div className="kicker">Administração · Teleprompter</div>
       <h1>Biblioteca de roteiros</h1>
       <p className="muted">Configure o roteiro simbólico central com variantes revisadas. O texto completo aparece na prévia, sem usar dados reais. As configurações publicadas são compartilhadas com os profissionais.</p>
-      <p>Versão vigente: <strong>{versions[0] ? '#' + versions[0].id : 'Padrão da plataforma'}</strong></p>
+      <p>Versão vigente: <strong>{(versions.find(v=>v.card_count===scopeCount) ?? versions.find(v=>v.card_count===null))?.id ?? 'Padrão da plataforma'}</strong></p>
       {error && <div role="alert" className="alert err">{error} <button className="btn ghost sm" onClick={reload} disabled={busy}>Recarregar</button></div>}
       {message && <div role="status" className="alert">{message}</div>}
+      <label className="field">Roteiro revisado para quantidade de cartas<select disabled={busy} value={scopeCount??0} onChange={e=>{const n=Number(e.target.value)||null;setScopeCount(n);setDraft(normalizeScriptConfig(versions.find(v=>v.card_count===n)??versions.find(v=>v.card_count===null)??defaultScriptConfig))}}><option value={0}>Padrão geral</option>{previewCardCounts.map(n=><option key={n} value={n}>{n} cartas</option>)}</select></label>
+      <p className="muted">A modalidade usa a versão publicada para sua quantidade, ou o padrão geral se não houver versão específica.</p>
       <div className="grid cols-2">
         <label className="field">Abertura<select disabled={busy} value={draft.opening_style} onChange={e => setDraft(v => normalizeScriptConfig({...v, opening_style:e.target.value}))}><option value="standard">Padrão</option><option value="acolhedor">Acolhedora</option></select></label>
         <label className="field">Interpretação das cartas<select disabled={busy} value={draft.card_style} onChange={e => setDraft(v => normalizeScriptConfig({...v, card_style:e.target.value}))}><option value="standard">Padrão</option><option value="dialogo">Diálogo reflexivo</option></select></label>
@@ -138,7 +141,7 @@ export default function ScriptLibraryAdminPage() {
     <section className="card stack"><h2>Histórico de versões</h2>
       <p className="muted">Últimas 100 versões. Carregar uma versão anterior permite pré-visualizar e republicar sua configuração como uma nova versão, preservando o histórico.</p>
       {versions.length === 0 && <p>Nenhuma versão personalizada publicada.</p>}
-      {versions.map((v,i)=><div key={v.id} className="session-row"><div className="grow"><strong>Versão #{v.id}{i===0?' · vigente':''}</strong><div className="muted">{new Date(v.created_at).toLocaleString('pt-BR')} · {v.opening_style} / {v.theme_order} / {v.card_style} / {v.closing_style}</div></div><button className="btn ghost sm" disabled={busy} onClick={()=>{setDraft(normalizeScriptConfig(v));setMessage('Versão carregada para revisão. Publique para restaurar.')}}>Carregar</button></div>)}
+      {versions.map((v)=><div key={v.id} className="session-row"><div className="grow"><strong>Versão #{v.id}{versions.find(x=>x.card_count===v.card_count)?.id===v.id?' · vigente':''} · {v.card_count===null?'Geral':v.card_count+' cartas'}</strong><div className="muted">{new Date(v.created_at).toLocaleString('pt-BR')} · {v.opening_style} / {v.theme_order} / {v.card_style} / {v.closing_style}</div></div><button className="btn ghost sm" disabled={busy} onClick={()=>{setScopeCount(v.card_count);setDraft(normalizeScriptConfig(v));setMessage('Versão carregada para revisão. Publique para restaurar.')}}>Carregar</button></div>)}
     </section>
   </main>
 }
