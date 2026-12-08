@@ -1,0 +1,85 @@
+/* Identity inherited from platform-public.css, scoped to internal platform routes. */
+.platform-internal {
+  --pf-green:#5b4774; --pf-green-deep:#2d213e; --pf-green-night:#191321;
+  --pf-mint:#eee8f4; --pf-ink:#2d2933; --pf-muted:#6f6877;
+  --pf-surface:#fff; --pf-paper:#faf8fc; --pf-sand:#f2edf6;
+  --pf-line:#e7dfeb; --pf-accent:#b8935a;
+  --teal-900:var(--pf-green-deep); --teal-800:var(--pf-green);
+  --teal-700:var(--pf-green); --teal-400:#a99abc; --teal-100:var(--pf-mint);
+  --creme:var(--pf-sand); --creme-suave:var(--pf-paper);
+  --dourado:#e5c998; --dourado-forte:var(--pf-accent);
+  --ink:var(--pf-ink); --ink-soft:var(--pf-muted); --borda:var(--pf-line);
+  --line:var(--pf-line); --card:var(--pf-surface); --muted:var(--pf-muted); --gold:#e5c998;
+  --sombra:0 10px 28px rgba(45,33,62,.065); --sombra-forte:0 18px 44px rgba(45,33,62,.17);
+  --radius:8px; --radius-sm:6px;
+  min-height:100dvh; color:var(--ink);
+  background:radial-gradient(ellipse at 100% 0%,#eee8f4 0%,transparent 45%),var(--pf-paper);
+  font-family:var(--font-body);
+}
+.platform-internal :is(h1,h2,h3){font-family:var(--font-title);letter-spacing:-.025em;color:var(--pf-green-deep)}
+.platform-internal .page{max-width:1320px}
+.platform-internal .topbar{background:rgba(255,255,255,.94);border-radius:6px;border-bottom:2px solid var(--pf-accent);box-shadow:var(--sombra)}
+.platform-internal .topbar .brand .kicker,.platform-internal .kicker{color:#765b36;letter-spacing:.17em}
+.platform-internal .topbar .brand>div:first-child{color:var(--pf-green);width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--pf-line);border-radius:50%;background:var(--pf-mint)}
+.platform-internal .topbar nav a{border-radius:4px;transition:background .22s,color .22s}
+.platform-internal .topbar nav a.active{background:var(--pf-green);color:white}
+.platform-internal .card,.platform-internal .stat,.platform-internal .ambient-player{background:var(--pf-surface);border-color:var(--pf-line);box-shadow:var(--sombra)}
+.platform-internal .card{border-radius:8px}
+.platform-internal .card h2{font-size:clamp(24px,3vw,32px)}
+.platform-internal .stat{border-left:3px solid var(--pf-accent)}
+.platform-internal .stat .v{color:var(--pf-green)}
+.platform-internal .btn:not(.gold):not(.ghost):not(.danger){background:var(--pf-green);color:white;box-shadow:none}
+.platform-internal .btn{border-radius:4px;min-height:42px;transition:background .22s,box-shadow .22s,transform .22s}
+.platform-internal .btn.sm{min-height:34px}
+.platform-internal .btn.gold{background:#e5c998;color:#372b20;box-shadow:none}
+.platform-internal .btn.ghost{border-color:var(--pf-green);color:var(--pf-green)}
+.platform-internal .btn:hover:not(:disabled){box-shadow:0 8px 20px rgba(45,33,62,.13);text-decoration:none}
+.platform-internal .btn:not(.gold):not(.ghost):not(.danger):hover:not(:disabled){background:var(--pf-green-deep)}
+.platform-internal :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]){border-color:var(--pf-line);border-radius:4px}
+.platform-internal :is(input,select,textarea):focus{border-color:var(--pf-green);box-shadow:0 0 0 3px #eee8f4}
+.platform-internal :focus-visible{outline:2px solid var(--pf-green);outline-offset:3px}
+.platform-internal :is(.report-pre,.media-preview,.pos-chip:not(.filled):not(.current),.bg-option,.cal-day.out){background:var(--pf-paper)}
+.platform-internal :is(.card-cell.sel,.pos-chip.current){background:#f8f0e3;border-color:var(--pf-accent)}
+.platform-internal .pos-chip.filled .n{background:#52754d;color:white}
+.platform-internal .badge.gold{color:#715024;background:#f8f0e3}
+.platform-internal .alert.info{background:var(--pf-mint);border-color:var(--pf-line);color:var(--pf-green-deep)}
+.platform-internal .session-row{padding-block:6px}
+.platform-internal .session-row .grow{min-width:min(220px,100%)}
+.platform-internal table.tbl th{background:var(--pf-paper);color:var(--pf-green-deep)}
+.platform-internal table.tbl tbody tr:hover{background:var(--pf-paper)}
+.platform-internal .grid>*{min-width:0}
+.platform-internal .login-wrap{background:radial-gradient(ellipse at top,#eee8f4,transparent 65%)}
+.platform-internal .login-card{width:min(460px,100%);padding:clamp(22px,5vw,44px);border-top:3px solid var(--pf-accent)}
+.platform-internal .guest-header{border-bottom:1px solid var(--pf-line);padding-bottom:14px}
+.platform-internal .video-stage{background:var(--pf-green-night)}
+.platform-internal .video-stage .waiting{color:#eee8f4}
+.platform-internal .tp-overlay{background:linear-gradient(180deg,rgba(25,19,33,.86),rgba(25,19,33,.6) 55%,transparent)}
+.platform-internal .tp-toolbar,.platform-internal .session-chat{background:rgba(25,19,33,.94)}
+.platform-internal .tp-scroll p{color:#fff}
+.platform-internal .tp-scroll .tp-pos,.platform-internal .tp-toolbar .sp{color:#d9cce8}
+.platform-internal .guest-card-reveals{background:rgba(25,19,33,.8)}
+.platform-internal .video-stage :focus-visible{outline-color:#e5c998}
+.platform-internal .connection-check-grid span[data-ok="true"]{color:#235d38;background:#edf7ef}
+.platform-internal .modal-back{background:rgba(25,19,33,.56)}
+.platform-internal .kit-admin-card.selected{border-color:var(--pf-accent)}
+.platform-internal .route-fade{animation:platformEnter .34s cubic-bezier(.22,.8,.3,1) both}
+.platform-internal .route-fade.exiting{animation:routeFadeOut .18s ease both}
+@keyframes platformEnter{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .platform-internal :is(.stat,.kit-admin-card,.card-cell,.day-post.editable){transition:box-shadow .24s,border-color .24s}
+ .platform-internal :is(.stat,.kit-admin-card,.card-cell,.day-post.editable):hover{border-color:#b9a6ca;box-shadow:0 8px 20px rgba(45,33,62,.1)}
+}
+@media(max-width:680px){
+ .platform-internal .page{padding:12px 12px 48px}
+ .platform-internal .topbar{padding:12px}
+ .platform-internal .card{padding:16px}
+ .platform-internal .login-card{padding:26px 18px}
+ .platform-internal .guest-shell{padding:12px}
+ .platform-internal .topbar nav a{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ .platform-internal :is(.route-fade,.route-fade.exiting){animation-duration:1ms!important}
+ .platform-internal .fade-up{animation:none!important;opacity:1;transform:none}
+ .platform-internal :is(.btn,.stat,.kit-admin-card,.card-cell,.day-post,.topbar nav a){transition:none!important}
+ .platform-internal .btn:hover{transform:none}
+}
