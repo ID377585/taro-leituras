@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../auth/AuthContext'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { zodiacSign } from '../lib/zodiac'
@@ -50,6 +51,10 @@ async function compressPhoto(file: File): Promise<string> {
 }
 
 export default function ClientsPage() {
+  const {profile}=useAuth()
+  const [owners,setOwners]=useState<{id:string;full_name:string}[]>([])
+  const [ownerFilter,setOwnerFilter]=useState('')
+  useEffect(()=>{if(profile?.role==='admin')void supabase.from('profiles').select('id,full_name').in('role',['admin','tarologist']).order('full_name').then(({data})=>setOwners(data??[]))},[profile?.id,profile?.role])
   const [clients, setClients] = useState<ClientDetail[]>([])
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<ClientDetail | null>(null)
@@ -102,13 +107,14 @@ export default function ClientsPage() {
 
   const filtered = useMemo(() => {
     const t = q.toLowerCase().trim()
-    if (!t) return clients
-    return clients.filter(c =>
+    const scoped=ownerFilter ? clients.filter(c=>c.created_by===ownerFilter) : clients
+    if (!t) return scoped
+    return scoped.filter(c =>
       c.full_name.toLowerCase().includes(t) ||
       c.phone.includes(t) || (c.phone_secondary ?? '').includes(t) ||
       c.email.toLowerCase().includes(t) || (c.city ?? '').toLowerCase().includes(t) || c.address.toLowerCase().includes(t) || peopleFor(c).some(p=>p.name.toLowerCase().includes(t)||p.relationships.some(r=>r.toLowerCase().includes(t))) ||
       c.interest_names.join(' ').toLowerCase().includes(t) || (c.interest_topics ?? []).join(' ').toLowerCase().includes(t))
-  }, [clients, q])
+  }, [clients, q, ownerFilter])
 
   const openNew = () => {
     setCreating(true); setError(''); setPersonText(''); setPeople([])
@@ -143,7 +149,7 @@ export default function ClientsPage() {
     if (creating) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Sessão expirada.')
-      const { data, error } = await supabase.from('clients').insert({ ...payload, created_by: user.id }).select('*').single()
+      const { data, error } = await supabase.from('clients').insert({ ...payload, created_by: profile?.role==='admin'&&ownerFilter ? ownerFilter : user.id }).select('*').single()
       if (error) throw error
       setSel(data as ClientDetail); setCreating(false)
     } else {
@@ -199,16 +205,18 @@ export default function ClientsPage() {
         </div>
         <button className="btn gold" onClick={openNew}>+ Cadastrar cliente</button>
       </div>
+      {profile?.role==='admin'&&<label className="field">Profissional responsável<select value={ownerFilter} onChange={e=>{setOwnerFilter(e.target.value);setSel(null)}}><option value="">Todos os profissionais</option>{owners.map(p=><option key={p.id} value={p.id}>{p.full_name||'Profissional'}</option>)}</select></label>}
       <input placeholder="Buscar por nome, telefone, e-mail, cidade ou interesse…" value={q} onChange={e => setQ(e.target.value)} />
       {error && !sel && <div role="alert" className="alert err">{error}</div>}
       {saved && <div className="alert ok">Cliente salvo!</div>}
       {filtered.length === 0 && <p className="muted">Nenhum cliente ainda — eles entram aqui automaticamente ao criar leituras.</p>}
       <div style={{overflowX:'auto'}}><table className="tbl">
-        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
+        <thead><tr><th>Nome</th>{profile?.role==='admin'&&<th>Profissional</th>}<th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
         <tbody>
           {filtered.map(c => (
             <tr key={c.id}>
               <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}{c.city && <div className="muted" style={{fontSize:12}}>{c.city}</div>}</td>
+              {profile?.role==='admin'&&<td>{owners.find(p=>p.id===c.created_by)?.full_name||'Profissional'}</td>}
               <td>{c.phone || '—'}{c.phone_secondary && <div className="muted">{c.phone_secondary}</div>}</td>
               <td>{fmt(c.birth_date)}</td>
               <td>{zodiacSign(c.birth_date) || '—'}</td>
