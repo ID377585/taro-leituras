@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, cardImageUrl, SUPABASE_URL } from '../lib/supabase'
 import { buildSessionReport, copyToClipboard, exportReportPdf, type ReportCard } from '../services/report'
+import BirthDetailsFields from '../components/BirthDetailsFields'
+import type { BirthDetails } from '../services/natalChart'
 import type { CardRow, ReadingType, SessionCardRow, SessionRow } from '../types'
 
 export default function SessionDetailPage() {
@@ -13,6 +15,10 @@ export default function SessionDetailPage() {
   const [copied, setCopied] = useState(false)
   const [waSending, setWaSending] = useState(false)
   const [waMsg, setWaMsg] = useState('')
+  const [birthDate,setBirthDate]=useState('')
+  const [birthDetails,setBirthDetails]=useState<BirthDetails>({})
+  const [birthBusy,setBirthBusy]=useState(false)
+  const [birthMsg,setBirthMsg]=useState('')
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [sharedSummary, setSharedSummary] = useState('')
@@ -26,6 +32,7 @@ export default function SessionDetailPage() {
       .then(async ({ data }) => {
         const sess = data as SessionRow | null
         setS(sess)
+        setBirthDate(sess?.client_birth_date??'');setBirthDetails(sess?.client_birth_details??{});setBirthMsg('')
         if (sess?.booking_id) {
           const { data: booking } = await supabase.from('consultation_bookings')
             .select('shared_summary,shared_at').eq('id', sess.booking_id).maybeSingle()
@@ -61,6 +68,17 @@ export default function SessionDetailPage() {
       .filter((x): x is ReportCard => x !== null)
   }, [drawn, cardById])
 
+  const saveBirthDetails=async()=>{
+    if(!s||birthBusy)return
+    setBirthBusy(true);setBirthMsg('')
+    try{
+      const {data,error}=await supabase.from('sessions').update({client_birth_date:birthDate||null,client_birth_details:birthDetails}).eq('id',s.id).select('client_birth_date,client_birth_details').single()
+      if(error||!data)throw error
+      setS(prev=>prev?{...prev,...data}:prev)
+      setBirthMsg('Dados da leitura salvos. Exporte novamente o PDF.')
+    }catch{setBirthMsg('Não foi possível salvar os dados.')}
+    finally{setBirthBusy(false)}
+  }
   const handleExportPdf = async () => {
     if (!s || pdfBusy) return
     setPdfBusy(true)
@@ -157,6 +175,12 @@ export default function SessionDetailPage() {
         {s.internal_notes && <p className="muted" style={{ marginTop: 6 }}><strong>Notas internas:</strong> {s.internal_notes}</p>}
       </section>
 
+      <section className="card stack"><div><div className="kicker">Complementos do PDF</div><h2>Numerologia e mapa astral</h2><p className="muted">Complete os dados desta consulta, inclusive de leituras antigas. Salve antes de exportar. Não altera o cadastro geral do cliente.</p></div>
+        <label className="field">Data de nascimento<input type="date" value={birthDate} onChange={e=>setBirthDate(e.target.value)}/></label>
+        <BirthDetailsFields value={birthDetails} onChange={setBirthDetails}/>
+        <button className="btn gold" disabled={birthBusy} onClick={()=>void saveBirthDetails()}>{birthBusy?'Salvando…':'Salvar dados para o PDF'}</button>
+        {birthMsg&&<p role="status" className="muted">{birthMsg}</p>}
+      </section>
       <section className="card stack">
         <div>
           <div className="kicker">Cartas reveladas</div>
