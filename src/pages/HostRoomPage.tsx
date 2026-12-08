@@ -4,7 +4,7 @@ import { supabase, cardImageUrl } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
-import { openingText, cardNarration, closingText, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
+import { openingText, cardNarration, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
@@ -670,27 +670,42 @@ export default function HostRoomPage() {
 
   const endSession = async () => {
     if (!s || ending) return
-    if (!positions.length || nextPosition) { setStageError('Complete todas as posições da tiragem antes de encerrar.'); return }
-    if (!window.confirm('Encerrar a leitura? O guest link será desativado e o relatório final será gerado.')) return
+    const total = s.spread_card_count ?? rt?.card_count ?? positions.length
+    const registered = new Set(drawn.filter(d=>d.position>=1 && d.position<=total).map(d=>d.position)).size
+    const incomplete = total < 1 || registered < total
+    const prompt = incomplete
+      ? 'A tiragem ainda está incompleta (' + registered + '/' + (total || '?') + '). Encerrar como interrompida? As cartas já registradas serão preservadas e o convite será desativado. A consulta não será marcada como concluída.'
+      : 'Encerrar a leitura? O guest link será desativado e o relatório final será gerado.'
+    if (!window.confirm(prompt)) return
     setEnding(true)
-    // finaliza a gravação (se ativa) e baixa o vídeo automaticamente
-    if (recRef.current) await stopRecording(true)
-    const closing = closingText(s, scriptConfig)
-    setBlocks(prev => [...prev, { id: 'close', html: mdBold(closing) }])
-    const report = buildSessionReport(s, drawn, cardById, rt, scriptConfig)
-    const { error: finishError } = await supabase.from('sessions').update({
-      status: 'done', ended_at: new Date().toISOString(),
-      guest_link_active: false, report_text: report,
-    }).eq('id', s.id)
-    if (finishError) { setEnding(false); setStageError('Não foi possível encerrar a leitura. Tente novamente.'); return }
-    const key = bookmarkKey(s.created_by, s.id)
-    finishedBookmarkRef.current = key
-    try { clearBookmark(window.localStorage, key) } catch { /* armazenamento indisponível */ }
-    if (s.booking_id) {
-      await supabase.from('consultation_bookings').update({ status: 'completed' }).eq('id', s.booking_id)
+    setStageError(null)
+    try {
+      const report = buildSessionReport(s, drawn, cardById, rt, scriptConfig)
+      const partialReport = 'LEITURA INTERROMPIDA — ' + registered + '/' + (total || '?') + ' cartas registradas.\n\n' + report
+      const { data: finished, error: finishError } = await supabase.from('sessions').update({
+        status: incomplete ? 'canceled' : 'done', ended_at: new Date().toISOString(),
+        guest_link_active: false, report_text: incomplete ? partialReport : report,
+      }).eq('id', s.id).eq('status','live').select('id,status').maybeSingle()
+      if (finishError || !finished) throw new Error('Encerramento não confirmado')
+      // O encerramento no banco tem prioridade: uma falha no download não mantém o convite ativo.
+      rtcRef.current?.notify('session-ended')
+      if (recRef.current) {
+        try { await stopRecording(true) } catch { /* falha local não impede encerramento */ }
+      }
+      const key = bookmarkKey(s.created_by, s.id)
+      finishedBookmarkRef.current = key
+      try { clearBookmark(window.localStorage, key) } catch { /* armazenamento indisponível */ }
+      // Sessões interrompidas não alteram agendamento nem pagamento automaticamente.
+      if (!incomplete && s.booking_id) {
+        const {error: bookingError} = await supabase.from('consultation_bookings').update({ status: 'completed' }).eq('id', s.booking_id)
+        if (bookingError) window.alert('A leitura foi encerrada, mas o agendamento não foi atualizado. Confira a agenda.')
+      }
+      nav('/historico/' + s.id)
+    } catch {
+      setStageError('Não foi possível confirmar o encerramento. Confira sua conexão e tente novamente.')
+    } finally {
+      setEnding(false)
     }
-    rtcRef.current?.notify('session-ended')
-    setTimeout(() => nav(`/historico/${s.id}`), 900)
   }
 
   const admitGuest = () => {
@@ -829,7 +844,7 @@ export default function HostRoomPage() {
               <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>
                 {isFull ? '🗗' : '⛶'}
               </button>
-              <button className="ctrl end" onClick={endSession} disabled={ending || !positions.length || !!nextPosition} title={nextPosition ? 'Ainda há cartas pendentes' : 'Encerrar consulta'}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
+              <button className="ctrl end" onClick={endSession} disabled={ending} title={nextPosition ? 'Encerrar como interrompida' : 'Encerrar consulta'}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
             </div>
           </div>
           <SessionChat open={chatOpen} side="host" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!guestAdmitted}/>

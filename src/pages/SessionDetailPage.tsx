@@ -133,7 +133,7 @@ export default function SessionDetailPage() {
             <h2>{s.reading_type_name} — sala {s.room_code}</h2>
             <p className="muted">{new Date(s.started_at).toLocaleString('pt-BR')}{s.ended_at ? ` → ${new Date(s.ended_at).toLocaleString('pt-BR')}` : ''}</p>
           </div>
-          <span className={`badge ${s.status === 'live' ? 'live' : 'done'}`}>{s.status === 'live' ? 'LIVE' : 'Concluída'}</span>
+          <span className={`badge ${s.status === 'live' ? 'live' : s.status === 'done' ? 'done' : 'off'}`}>{s.status === 'live' ? 'LIVE' : s.status === 'done' ? 'Concluída' : s.status === 'scheduled' ? 'Agendada' : 'Interrompida / cancelada'}</span>
           {s.status === 'live' && <Link className="btn sm" to={`/leitura/${s.id}`}>Abrir sala</Link>}
         </div>
         <div className="grid cols-2" style={{ marginTop: 16 }}>
