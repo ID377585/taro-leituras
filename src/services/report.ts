@@ -398,7 +398,7 @@ function mosaicBand(doc:jsPDF,x:number,y:number,w:number,h:number){
 
 function zodiacEmblem(doc:jsPDF,index:number,x:number,y:number,size:number){
  // Twelve original line emblems, built from paths instead of font glyphs.
- const paths:number[][][]=[
+ const paths:number[][][][]=[
  [[[-1,-.65],[-.6,-.9],[-.2,-.7],[0,.85]],[[1,-.65],[.6,-.9],[.2,-.7],[0,.85]]],
  [[[-.8,-.85],[-.55,-.35],[0,-.2],[.55,-.35],[.8,-.85]]],
  [[[-.75,-.7],[.75,-.7]],[[-.75,.7],[.75,.7]],[[-.4,-.7],[-.4,.7]],[[.4,-.7],[.4,.7]]],
