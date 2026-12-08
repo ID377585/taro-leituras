@@ -4,7 +4,7 @@ import { supabase, cardImageUrl } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
-import { openingText, cardNarration, closingText, defaultScriptConfig, type ScriptConfig } from '../services/readingText'
+import { openingText, cardNarration, closingText, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
@@ -178,22 +178,24 @@ export default function HostRoomPage() {
         getActiveScript().catch(() => ({ ...defaultScriptConfig })),
       ])
       if (cancel) return
-      const readingType = (t as ReadingType) ?? null
+      const baseType = (t as ReadingType) ?? null
+      const readingType: ReadingType | null = sessionRow.spread_card_count && sessionRow.spread_positions ? { ...(baseType ?? { id: sessionRow.reading_type_id ?? '', slug: '', name: sessionRow.reading_type_name, description: '', opening_text: '', active: false, sort: 0, price_cents: 0 }), card_count: sessionRow.spread_card_count, positions: sessionRow.spread_positions, duration_minutes: sessionRow.spread_duration_minutes ?? baseType?.duration_minutes ?? 50 } : baseType
+      const sessionConfig = sessionRow.spread_script_config ? normalizeScriptConfig(sessionRow.spread_script_config) : config
       const allCards = (cs as CardRow[]) ?? []
       const drawnRows = (dcs as SessionCardRow[]) ?? []
       setRt(readingType)
-      setScriptConfig(config)
+      setScriptConfig(sessionConfig)
       setCards(allCards)
       setDrawn(drawnRows)
 
       // teleprompter inicial: abertura + cartas já reveladas
       const cardMap = new Map(allCards.map(c => [c.id, c]))
-      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config)) }]
+      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, sessionConfig)) }]
       for (const dc of drawnRows) {
         const card = cardMap.get(dc.card_id)
         if (!card) continue
         const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
-        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, config)) })
+        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, sessionConfig)) })
       }
       setBlocks(init)
       setLoadedSessionId(sessionRow.id)
@@ -288,7 +290,7 @@ export default function HostRoomPage() {
   // O trigger NFC grava em session_cards; a sala apenas escuta, sem inserir
   // novamente. Reconciliamos tambem apos reconexao/foco para nao perder cartas.
   useEffect(() => {
-    if (!s?.id) return
+    if (!s?.id || loadedSessionId !== s.id) return
     let active = true
 
     const receiveNfcRow = (row: SessionCardRow) => {
@@ -336,7 +338,7 @@ export default function HostRoomPage() {
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)
     }
-  }, [s, cardById, positions, rt, scriptConfig])
+  }, [s, cardById, positions, rt, scriptConfig, loadedSessionId])
 
   useEffect(() => {
     const raw = rawStreamRef.current
@@ -661,6 +663,7 @@ export default function HostRoomPage() {
 
   const endSession = async () => {
     if (!s || ending) return
+    if (!positions.length || nextPosition) { setStageError('Complete todas as posições da tiragem antes de encerrar.'); return }
     if (!window.confirm('Encerrar a leitura? O guest link será desativado e o relatório final será gerado.')) return
     setEnding(true)
     // finaliza a gravação (se ativa) e baixa o vídeo automaticamente
@@ -818,7 +821,7 @@ export default function HostRoomPage() {
               <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>
                 {isFull ? '🗗' : '⛶'}
               </button>
-              <button className="ctrl end" onClick={endSession} disabled={ending}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
+              <button className="ctrl end" onClick={endSession} disabled={ending || !positions.length || !!nextPosition} title={nextPosition ? 'Ainda há cartas pendentes' : 'Encerrar consulta'}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
             </div>
           </div>
           <SessionChat open={chatOpen} side="host" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!guestAdmitted}/>
@@ -938,7 +941,8 @@ export default function HostRoomPage() {
           </div>
 
           <div className="card stack" style={{ padding: 18 }}>
-            <div className="kicker">Tiragem — {drawn.length}/{positions.length || '?'}</div>
+            <div className="kicker">Tiragem — {positions.filter(p=>drawn.some(d=>d.position===p.index)).length}/{positions.length || '?'}</div>
+            <p className="muted" role="status">{nextPosition ? "Aguardando carta "+nextPosition.index+" · "+positions.filter(p=>!drawn.some(d=>d.position===p.index)).length+" pendentes" : positions.length ? "Tiragem completa. Você já pode encerrar a leitura." : "Carregando modalidade…"}</p>
             <div className="spread-track">
               {positions.map(p => {
                 const dc = drawn.find(d => d.position === p.index)
@@ -951,7 +955,7 @@ export default function HostRoomPage() {
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600 }}>{p.name}</div>
                       <div className="muted" style={{ fontSize: 11.5 }}>
-                        {card ? <>{card.name}{dc!.is_reversed && <span className="rev"> • INVERTIDA</span>}</> : p.description}
+                        {card ? <>{card.name}{dc!.is_reversed && <span className="rev"> • INVERTIDA</span>}</> : <>Pendente · {p.description}</>}
                       </div>
                     </div>
                     {dc && <button className="btn ghost sm" style={{ padding: '3px 10px' }} title="Remover" onClick={() => removeCard(dc)}>✕</button>}

@@ -114,6 +114,10 @@ export interface SessionRow {
   scheduled_at: string | null
   reading_type_id: string | null
   reading_type_name: string
+  spread_card_count?: number | null
+  spread_positions?: ReadingPosition[] | null
+  spread_duration_minutes?: number | null
+  spread_script_config?: unknown
   status: SessionStatus
   room_code: string
   guest_token: string

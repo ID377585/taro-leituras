@@ -11,6 +11,11 @@ function parsePositions(text: string): ReadingPosition[] {
     return { index: i + 1, name: name || `Posição ${i + 1}`, description }
   })
 }
+function sizedPositions(text: string, count: number): ReadingPosition[] {
+  const parsed = parsePositions(text)
+  return Array.from({length:count},(_,i)=>parsed[i] ?? {index:i+1,name:'Carta '+(i+1),description:'Posição da tiragem'})
+}
+const countOptions = Array.from({length:15},(_,i)=>i+1)
 const moneyToCents = (value: string) => {
   const n = Number(value.replace(',', '.'))
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN
@@ -24,6 +29,9 @@ export default function ReadingTypesAdminPage() {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [posText, setPosText] = useState('')
+  const [count, setCount] = useState(3)
+  const [editCount, setEditCount] = useState(3)
+  const [editPositions, setEditPositions] = useState('')
   const [opening, setOpening] = useState('')
   const [duration, setDuration] = useState('60')
   const [price, setPrice] = useState('')
@@ -41,7 +49,7 @@ export default function ReadingTypesAdminPage() {
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
-    const positions = parsePositions(posText)
+    const positions = sizedPositions(posText,count)
     const cents = moneyToCents(price || '0')
     const minutes = Number(duration)
     if (!name.trim() || positions.length === 0 || !Number.isInteger(minutes) || minutes < 15 || minutes > 240 || !Number.isInteger(cents)) {
@@ -59,7 +67,7 @@ export default function ReadingTypesAdminPage() {
     setBusy(false)
     if (error) { setMsg('Erro: verifique se o nome/slug já existe e se os dados estão válidos.'); return }
     setMsg('Modalidade criada.')
-    setName(''); setDesc(''); setPosText(''); setOpening(''); setDuration('60'); setPrice('')
+    setName(''); setDesc(''); setPosText(''); setCount(3); setOpening(''); setDuration('60'); setPrice('')
     void load()
   }
 
@@ -71,6 +79,8 @@ export default function ReadingTypesAdminPage() {
   const startEdit = (t: ReadingType) => {
     setEditing(t)
     setEditName(t.name)
+    setEditCount(t.card_count)
+    setEditPositions(t.positions.map(p=>p.name+': '+p.description).join('\n'))
     setEditDesc(t.description)
     setEditDuration(String(t.duration_minutes || 60))
     setEditPrice(t.price_cents > 0 ? String((t.price_cents / 100).toFixed(2)).replace('.', ',') : '')
@@ -81,13 +91,15 @@ export default function ReadingTypesAdminPage() {
     if (!editing) return
     const cents = moneyToCents(editPrice || '0')
     const minutes = Number(editDuration)
-    if (!editName.trim() || !Number.isInteger(minutes) || minutes < 15 || minutes > 240 || !Number.isInteger(cents)) {
+    if (!editName.trim() || !Number.isInteger(editCount) || editCount<1 || editCount>15 || !Number.isInteger(minutes) || minutes < 15 || minutes > 240 || !Number.isInteger(cents)) {
       setMsg('Confira nome, duração e valor da modalidade.')
       return
     }
     setBusy(true)
     const { error } = await supabase.from('reading_types').update({
       name: editName.trim(),
+      card_count: editCount,
+      positions: sizedPositions(editPositions,editCount),
       description: editDesc.trim(),
       duration_minutes: minutes,
       price_cents: cents,
@@ -121,6 +133,8 @@ export default function ReadingTypesAdminPage() {
             <input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="Ex.: 150,00" />
           </label>
         </div>
+        <label className="field">Quantidade de cartas<select value={count} onChange={e=>setCount(Number(e.target.value))}>{countOptions.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        <p className="muted">As posições não preenchidas recebem nomes numerados automaticamente. O roteiro revisado segue a quantidade definida.</p>
         <label className="field">Posições (uma por linha — “Nome: descrição”)
           <textarea rows={6} value={posText} onChange={e => setPosText(e.target.value)}
             placeholder={'Situação: O coração da questão\nDesafio: O obstáculo ou suporte\nConselho: A direção recomendada'} />
@@ -146,7 +160,7 @@ export default function ReadingTypesAdminPage() {
                 <strong>{t.name}</strong>
                 <div className="muted" style={{ fontSize: 12 }}>{t.description}</div>
                 <div className="muted" style={{ fontSize: 11.5, marginTop: 5 }}>
-                  {t.duration_minutes || 60} min · {money(t.price_cents || 0)}
+                  {t.card_count} cartas · {t.duration_minutes || 60} min · {money(t.price_cents || 0)}
                 </div>
                 <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
                   {t.positions.map(p => p.name).join(' → ')}
@@ -183,6 +197,9 @@ export default function ReadingTypesAdminPage() {
               <input inputMode="decimal" value={editPrice} onChange={e => setEditPrice(e.target.value)} placeholder="0,00" />
             </label>
           </div>
+          <label className="field">Quantidade de cartas<select value={editCount} onChange={e=>setEditCount(Number(e.target.value))}>{countOptions.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+          <label className="field">Posições (uma por linha — Nome: descrição)<textarea rows={8} value={editPositions} onChange={e=>setEditPositions(e.target.value)} /></label>
+          <p className="muted">O roteiro revisado é distribuído pela quantidade escolhida. Mudanças valem para novas sessões.</p>
           <div><button className="btn gold" type="button" onClick={() => void saveEdit()} disabled={busy}>Salvar alterações</button></div>
         </div>
       </div>}
