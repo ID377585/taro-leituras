@@ -30,7 +30,11 @@ const money=(cents:number)=>cents>0
   :'Valor a confirmar'
 
 export default function ConsultationsAdminPage(){
- const {session}=useAuth()
+ const {session,profile}=useAuth()
+ const [owners,setOwners]=useState<{id:string;full_name:string}[]>([])
+ const [ownerFilter,setOwnerFilter]=useState('')
+ const owner=profile?.role==='admin' ? ownerFilter : session?.user.id||''
+ useEffect(()=>{if(profile?.role==='admin')void supabase.from('profiles').select('id,full_name').in('role',['admin','tarologist']).order('full_name').then(({data})=>setOwners(data??[]))},[profile?.id,profile?.role])
  const [types,setTypes]=useState<ReadingType[]>([])
  const [slots,setSlots]=useState<Slot[]>([])
  const [bookings,setBookings]=useState<Booking[]>([])
@@ -43,24 +47,26 @@ export default function ConsultationsAdminPage(){
  const [busy,setBusy]=useState(false)
 
  const load=async()=>{
+  const scope=owner
+  const typeQuery=supabase.from('reading_types').select('*').eq('active',true)
+  const slotQuery=supabase.from('consultation_slots').select('*')
+  const bookingQuery=supabase.from('consultation_bookings').select('id,slot_id,client_name,client_email,client_phone,status,payment_status,reading_type_id,client_question,client_context,session_id,shared_at,consultation_slots!inner(starts_at,practitioner_id),reading_types(name)')
+  const requestQuery=supabase.from('consultation_date_requests').select('id,client_name,client_email,client_phone,starts_at,duration_minutes,status,booking_id,reading_type_id,client_question,client_context,reading_types(name)')
+  const feedbackQuery=supabase.from('consultation_feedback').select('rating,comment,testimonial_consent,created_at,consultation_bookings!inner(consultation_slots!inner(practitioner_id))')
   const [t,a,b,c,f]=await Promise.all([
-   supabase.from('reading_types').select('*').eq('active',true).order('sort'),
-   supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(150),
-   supabase.from('consultation_bookings')
-    .select('id,slot_id,client_name,client_email,client_phone,status,payment_status,reading_type_id,client_question,client_context,session_id,shared_at,consultation_slots(starts_at),reading_types(name)')
-    .order('created_at',{ascending:false}).limit(150),
-   supabase.from('consultation_date_requests')
-    .select('id,client_name,client_email,client_phone,starts_at,duration_minutes,status,booking_id,reading_type_id,client_question,client_context,reading_types(name)')
-    .order('created_at',{ascending:false}).limit(150),
-   supabase.from('consultation_feedback').select('rating,comment,testimonial_consent,created_at').order('created_at',{ascending:false}).limit(100),
+   (scope?typeQuery.eq('practitioner_id',scope):typeQuery).order('sort'),
+   (scope?slotQuery.eq('practitioner_id',scope):slotQuery).order('starts_at',{ascending:true}).limit(150),
+   (scope?bookingQuery.eq('consultation_slots.practitioner_id',scope):bookingQuery).order('created_at',{ascending:false}).limit(150),
+   (scope?requestQuery.eq('practitioner_id',scope):requestQuery).order('created_at',{ascending:false}).limit(150),
+   (scope?feedbackQuery.eq('consultation_bookings.consultation_slots.practitioner_id',scope):feedbackQuery).order('created_at',{ascending:false}).limit(100),
   ])
-  if(t.error||a.error||b.error||c.error){
+  if(t.error||a.error||b.error||c.error||f.error){
    setMessage('Não foi possível carregar toda a central de atendimento.')
    return
   }
   const list=(t.data??[]) as ReadingType[]
   setTypes(list)
-  if(!readingTypeId&&list.length)setReadingTypeId(list[0].id)
+  setReadingTypeId(previous=>list.some(t=>t.id===previous)?previous:list[0]?.id||'')
   setSlots((a.data??[]) as Slot[])
   setBookings((b.data??[]) as unknown as Booking[])
   setCalendarRequests((c.data??[]) as unknown as CalendarRequest[])
@@ -74,7 +80,7 @@ export default function ConsultationsAdminPage(){
    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
    .subscribe()
   return()=>{void supabase.removeChannel(channel)}
- },[])
+ },[owner,profile?.id])
 
  const service=useMemo(()=>types.find(t=>t.id===readingTypeId)??null,[types,readingTypeId])
  const pendingCalendarRequests=calendarRequests.filter(r=>r.status==='requested')
@@ -85,12 +91,12 @@ export default function ConsultationsAdminPage(){
 
  const createSlot=async(e:FormEvent)=>{
   e.preventDefault()
-  if(!session?.user||!when||!service)return
+  if(!session?.user||!when||!service||service.practitioner_id!==(owner||session.user.id))return
   const start=new Date(when)
   if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return}
   setBusy(true);setMessage('')
   const {error}=await supabase.from('consultation_slots').insert({
-   practitioner_id:session.user.id,
+   practitioner_id:owner||session.user.id,
    starts_at:start.toISOString(),
    ends_at:new Date(start.getTime()+(service.duration_minutes||60)*60000).toISOString(),
    price_cents:service.price_cents||0,
@@ -152,6 +158,7 @@ export default function ConsultationsAdminPage(){
     </div>
     <Link className="btn ghost sm" to="/tipos-de-leitura">Configurar modalidades</Link>
    </div>
+   {profile?.role==='admin'&&<label className="field">Profissional responsável<select value={ownerFilter} onChange={e=>{setOwnerFilter(e.target.value);setTypes([]);setSlots([]);setBookings([]);setCalendarRequests([]);setFeedback([])}}><option value="">Todos os profissionais</option>{owners.map(p=><option key={p.id} value={p.id}>{p.full_name||'Profissional'}</option>)}</select></label>}
    {message&&<div className="alert info" role="status">{message}</div>}
    <form className="grid cols-3" onSubmit={createSlot}>
     <label className="field">Modalidade
@@ -166,7 +173,7 @@ export default function ConsultationsAdminPage(){
      <div className="l">Regra da modalidade</div>
      <div style={{fontWeight:700}}>{service?(service.duration_minutes||60)+' min · '+money(service.price_cents||0):'Selecione a modalidade'}</div>
     </div>
-    <button className="btn gold" disabled={busy||!when||!service}>Publicar horário</button>
+    <button className="btn gold" disabled={busy||!when||!service||service.practitioner_id!==(owner||session?.user.id)}>Publicar horário</button>
    </form>
   </section>
 
