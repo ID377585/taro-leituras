@@ -5,7 +5,7 @@ import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { useFullscreen } from '../hooks/useFullscreen'
 import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
 
-type Stage = 'checking' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
+type Stage = 'checking' | 'unavailable' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
 type GuestInfo = {
   reading_type: string
   client_first_name: string
@@ -32,6 +32,8 @@ export default function GuestRoomPage() {
   const [params] = useSearchParams()
   const token = params.get('t') ?? ''
   const [stage, setStage] = useState<Stage>('checking')
+  const [attempt, setAttempt] = useState(0)
+  const [accessMessage, setAccessMessage] = useState('')
   const [scheduledAt, setScheduledAt] = useState<string | null>(null)
   const [info, setInfo] = useState<GuestInfo | null>(null)
   const [micOn, setMicOn] = useState(true)
@@ -79,8 +81,16 @@ export default function GuestRoomPage() {
 
   useEffect(() => {
     if (!sessionId || !token) { setStage('invalid'); return }
-    supabase.rpc('get_guest_session', { p_session_id: sessionId, p_token: token }).then(({ data, error }) => {
-      if (error || !data) { setStage('invalid'); return }
+    let active = true
+    setStage('checking')
+    setAccessMessage('')
+    supabase.functions.invoke('guest-access', { body: { session_id: sessionId, token } }).then(({ data, error }) => {
+      if (!active) return
+      if (error || !data || data.reason === 'unavailable' || data.reason === 'rate_limited') {
+        setAccessMessage(data?.reason === 'rate_limited' ? 'Muitas tentativas recentes. Aguarde um minuto e tente novamente.' : 'Não foi possível verificar o convite agora. Confira a conexão e tente novamente.')
+        setStage('unavailable')
+        return
+      }
       if (data.scheduled_at) setScheduledAt(data.scheduled_at)
       if (!data.ok) {
         const reason = String(data.reason ?? '')
@@ -96,8 +106,9 @@ export default function GuestRoomPage() {
       }
       setInfo(data as GuestInfo)
       setStage('lobby')
-    })
-  }, [sessionId, token])
+    }).catch(() => { if (active) { setAccessMessage('Falha temporária de conexão. Tente novamente.'); setStage('unavailable') } })
+    return () => { active = false }
+  }, [sessionId, token, attempt])
 
   useEffect(() => () => {
     void rtcRef.current?.stop()
@@ -248,6 +259,14 @@ export default function GuestRoomPage() {
         <span>O atendimento começa em</span><strong>{formatRemaining(remaining)}</strong>
       </div>}
       <p className="muted">A sala libera automaticamente 30 minutos antes. Você pode deixar esta tela aberta.</p>
+    </div></div>
+  }
+
+  if (stage === 'unavailable') {
+    return <div className="login-wrap"><div className="card login-card stack">
+      <h2>Não foi possível verificar o convite</h2>
+      <p className="muted" role="alert">{accessMessage}</p>
+      <button className="btn gold" onClick={()=>setAttempt(n=>n+1)}>Tentar novamente</button>
     </div></div>
   }
 
