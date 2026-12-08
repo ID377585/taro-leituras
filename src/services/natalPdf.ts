@@ -92,7 +92,7 @@ function appendPersonalPortrait(chart:Natal,s:SessionRow,flow:PdfFlow){
    const topic:Record<string,string>={'Sol':'identidade e objetivos','Lua':'emoções e acolhimento','Vênus':'afeto e valores','Marte':'ação e iniciativa','Mercúrio':'diálogo e pensamento','Saturno':'limites e responsabilidade','Júpiter':'aprendizado e expansão'}
    aspects.forEach(a=>{
      const relation=a.name==='Conjunção'?'aproximar':a.name==='Trígono'||a.name==='Sextil'?'integrar':'equilibrar'
-     line(a.first+' — '+a.name+' — '+a.second,true,10)
+     flow.ensure(22);line(a.first+' — '+a.name+' — '+a.second,true,10)
      line('Na tradição astrológica, este aspecto convida a '+relation+' '+topic[a.first]+' com '+topic[a.second]+'. Em que situação concreta essas duas dimensões aparecem juntas?')
    })
  }
@@ -132,6 +132,74 @@ function appendPersonalPortrait(chart:Natal,s:SessionRow,flow:PdfFlow){
  line('3. Que pequena ação concreta pode realizar, independentemente da astrologia?')
 }
 
+
+const zodiacOrder=['Áries','Touro','Gêmeos','Câncer','Leão','Virgem','Libra','Escorpião','Sagitário','Capricórnio','Aquário','Peixes']
+const elementNames=['Fogo','Terra','Ar','Água']
+const modalityNames=['Cardinal','Fixa','Mutável']
+const rulers=['Marte','Vênus','Mercúrio','Lua','Sol','Mercúrio','Vênus','Marte','Júpiter','Saturno','Saturno','Júpiter']
+const correspondences=[
+ ['Carneiro','vermelho e âmbar','cravo','jaspe','O carneiro é associado à iniciativa e ao começo de ciclos.'],
+ ['Touro','verde oliva e dourado','rosa','quartzo rosa','O touro evoca cultivo, matéria e perseverança.'],
+ ['Gêmeos','amarelo e azul claro','lavanda','ágata','Os gêmeos simbolizam diálogo e perspectivas complementares.'],
+ ['Caranguejo','prata e azul lunar','jasmim','pedra-da-lua','O caranguejo evoca proteção, casa e pertencimento.'],
+ ['Leão','dourado e âmbar','girassol','olho-de-tigre','O leão solar simboliza criação, presença e generosidade.'],
+ ['Espiga','oliva e ocre','camomila','amazonita','A espiga representa cultivo, discernimento e atenção.'],
+ ['Balança','azul claro e rosa','rosa','lápis-lazúli','A balança é um símbolo de justiça, escolhas e equilíbrio.'],
+ ['Escorpião','vinho e azul profundo','hibisco','obsidiana','O escorpião representa transformação e profundidade.'],
+ ['Arqueiro','âmbar e azul royal','íris','turquesa','O arqueiro aponta para horizontes, exploração e aprendizado.'],
+ ['Cabra marinha','ocre e grafite','violeta','ônix','A cabra marinha evoca a subida gradual e a responsabilidade.'],
+ ['Portador da água','azul celeste e prata','orquídea','ametista','O portador da água simboliza circulação de ideias e renovação.'],
+ ['Peixes','azul marinho e lavanda','lótus','água-marinha','Os peixes evocam imaginação, sensibilidade e movimento interior.']
+]
+export function manualAstro(s:SessionRow){
+ let chart:ReturnType<typeof natalChart>=null
+ try{chart=natalChart(s.client_birth_date,s.client_birth_details??{})}catch{/* no assumed birth time */}
+ if(!chart)return null
+ const sun=chart.planets.find(p=>p.name==='Sol')!
+ const index=zodiacOrder.indexOf(sun.sign)
+ const lunar=chart.planets.find(p=>p.name==='Lua')!
+ const venus=chart.planets.find(p=>p.name==='Vênus')!
+ const asc=chart.ascendant
+ const count=(names:string[],mod:number)=>names.map((label,i)=>({label,value:chart!.planets.filter(p=>zodiacOrder.indexOf(p.sign)%mod===i).length}))
+ return {sun:sun.sign,index,degree:sun.degree,lunar:lunar.sign,venus:venus.sign,asc:asc?.sign??null,element:elementNames[index%4],modality:modalityNames[index%3],ruler:rulers[index],chartRuler:asc?rulers[zodiacOrder.indexOf(asc.sign)]:null,correspondence:correspondences[index],elements:count(elementNames,4),modalities:count(modalityNames,3),essence:signProfiles[sun.sign].essence,lunarTheme:signProfiles[lunar.sign].emotion,ascTheme:asc?signProfiles[asc.sign].action:null,venusTheme:signProfiles[venus.sign].affection}
+}
+function appendZodiacEnrichment(doc:jsPDF,s:SessionRow,chart:Natal,flow:PdfFlow){
+ const data=manualAstro(s)
+ if(!data)return
+ const line=(v:string,b=false,size=10.5)=>flow.paragraph(v,b,size)
+ flow.y+=4;flow.heading('Elementos, modalidades e regências',24)
+ line('Contagem dos dez planetas natais, sem pesos adicionais. Não mede traços psicológicos; descreve a distribuição simbólica do mapa.')
+ const bars=(items:{label:string;value:number}[],colors:number[][])=>{
+   for(const [i,item] of items.entries()){
+     flow.ensure(9);const y=flow.y
+     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(24,24,30);doc.text(item.label,18,y)
+     doc.setFillColor(239,240,247);doc.roundedRect(53,y-3,112,4,1,1,'F')
+     const rgb=colors[i%colors.length];doc.setFillColor(rgb[0],rgb[1],rgb[2])
+     if(item.value)doc.rect(53,y-3,112*item.value/10,4,'F')
+     doc.text(item.value+'/10',169,y);flow.y+=8
+   }
+ }
+ bars(data.elements,[[200,145,61],[126,116,79],[90,140,201],[31,63,174]])
+ line('Fogo: iniciativa e expressão. Terra: estabilidade e prática. Ar: ideias e diálogo. Água: acolhimento e sensibilidade.')
+ bars(data.modalities,[[31,63,174],[166,135,76],[88,115,170]])
+ line('Cardinal: começar. Fixa: sustentar. Mutável: adaptar. Seu signo solar é '+data.modality.toLowerCase()+'.')
+ line('Regente solar tradicional: '+data.ruler+'. '+(data.chartRuler?'Regente tradicional do mapa: '+data.chartRuler+'.':'Regente do mapa indisponível sem Ascendente.'),true)
+ flow.heading('O simbolismo do seu signo',23)
+ line(data.sun+' — '+data.correspondence[0],true,13);line(data.correspondence[4])
+ line('Elemento: '+data.element+' | Modalidade: '+data.modality+' | Regente tradicional: '+data.ruler)
+ line('Decanato solar: '+(Math.floor(data.degree/10)+1)+'º (faixas de 10 graus do signo). É uma subdivisão simbólica, sem atribuição de acontecimentos.')
+ line('Correspondências decorativas da edição: '+data.correspondence[1]+'; flor: '+data.correspondence[2]+'; pedra: '+data.correspondence[3]+'. Associações culturais variam; não possuem efeito comprovado.')
+ const profile=signProfiles[data.sun],portrait=solarPortraits[data.sun]
+ for(const [title,body] of [['Pontos de luz',profile.strength],['Pontos de crescimento',profile.balance],['Amizades e comunicação',profile.action],['Família e pertencimento',profile.emotion],['Relacionamentos',portrait.bond],['Trabalho e realização',portrait.work],['Valores e recursos',profile.affection],['Propósito e espiritualidade',portrait.daily]]){
+   flow.ensure(18);line(title,true,11);line(body.charAt(0).toUpperCase()+body.slice(1)+(body.endsWith('.')?'':'.'))
+ }
+ if(chart.houses.length){
+   flow.heading('As doze áreas da sua vida',23)
+   const areas=['Identidade e iniciativa','Recursos e prioridades','Comunicação e aprendizado','Lar e pertencimento','Criatividade e lazer','Rotina e cuidado cotidiano','Parcerias e acordos','Limites e recursos compartilhados','Estudo e perspectivas','Projetos e direção profissional','Amizades e colaboração','Recolhimento e reflexão']
+   chart.houses.forEach(h=>{flow.ensure(17);line('Casa '+h.number+' — '+areas[h.number-1]+' | '+h.sign,true,10.5);line('Tema para reflexão: '+signProfiles[h.sign].essence+'. '+(chart.planets.filter(p=>Math.floor(((p.longitude-chart.ascendant!.longitude+360)%360)/30)+1===h.number).map(p=>p.name).join(', ')||'Sem planetas natais nesta casa')+'.',false,10)})
+ }
+}
+
 export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
  const pageW=doc.internal.pageSize.getWidth()
  const line=(value:string,bold=false,size=10.5)=>flow.paragraph(value,bold,size)
@@ -150,7 +218,7 @@ export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
  if(chart.midheaven)line('Meio do Céu: '+format(chart.midheaven),true)
  appendPillars(chart,line,flow)
  flow.y+=3
- flow.heading('Seu mapa em detalhes',12)
+ flow.heading('Seu mapa em detalhes',105)
  flow.y+=3
  flow.ensure(100)
  // Diagrama tropical orientado com 0 graus de Áries à esquerda.
@@ -217,6 +285,7 @@ export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
    chart.aspects.forEach(a=>line(a.first+' — '+a.name+' — '+a.second+' (orbe '+a.orb.toFixed(1).replace('.',',')+'°)',false,9.5))
  }
  flow.y+=3;line('Cálculos: Astronomy Engine v2.1.19 (MIT). O resultado depende da exatidão dos dados informados.')
+ appendZodiacEnrichment(doc,s,chart,flow)
  appendPersonalPortrait(chart,s,flow)
 }
 function format(p:{sign:string;degree:number;minute:number}){return p.sign+' '+p.degree+'° '+String(p.minute).padStart(2,'0')+"'"}
