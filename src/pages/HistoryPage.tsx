@@ -56,7 +56,7 @@ export default function HistoryPage() {
                 </div>
               </div>
               <span className={`badge ${s.status === 'live' ? 'live' : s.status === 'done' ? 'done' : 'off'}`}>
-                {s.status === 'live' ? 'LIVE' : s.status === 'done' ? 'Concluída' : 'Cancelada'}
+                {s.status === 'live' ? 'LIVE' : s.status === 'done' ? 'Concluída' : s.status === 'scheduled' ? 'Agendada' : 'Interrompida / cancelada'}
               </span>
             </div>
             <div className="grid cols-4" style={{ marginTop: 12 }}>
