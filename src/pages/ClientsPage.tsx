@@ -7,22 +7,70 @@ import type { ClientRow, SessionRow, Sex } from '../types'
 const fmt = (d: string | null) => (d ? new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('pt-BR') : '—')
 const onlyDigits = (v: string) => v.replace(/\D/g, '')
 
+type ClientDetail = ClientRow & { phone_secondary?: string; interest_topics?: string[] }
+type ClientPhoto = { id: string; slot: number; image_data: string }
+const topics = ['Amor e relacionamentos', 'Casamento', 'Reconciliação', 'Família', 'Trabalho e carreira', 'Finanças', 'Espiritualidade', 'Autoconhecimento', 'Estudos', 'Amizades', 'Decisões e caminhos', 'Processos e questões jurídicas', 'Outros']
+
+async function compressPhoto(file: File): Promise<string> {
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error('Selecione JPG, PNG ou WebP de até 10 MB.')
+  const bitmap = await createImageBitmap(file)
+  try {
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Não foi possível processar a foto.')
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.82, 0.65, 0.48, 0.3]) {
+      const result = canvas.toDataURL('image/jpeg', quality)
+      if (result.length <= 700000) return result
+    }
+    throw new Error('Foto muito grande mesmo após compressão.')
+  } finally { bitmap.close() }
+}
+
 export default function ClientsPage() {
-  const [clients, setClients] = useState<ClientRow[]>([])
+  const [clients, setClients] = useState<ClientDetail[]>([])
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState<ClientRow | null>(null)
+  const [sel, setSel] = useState<ClientDetail | null>(null)
   const [selSessions, setSelSessions] = useState<SessionRow[]>([])
   const [creating, setCreating] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [counts, setCounts] = useState<Record<string, number> | null>(null)
+  const [photos, setPhotos] = useState<ClientPhoto[]>([])
+  const [photoReady, setPhotoReady] = useState(false)
+  const [photoConsent, setPhotoConsent] = useState(false)
+  const [personText, setPersonText] = useState('')
 
-  const load = () => supabase.from('clients').select('*').order('full_name')
-    .then(({ data }) => setClients((data as ClientRow[]) ?? []))
+  const load = async () => {
+    const { data, error } = await supabase.from('clients').select('*').order('full_name')
+    if (error) { setError('Não foi possível carregar clientes.'); return }
+    setClients((data ?? []) as ClientDetail[])
+    const totals: Record<string, number> = {}
+    setCounts(null)
+    for (let offset = 0; ; offset += 500) {
+      const result = await supabase.from('sessions').select('id,client_id').eq('status','done').not('client_id','is',null).order('id').range(offset,offset+499)
+      if (result.error) { setError('Não foi possível consultar o total de leituras.'); return }
+      const rows = result.data ?? []
+      for (const row of rows) if (row.client_id) totals[row.client_id] = (totals[row.client_id] ?? 0) + 1
+      if (rows.length < 500) break
+    }
+    setCounts(totals)
+  }
   useEffect(() => { void load() }, [])
 
   useEffect(() => {
-    if (!sel?.id) { setSelSessions([]); return }
+    let ignore = false
+    setSelSessions([]); setPhotos([]); setPhotoReady(false); setPhotoConsent(false)
+    if (!sel?.id) return
     supabase.from('sessions').select('*').eq('client_id', sel.id).order('created_at', { ascending: false })
-      .then(({ data }) => setSelSessions((data as SessionRow[]) ?? []))
+      .then(({ data, error }) => { if (!ignore) { if (error) setError('Não foi possível carregar leituras.'); else setSelSessions((data as SessionRow[]) ?? []) } })
+    supabase.from('client_photos').select('id,slot,image_data').eq('client_id',sel.id).order('slot')
+      .then(({data,error}) => { if (!ignore) { if(error) setError('Não foi possível carregar fotos.'); else { setPhotos((data ?? []) as ClientPhoto[]); setPhotoReady(true) } } })
+    return () => { ignore = true }
   }, [sel?.id])
 
   const filtered = useMemo(() => {
@@ -30,42 +78,84 @@ export default function ClientsPage() {
     if (!t) return clients
     return clients.filter(c =>
       c.full_name.toLowerCase().includes(t) ||
-      c.phone.includes(t) ||
+      c.phone.includes(t) || (c.phone_secondary ?? '').includes(t) ||
       c.email.toLowerCase().includes(t) ||
-      c.interest_names.join(' ').toLowerCase().includes(t))
+      c.interest_names.join(' ').toLowerCase().includes(t) || (c.interest_topics ?? []).join(' ').toLowerCase().includes(t))
   }, [clients, q])
 
   const openNew = () => {
-    setCreating(true)
+    setCreating(true); setError(''); setPersonText('')
     setSel({
       id: '', created_by: '', full_name: '', birth_date: null, phone: '', address: '',
-      sex: 'feminino', email: '', interest_names: [], notes: '',
+      sex: 'nao_informado', email: '', interest_names: [], interest_topics: [], phone_secondary: '', notes: '',
       created_at: '', updated_at: '',
     })
   }
 
   const save = async () => {
     if (!sel || !sel.full_name.trim()) return
+    setBusy(true); setError('')
+    try {
     const payload = {
       full_name: sel.full_name.trim(),
       birth_date: sel.birth_date || null,
       phone: sel.phone.trim(),
+      phone_secondary: (sel.phone_secondary ?? '').trim(),
+      interest_topics: sel.interest_topics ?? [],
       address: sel.address.trim(),
       sex: sel.sex,
       email: sel.email.trim(),
-      interest_names: sel.interest_names,
+      interest_names: personText.split(',').map(s => s.trim()).filter(Boolean),
       notes: sel.notes,
       updated_at: new Date().toISOString(),
     }
     if (creating) {
       const { data: { user } } = await supabase.auth.getUser()
-      await supabase.from('clients').insert({ ...payload, created_by: user!.id })
+      if (!user) throw new Error('Sessão expirada.')
+      const { data, error } = await supabase.from('clients').insert({ ...payload, created_by: user.id }).select('*').single()
+      if (error) throw error
+      setSel(data as ClientDetail); setCreating(false)
     } else {
-      await supabase.from('clients').update(payload).eq('id', sel.id)
+      const { data, error } = await supabase.from('clients').update(payload).eq('id', sel.id).select('id').single()
+      if (error || !data) throw error ?? new Error('Registro indisponível.')
     }
     setSaved(true); setTimeout(() => setSaved(false), 2000)
-    setSel(null); setCreating(false)
+    if (!creating) setSel(null)
     void load()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar o cliente.') } finally { setBusy(false) }
+  }
+
+  const removeClient = async (client: ClientDetail) => {
+    if (!window.confirm('Excluir definitivamente a ficha de '+client.full_name+' e suas fotos? Leituras e agendamentos anteriores serão preservados separadamente e podem conter dados pessoais. Esta ação não pode ser desfeita.')) return
+    setBusy(true); setError('')
+    try {
+      const { data, error } = await supabase.from('clients').delete().eq('id',client.id).select('id').single()
+      if(error || !data) throw error ?? new Error('Registro não encontrado.')
+      if (sel?.id === client.id) setSel(null)
+      await load()
+    } catch { setError('Não foi possível excluir a ficha. Nenhum sucesso foi confirmado.') } finally { setBusy(false) }
+  }
+
+  const addPhoto = async (file: File) => {
+    if (!sel?.id || !photoConsent || !photoReady || busy) return
+    const slot = Array.from({length:8}, (_,i)=>i+1).find(n=>!photos.some(p=>p.slot===n))
+    if (!slot) { setError('Limite de 8 fotos por cliente.'); return }
+    setBusy(true); setError('')
+    try {
+      const image_data = await compressPhoto(file)
+      const {data,error}=await supabase.from('client_photos').insert({client_id:sel.id,slot,image_data}).select('id,slot,image_data').single()
+      if(error || !data) throw error ?? new Error('Não foi possível salvar a foto.')
+      setPhotos(previous=>[...previous,data as ClientPhoto])
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar a foto.') } finally {setBusy(false)}
+  }
+  const removePhoto = async (photo: ClientPhoto) => {
+    if (!sel?.id || !window.confirm('Excluir esta foto definitivamente?')) return
+    setBusy(true);setError('')
+    try {
+      const {data,error}=await supabase.from('client_photos').delete().eq('id',photo.id).eq('client_id',sel.id).select('id').single()
+      if(error || !data) throw error ?? new Error('Foto indisponível.')
+      setPhotos(previous=>previous.filter(p=>p.id!==photo.id))
+    } catch {setError('Não foi possível excluir a foto.')} finally {setBusy(false)}
   }
 
   return (
@@ -79,39 +169,42 @@ export default function ClientsPage() {
         <button className="btn gold" onClick={openNew}>+ Cadastrar cliente</button>
       </div>
       <input placeholder="Buscar por nome, telefone, e-mail ou interesse…" value={q} onChange={e => setQ(e.target.value)} />
+      {error && !sel && <div role="alert" className="alert err">{error}</div>}
       {saved && <div className="alert ok">Cliente salvo!</div>}
       {filtered.length === 0 && <p className="muted">Nenhum cliente ainda — eles entram aqui automaticamente ao criar leituras.</p>}
-      <table className="tbl">
-        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th /></tr></thead>
+      <div style={{overflowX:'auto'}}><table className="tbl">
+        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
         <tbody>
           {filtered.map(c => (
             <tr key={c.id}>
               <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}</td>
-              <td>{c.phone || '—'}</td>
+              <td>{c.phone || '—'}{c.phone_secondary && <div className="muted">{c.phone_secondary}</div>}</td>
               <td>{fmt(c.birth_date)}</td>
               <td>{zodiacSign(c.birth_date) || '—'}</td>
-              <td className="muted" style={{ fontSize: 13 }}>{c.interest_names.join(', ') || '—'}</td>
+              <td className="muted" style={{ fontSize: 13 }}>{(c.interest_topics ?? []).join(', ') || '—'}{c.interest_names.length > 0 && <div className="muted">Pessoas: {c.interest_names.join(', ')}</div>}</td>
+              <td>{counts === null ? '—' : counts[c.id] ?? 0}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 {c.phone && (
                   <a className="btn ghost sm" style={{ marginRight: 6 }} target="_blank" rel="noreferrer"
                     href={`https://wa.me/55${onlyDigits(c.phone)}`}>WhatsApp</a>
                 )}
-                <button className="btn sm" onClick={() => { setCreating(false); setSel({ ...c }) }}>Abrir</button>
+                <button className="btn sm" onClick={() => { setCreating(false); setError(''); setPersonText(c.interest_names.join(', ')); setSel({ ...c }) }}>Abrir</button>
+                <button className="btn ghost sm" style={{marginLeft:6,color:'#a52b39'}} disabled={busy} onClick={()=>void removeClient(c)}>Excluir</button>
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
 
       {sel && (
-        <div className="modal-back" onClick={() => { setSel(null); setCreating(false) }}>
-          <div className="card modal stack" onClick={e => e.stopPropagation()}>
+        <div className="modal-back" style={{position:'fixed',inset:0,zIndex:1000,overflowY:'auto'}} onClick={() => { if(!busy) { setSel(null); setCreating(false) } }}>
+          <div className="card modal stack" style={{maxHeight:'90dvh',overflowY:'auto'}} onClick={e => e.stopPropagation()}>
             <div className="session-row">
               <div className="grow">
                 <div className="kicker">{creating ? 'Novo cliente' : 'Ficha do cliente'}</div>
                 <h2>{creating ? 'Cadastrar cliente' : sel.full_name}</h2>
               </div>
-              <button className="btn ghost sm" onClick={() => { setSel(null); setCreating(false) }}>Fechar</button>
+              <button className="btn ghost sm" disabled={busy} onClick={() => { setSel(null); setCreating(false) }}>Fechar</button>
             </div>
             <div className="grid cols-2">
               <label className="field">Nome completo *
@@ -119,6 +212,9 @@ export default function ClientsPage() {
               </label>
               <label className="field">Telefone
                 <input value={sel.phone} onChange={e => setSel({ ...sel, phone: e.target.value })} />
+              </label>
+              <label className="field">Telefone adicional
+                <input type="tel" value={sel.phone_secondary ?? ''} onChange={e => setSel({...sel, phone_secondary:e.target.value})} />
               </label>
               <label className="field">Nascimento
                 <input type="date" value={sel.birth_date ?? ''} onChange={e => setSel({ ...sel, birth_date: e.target.value || null })} />
@@ -141,17 +237,37 @@ export default function ClientsPage() {
               </label>
             </div>
             <label className="field">Pessoas de interesse (separadas por vírgula)
-              <input value={sel.interest_names.join(', ')}
-                onChange={e => setSel({ ...sel, interest_names: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />
+              <input value={personText} onChange={e => setPersonText(e.target.value)} />
             </label>
+            <fieldset style={{border:'1px solid #ddd',borderRadius:10,padding:12}}>
+              <legend>Interesses da consulta (selecione quantos desejar)</legend>
+              <div className="grid cols-2">
+              {Array.from(new Set([...topics,...(sel.interest_topics ?? [])])).map(topic => <label key={topic} style={{display:'flex',alignItems:'center',gap:8}}>
+                <input type="checkbox" style={{width:'auto'}} checked={(sel.interest_topics ?? []).includes(topic)} onChange={e=>setSel({...sel,interest_topics:e.target.checked?[...(sel.interest_topics ?? []),topic]:(sel.interest_topics ?? []).filter(t=>t!==topic)})} />{topic}
+              </label>)}
+              </div>
+            </fieldset>
             <label className="field">Anotações de pós-venda
               <textarea value={sel.notes} onChange={e => setSel({ ...sel, notes: e.target.value })}
                 placeholder="Preferências, retornos combinados, histórico de conversas…" />
             </label>
 
+            <div className="stack">
+              <h3>Fotos pessoais ({photos.length}/8)</h3>
+              <p className="muted">Fotos privadas para uso na leitura. Anexe somente imagens autorizadas pelo cliente.</p>
+              {creating ? <p className="muted">Salve a ficha antes de anexar fotos.</p> : <>
+                <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={photoConsent} onChange={e=>setPhotoConsent(e.target.checked)}/> Confirmo que tenho autorização para armazenar estas imagens.</label>
+                <input aria-label="Adicionar foto" type="file" accept="image/jpeg,image/png,image/webp" disabled={!photoConsent||!photoReady||busy||photos.length>=8} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void addPhoto(file)}} />
+                <div className="grid cols-2">{photos.map(photo=><div key={photo.id} className="stack">
+                  <img src={photo.image_data} alt="Foto pessoal anexada à ficha" style={{width:'100%',maxHeight:220,objectFit:'contain',borderRadius:8}} />
+                  <button className="btn ghost sm" disabled={busy} onClick={()=>void removePhoto(photo)}>Excluir foto</button>
+                </div>)}</div>
+              </>}
+            </div>
+            {error && <div role="alert" className="alert err">{error}</div>}
             {!creating && (
               <div className="stack">
-                <div className="kicker">Leituras deste cliente ({selSessions.length})</div>
+                <div className="kicker">Consultas concluídas ({counts === null ? '—' : counts[sel.id] ?? 0}) · Histórico ({selSessions.length})</div>
                 {selSessions.map(ss => (
                   <div key={ss.id} className="pos-chip filled">
                     <div style={{ flex: 1 }}>
@@ -165,7 +281,7 @@ export default function ClientsPage() {
               </div>
             )}
 
-            <div><button className="btn gold" onClick={save} disabled={!sel.full_name.trim()}>Salvar cliente</button></div>
+            <div><button className="btn gold" onClick={save} disabled={busy||!sel.full_name.trim()}>Salvar cliente</button></div>
           </div>
         </div>
       )}
