@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -35,7 +35,7 @@ export default function ConsultationsAdminPage(){
  const [ownerFilter,setOwnerFilter]=useState('')
  const owner=profile?.role==='admin' ? ownerFilter : session?.user.id||''
  useEffect(()=>{if(profile?.role==='admin')void supabase.from('profiles').select('id,full_name').in('role',['admin','tarologist']).order('full_name').then(({data})=>setOwners(data??[]))},[profile?.id,profile?.role])
- const [types,setTypes]=useState<ReadingType[]>([])
+ const [types,setTypes]=useState<(ReadingType & {practitioner_id:string})[]>([])
  const [slots,setSlots]=useState<Slot[]>([])
  const [bookings,setBookings]=useState<Booking[]>([])
  const [calendarRequests,setCalendarRequests]=useState<CalendarRequest[]>([])
@@ -46,7 +46,9 @@ export default function ConsultationsAdminPage(){
  const [message,setMessage]=useState('')
  const [busy,setBusy]=useState(false)
 
+ const requestSequence=useRef(0)
  const load=async()=>{
+  const sequence=++requestSequence.current
   const scope=owner
   const typeQuery=supabase.from('reading_types').select('*').eq('active',true)
   const slotQuery=supabase.from('consultation_slots').select('*')
@@ -60,11 +62,12 @@ export default function ConsultationsAdminPage(){
    (scope?requestQuery.eq('practitioner_id',scope):requestQuery).order('created_at',{ascending:false}).limit(150),
    (scope?feedbackQuery.eq('consultation_bookings.consultation_slots.practitioner_id',scope):feedbackQuery).order('created_at',{ascending:false}).limit(100),
   ])
+  if(sequence!==requestSequence.current)return
   if(t.error||a.error||b.error||c.error||f.error){
    setMessage('Não foi possível carregar toda a central de atendimento.')
    return
   }
-  const list=(t.data??[]) as ReadingType[]
+  const list=(t.data??[]) as (ReadingType & {practitioner_id:string})[]
   setTypes(list)
   setReadingTypeId(previous=>list.some(t=>t.id===previous)?previous:list[0]?.id||'')
   setSlots((a.data??[]) as Slot[])
@@ -79,7 +82,7 @@ export default function ConsultationsAdminPage(){
    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
    .subscribe()
-  return()=>{void supabase.removeChannel(channel)}
+  return()=>{requestSequence.current++;void supabase.removeChannel(channel)}
  },[owner,profile?.id])
 
  const service=useMemo(()=>types.find(t=>t.id===readingTypeId)??null,[types,readingTypeId])
@@ -109,9 +112,9 @@ export default function ConsultationsAdminPage(){
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
   setBusy(true);setMessage('')
-  const {error}=await supabase.from('consultation_bookings').update({status}).eq('id',b.id)
+  const {error,data}=await supabase.from('consultation_bookings').update({status}).eq('id',b.id).select('id').maybeSingle()
   setBusy(false)
-  if(error)setMessage('Não foi possível atualizar a reserva.')
+  if(error||!data)setMessage('Não foi possível atualizar a reserva.')
   else{
    setMessage(status==='confirmed'
     ?'Consulta confirmada. A sala segura e a ficha do cliente foram preparadas automaticamente.'
@@ -158,7 +161,7 @@ export default function ConsultationsAdminPage(){
     </div>
     <Link className="btn ghost sm" to="/tipos-de-leitura">Configurar modalidades</Link>
    </div>
-   {profile?.role==='admin'&&<label className="field">Profissional responsável<select value={ownerFilter} onChange={e=>{setOwnerFilter(e.target.value);setTypes([]);setSlots([]);setBookings([]);setCalendarRequests([]);setFeedback([])}}><option value="">Todos os profissionais</option>{owners.map(p=><option key={p.id} value={p.id}>{p.full_name||'Profissional'}</option>)}</select></label>}
+   {profile?.role==='admin'&&<label className="field">Profissional responsável<select value={ownerFilter} onChange={e=>{requestSequence.current++;setOwnerFilter(e.target.value);setTypes([]);setSlots([]);setBookings([]);setCalendarRequests([]);setFeedback([])}}><option value="">Todos os profissionais</option>{owners.map(p=><option key={p.id} value={p.id}>{p.full_name||'Profissional'}</option>)}</select></label>}
    {message&&<div className="alert info" role="status">{message}</div>}
    <form className="grid cols-3" onSubmit={createSlot}>
     <label className="field">Modalidade
