@@ -86,3 +86,42 @@ test('bookmark wiring and declared context remain in the host room',()=>{
   assert.match(host,/\.eq\('created_by', sessionRow\.created_by\)/)
   assert.doesNotMatch(guest,/declaredRelationships|readBookmark/)
 })
+
+test('script variants preserve all themes and respect symbolic context',()=>{
+  const base=engine.defaultScriptConfig
+  const config=engine.normalizeScriptConfig({opening_style:'acolhedor',card_style:'dialogo',closing_style:'pratico',theme_order:'familia',zodiac_enabled:false})
+  assert.equal(engine.orderedTopics(config)[0][0],'Família')
+  for(const order of ['standard','afetivo','familia','pratico']){
+    const cfg={...config,theme_order:order}
+    for(const count of [1,3,5,7,10,78]){
+      const all=Array.from({length:count},(_,i)=>engine.topicsForPosition(i+1,count,cfg)).flat()
+      assert.equal(new Set(all.map(t=>t[0])).size,26)
+      assert.equal(all.length,26)
+    }
+  }
+  const s={client_name:'Mariana Exemplo',client_birth_date:'1990-03-21'}
+  const card={name:'A Estrela',arcana:'maior',extra:{}}
+  assert.match(engine.openingText(s,'',3,50,base),/Áries/)
+  assert.doesNotMatch(engine.openingText(s,'',3,50,config),/Áries/)
+  assert.match(engine.openingText(s,'',3,50,config),/seja bem-vindo/)
+  assert.match(engine.cardNarration(s,card,false,null,3,50,config),/Qual associação/)
+  assert.match(engine.closingText(s,config),/pequeno passo/)
+  assert.deepEqual(engine.normalizeScriptConfig({opening_style:'free text',theme_order:'invalid'}),base)
+})
+test('library routes, history and host integration are restricted and wired',()=>{
+  const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8')
+  const layout=readFileSync(new URL('../src/components/Layout.tsx',import.meta.url),'utf8')
+  const host=readFileSync(new URL('../src/pages/HostRoomPage.tsx',import.meta.url),'utf8')
+  const report=readFileSync(new URL('../src/services/report.ts',import.meta.url),'utf8')
+  const library=readFileSync(new URL('../src/services/scriptLibrary.ts',import.meta.url),'utf8')
+  const admin=readFileSync(new URL('../src/pages/ScriptLibraryAdminPage.tsx',import.meta.url),'utf8')
+  assert.match(app,/path="\/biblioteca-de-roteiros" element=\{<AdminOnly>/)
+  assert.match(layout,/isAdmin && <><NavLink to="\/biblioteca-de-roteiros"/)
+  assert.match(host,/getActiveScript\(\)/)
+  assert.match(host,/buildSessionReport\(s, drawn, cardById, rt, scriptConfig\)/)
+  assert.match(report,/closingText\(s, config\)/)
+  assert.match(library,/\.insert\(normalizeScriptConfig\(config\)\)/)
+  assert.doesNotMatch(library,/\.update\(|\.delete\(/)
+  assert.match(admin,/Mariana Exemplo/)
+  assert.match(admin,/profile\?\.role !== 'admin'/)
+})

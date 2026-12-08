@@ -10,6 +10,7 @@ const HostRoomPage = lazy(() => import('./pages/HostRoomPage'))
 const GuestRoomPage = lazy(() => import('./pages/GuestRoomPage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
 const SessionDetailPage = lazy(() => import('./pages/SessionDetailPage'))
+const ScriptLibraryAdminPage = lazy(() => import('./pages/ScriptLibraryAdminPage'))
 const CardsAdminPage = lazy(() => import('./pages/CardsAdminPage'))
 const ClientsPage = lazy(() => import('./pages/ClientsPage'))
 const PlansPage = lazy(() => import('./pages/PlansPage'))
@@ -69,6 +70,7 @@ export default function App() {
           <Route path="/planos" element={<PlansPage />} />
           <Route path="/agendar" element={<SchedulePage />} />
           <Route path="/cartas" element={<CardsAdminPage />} />
+          <Route path="/biblioteca-de-roteiros" element={<AdminOnly><ScriptLibraryAdminPage /></AdminOnly>} />
           <Route path="/treinar-cartas" element={<TrainCardsPage />} />
           <Route path="/tipos-de-leitura" element={<ReadingTypesAdminPage />} />
           <Route path="/usuarios" element={<AdminOnly><UsersAdminPage /></AdminOnly>} />
