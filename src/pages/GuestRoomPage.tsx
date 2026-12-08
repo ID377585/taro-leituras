@@ -309,7 +309,7 @@ export default function GuestRoomPage() {
       <p className="muted fade-up d3">Sua leitura com <strong>{info?.practitioner_name || 'o profissional responsável'}</strong> foi encerrada. Espero que a experiência tenha trago clareza e novas perspectivas.</p>
       {reviewUrl && <div className="stack fade-up d5" style={{gap:8}}>
         <a ref={reviewLinkRef} className="btn gold" href={reviewUrl} rel="noreferrer" referrerPolicy="no-referrer">Avaliar meu atendimento</a>
-        {!reviewCanceled && <><p className="muted" role="status">Redirecionamento para o Google Maps em <strong>{reviewSeconds}s</strong>.</p><button className="btn ghost sm" onClick={()=>setReviewCanceled(true)}>Cancelar redirecionamento</button></>}
+        {!reviewCanceled && <><div role="status"><p className="muted">Redirecionamento para o Google Maps em segundos</p><strong style={{display:"block",fontSize:32,fontVariantNumeric:"tabular-nums"}}>{reviewSeconds}</strong></div><button className="btn ghost sm" onClick={()=>setReviewCanceled(true)} aria-label="Permanecer nesta página">Agora não</button></>}
       </div>}
       <p className="muted fade-up d6" style={{fontSize:12.5}}>Obrigado pela confiança.<br/><strong>Tarô Leituras</strong></p>
     </div></div>
