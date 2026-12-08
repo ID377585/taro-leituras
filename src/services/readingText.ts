@@ -54,7 +54,7 @@ export function zodiacTheme(date: string | null | undefined) {
   return { name: sign[0], theme: sign[1] }
 }
 
-const topics = [
+export const reflectionTopics = [
   ['Acolhimento', 'O que você gostaria de compreender melhor nesta consulta?'],
   ['Determinação', 'Qual objetivo está ao seu alcance agora, e qual depende de circunstâncias externas?'],
   ['Autoconhecimento', 'Que qualidade sua ajuda a enfrentar mudanças?'],
@@ -87,7 +87,7 @@ const topics = [
 export function topicsForPosition(index: number, cardCount: number) {
   const { count } = consultationBudget(cardCount)
   const i = Math.min(count, Math.max(1, Math.floor(index) || 1)) - 1
-  return topics.slice(Math.floor(i * topics.length / count), Math.floor((i + 1) * topics.length / count))
+  return reflectionTopics.slice(Math.floor(i * reflectionTopics.length / count), Math.floor((i + 1) * reflectionTopics.length / count))
 }
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -141,6 +141,12 @@ export function openingText(s: SessionRow, _opening: string, cardCount = 1, dura
   ].join('\n\n')
 }
 
+// Admin pode selecionar uma pergunta revisada; texto livre não entra no roteiro automático.
+export function approvedReflection(extra: CardRow['extra'] | null | undefined) {
+  const key = extra?.reflection_topic
+  return reflectionTopics.find(([label]) => label === key) ?? null
+}
+
 export function cardNarration(
   s: SessionRow,
   card: CardRow,
@@ -153,6 +159,8 @@ export function cardNarration(
   const theme = symbolicTheme(card, isReversed)
   const budget = consultationBudget(cardCount, duration)
   const questions = topicsForPosition(position?.index ?? 1, budget.count)
+  const additional = approvedReflection(card.extra)
+  const optionalQuestion = additional && !questions.some(([label]) => label === additional[0]) ? [additional] : []
   // Não inferir estados mentais de terceiros a partir de nomes, datas ou cartas.
   const namedContext = Boolean(s.second_person_name || s.interest_names?.length)
   return [
@@ -160,6 +168,7 @@ export function cardNarration(
     'Como símbolo, esta carta convida a refletir sobre ' + theme + '. O que, se houver algo, você reconhece nessa imagem ou nessa ideia?',
     namedContext ? 'Quando falarmos dos vínculos que você mencionou, vamos considerar apenas suas experiências relatadas e respeitar o que não sabemos sobre outras pessoas.' : 'Podemos relacionar esse símbolo à sua pergunta, se você desejar.',
     ...questions.map(([label, question]) => label + ' — ' + question),
+    ...optionalQuestion.map(([label, question]) => 'Reflexão complementar (opcional) — ' + label + ': ' + question),
     'Guia de diálogo: aproximadamente ' + budget.perCard.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' min nesta posição. Escute a resposta, peça exemplos concretos quando apropriado e deixe a pessoa decidir se quer aprofundar ou seguir.',
   ].join('\n\n')
 }
