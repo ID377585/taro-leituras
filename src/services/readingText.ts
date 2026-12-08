@@ -83,11 +83,49 @@ export const reflectionTopics = [
   ['Síntese', 'Que reflexão desta consulta você deseja levar consigo?'],
 ] as const
 
+export type ScriptConfig = {
+  opening_style: 'standard' | 'acolhedor'
+  card_style: 'standard' | 'dialogo'
+  closing_style: 'standard' | 'pratico'
+  theme_order: 'standard' | 'afetivo' | 'familia' | 'pratico'
+  zodiac_enabled: boolean
+}
+export const defaultScriptConfig: ScriptConfig = {
+  opening_style: 'standard', card_style: 'standard', closing_style: 'standard',
+  theme_order: 'standard', zodiac_enabled: true,
+}
+export function normalizeScriptConfig(input: unknown): ScriptConfig {
+  const v = input && typeof input === 'object' ? input as Partial<ScriptConfig> : {}
+  return {
+    opening_style: v.opening_style === 'acolhedor' ? 'acolhedor' : 'standard',
+    card_style: v.card_style === 'dialogo' ? 'dialogo' : 'standard',
+    closing_style: v.closing_style === 'pratico' ? 'pratico' : 'standard',
+    theme_order: v.theme_order === 'afetivo' || v.theme_order === 'familia' || v.theme_order === 'pratico' ? v.theme_order : 'standard',
+    zodiac_enabled: v.zodiac_enabled !== false,
+  }
+}
+
+const themePriority = {
+  standard: [],
+  afetivo: ['Vida amorosa', 'Necessidades afetivas', 'Vínculos', 'Reconciliação', 'Reciprocidade'],
+  familia: ['Família', 'Vínculos', 'Conflitos', 'Amizades', 'Proteção e autonomia'],
+  pratico: ['Determinação', 'Barreiras', 'Prosperidade', 'Finanças', 'Decisões'],
+} as const
+
+export function orderedTopics(config: ScriptConfig = defaultScriptConfig) {
+  const priority: readonly string[] = themePriority[normalizeScriptConfig(config).theme_order]
+  return [...reflectionTopics].sort((a,b) => {
+    const rank = (label: string) => { const i = priority.indexOf(label); return i < 0 ? priority.length : i }
+    return rank(a[0]) - rank(b[0])
+  })
+}
+
 // Particionamento estável: todos os temas aparecem uma vez numa tiragem completa.
-export function topicsForPosition(index: number, cardCount: number) {
+export function topicsForPosition(index: number, cardCount: number, config: ScriptConfig = defaultScriptConfig) {
   const { count } = consultationBudget(cardCount)
   const i = Math.min(count, Math.max(1, Math.floor(index) || 1)) - 1
-  return reflectionTopics.slice(Math.floor(i * reflectionTopics.length / count), Math.floor((i + 1) * reflectionTopics.length / count))
+  const topics = orderedTopics(config)
+  return topics.slice(Math.floor(i * topics.length / count), Math.floor((i + 1) * topics.length / count))
 }
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -129,13 +167,13 @@ export function symbolicTheme(card: CardRow, reversed: boolean): string {
   return reversed ? theme + ' — com atenção a possíveis tensões, limites e alternativas' : theme
 }
 
-export function openingText(s: SessionRow, _opening: string, cardCount = 1, duration = 50): string {
+export function openingText(s: SessionRow, _opening: string, cardCount = 1, duration = 50, config: ScriptConfig = defaultScriptConfig): string {
   const name = firstName(s.client_name) || 'você'
-  const sign = zodiacTheme(s.client_birth_date)
+  const sign = config.zodiac_enabled ? zodiacTheme(s.client_birth_date) : null
   const budget = consultationBudget(cardCount, duration)
   return [
     'Esta consulta utiliza o tarô como linguagem simbólica e exercício de reflexão. Não determina fatos, diagnósticos, sentimentos de terceiros nem resultados futuros. Você pode discordar, pular perguntas ou interromper a leitura.',
-    name + ', vamos explorar a questão que você trouxe, no seu ritmo. Sua história e o que você conhece da sua própria vida são mais importantes do que qualquer interpretação.',
+    config.opening_style === 'acolhedor' ? name + ', seja bem-vindo a este espaço de reflexão. Podemos conversar com calma, respeitando seu ritmo e o que você se sente à vontade para compartilhar.' : name + ', vamos explorar a questão que você trouxe, no seu ritmo. Sua história e o que você conhece da sua própria vida são mais importantes do que qualquer interpretação.',
     sign ? 'Na tradição astrológica, ' + sign.name + ' está associado a ' + sign.theme + '. Se essa referência fizer sentido para você, podemos refletir sobre ela; não é uma descrição comprovada da sua personalidade.' : 'Podemos começar conversando sobre suas prioridades e valores, sem presumir características pessoais.',
     'Guia de diálogo (não é texto para ler): reserve aproximadamente ' + Math.round(budget.opening) + ' minutos para acolhimento e contexto. Pergunte quais assuntos a pessoa deseja abordar e quais prefere deixar de fora.',
   ].join('\n\n')
@@ -154,18 +192,19 @@ export function cardNarration(
   position: ReadingPosition | null,
   cardCount = 1,
   duration = 50,
+  config: ScriptConfig = defaultScriptConfig,
 ): string {
   const head = (position ? 'Posição ' + position.index + ' — ' + position.name + ': ' : '') + '**' + card.name + '**' + (isReversed ? ' (invertida)' : '') + '.'
   const theme = symbolicTheme(card, isReversed)
   const budget = consultationBudget(cardCount, duration)
-  const questions = topicsForPosition(position?.index ?? 1, budget.count)
+  const questions = topicsForPosition(position?.index ?? 1, budget.count, config)
   const additional = approvedReflection(card.extra)
   const optionalQuestion = additional && !questions.some(([label]) => label === additional[0]) ? [additional] : []
   // Não inferir estados mentais de terceiros a partir de nomes, datas ou cartas.
   const namedContext = Boolean(s.second_person_name || s.interest_names?.length)
   return [
     head,
-    'Como símbolo, esta carta convida a refletir sobre ' + theme + '. O que, se houver algo, você reconhece nessa imagem ou nessa ideia?',
+    config.card_style === 'dialogo' ? 'Esta carta pode servir como símbolo de ' + theme + '. Qual associação você faz com essa imagem? O que faz sentido na sua experiência?' : 'Como símbolo, esta carta convida a refletir sobre ' + theme + '. O que, se houver algo, você reconhece nessa imagem ou nessa ideia?',
     namedContext ? 'Quando falarmos dos vínculos que você mencionou, vamos considerar apenas suas experiências relatadas e respeitar o que não sabemos sobre outras pessoas.' : 'Podemos relacionar esse símbolo à sua pergunta, se você desejar.',
     ...questions.map(([label, question]) => label + ' — ' + question),
     ...optionalQuestion.map(([label, question]) => 'Reflexão complementar (opcional) — ' + label + ': ' + question),
@@ -173,10 +212,10 @@ export function cardNarration(
   ].join('\n\n')
 }
 
-export function closingText(s: SessionRow): string {
+export function closingText(s: SessionRow, config: ScriptConfig = defaultScriptConfig): string {
   const name = firstName(s.client_name) || 'você'
   return [
-    name + ', chegamos à síntese da leitura. Quais ideias você considera úteis e quais não fazem sentido para a sua experiência?',
+    config.closing_style === 'pratico' ? name + ', que ideia útil você gostaria de levar consigo? Se desejar, escolha um pequeno passo que esteja sob seu controle e que respeite seus limites.' : name + ', chegamos à síntese da leitura. Quais ideias você considera úteis e quais não fazem sentido para a sua experiência?',
     'As cartas são um recurso simbólico. Você não precisa tomar decisões agora, pagar por intervenções ou agir por medo. Em relacionamentos, respeite o consentimento e a autonomia de todas as pessoas envolvidas.',
     'Se houver questões de saúde, jurídicas ou financeiras, busque orientação qualificada. Obrigado pela confiança. Desejo paz e clareza no seu caminho.',
   ].join('\n\n')
