@@ -27,7 +27,7 @@ export default function NewReadingPage() {
   const chooseClient=(id:string)=>{
     setSelectedClient(id)
     const client=existingClients.find(c=>c.id===id)
-    if(!client)return
+    if(!client){setClientName('');setClientBirth('');setBirthDetails({});setClientPhone('');setClientAddress('');setClientSex('nao_informado');setInterests('');return}
     setClientName(client.full_name);setClientBirth(client.birth_date??'');setBirthDetails(client.birth_details??{});setClientPhone(client.phone??'');setClientAddress(client.address??'');setClientSex(client.sex);setInterests((client.interest_names??[]).join(', '))
   }
   const [clientPhone, setClientPhone] = useState('')
@@ -75,16 +75,6 @@ export default function NewReadingPage() {
     const interestList = interests.split(',').map(s => s.trim()).filter(Boolean)
     let existing: { id: string; interest_names: string[]; address: string; birth_details?:BirthDetails; birth_date?:string|null } | null = null
     if(selectedClient){const {data}=await supabase.from('clients').select('id,interest_names,address,birth_details,birth_date').eq('created_by',userId).eq('id',selectedClient).maybeSingle();existing=data}
-    if (!existing && phone) {
-      const { data } = await supabase.from('clients').select('id,interest_names,address,birth_details,birth_date')
-        .eq('created_by', userId).eq('phone', phone).limit(1).maybeSingle()
-      existing = data
-    }
-    if (!existing) {
-      const { data } = await supabase.from('clients').select('id,interest_names,address,birth_details,birth_date')
-        .eq('created_by', userId).ilike('full_name', name).limit(1).maybeSingle()
-      existing = data
-    }
     const payload = {
       full_name: name,
       birth_date: clientBirth || existing?.birth_date || null,
@@ -96,10 +86,12 @@ export default function NewReadingPage() {
       updated_at: new Date().toISOString(),
     }
     if (existing) {
-      await supabase.from('clients').update(payload).eq('id', existing.id)
+      const {error}=await supabase.from('clients').update(payload).eq('id', existing.id).eq('created_by',userId)
+      if(error)throw error
       return existing.id
     }
-    const { data } = await supabase.from('clients').insert({ ...payload, created_by: userId }).select('id').single()
+    const { data,error } = await supabase.from('clients').insert({ ...payload, created_by: userId }).select('id').single()
+    if(error)throw error
     return data?.id ?? null
   }
 
