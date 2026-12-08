@@ -1,13 +1,6 @@
 import type { CardRow, ReadingPosition, SessionRow, Sex } from '../types'
 
-/**
- * Gerador de texto do teleprompter, personalizado por nome e gênero,
- * seguindo um modelo de narração profissional para leituras de Tarô.
- *
- * Se a carta tiver `script_text` cadastrado, ele tem prioridade e aceita os
- * marcadores: {{nome}}, {{nome2}}, {{interesse}}, além de blocos de gênero
- * [[texto masculino|texto feminino]] resolvidos pelo sexo do consulente.
- */
+/** Utilitários de texto. O roteiro automático usa somente interpretação simbólica e perguntas abertas. */
 
 const firstName = (full: string) => (full || '').trim().split(/\s+/)[0] || ''
 
@@ -29,16 +22,122 @@ export function applyTemplate(template: string, s: SessionRow): string {
   return out
 }
 
-export function openingText(s: SessionRow, opening: string): string {
-  const nome = firstName(s.client_name)
-  const g = (m: string, f: string) => genderWord(s.client_sex, m, f)
-  const alvo = s.second_person_name
-    ? ` Também vou olhar com atenção a energia de ${firstName(s.second_person_name)}, que você trouxe para esta leitura.`
-    : ''
+
+// A duração é um orçamento de diálogo, não uma promessa de tempo de leitura.
+export function consultationBudget(cardCount = 1, duration = 50) {
+  const minutes = Number.isFinite(duration) ? Math.min(60, Math.max(40, duration)) : 50
+  const count = Number.isFinite(cardCount) ? Math.max(1, Math.floor(cardCount)) : 1
+  return { minutes, count, opening: minutes * 0.2, perCard: minutes * 0.74 / count, closing: minutes * 0.06 }
+}
+
+const zodiac = [
+  ['Capricórnio', 'disciplina e prioridades', 19],
+  ['Aquário', 'autonomia e novas perspectivas', 18],
+  ['Peixes', 'imaginação e sensibilidade', 20],
+  ['Áries', 'iniciativa e coragem', 19],
+  ['Touro', 'estabilidade e limites', 20],
+  ['Gêmeos', 'diálogo e curiosidade', 20],
+  ['Câncer', 'acolhimento e pertencimento', 22],
+  ['Leão', 'expressão e confiança', 22],
+  ['Virgem', 'organização e cuidado', 22],
+  ['Libra', 'equilíbrio e reciprocidade', 22],
+  ['Escorpião', 'transformação e intensidade', 21],
+  ['Sagitário', 'liberdade e aprendizado', 21],
+] as const
+
+export function zodiacTheme(date: string | null | undefined) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const parsed = new Date(date + 'T00:00:00Z')
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null
+  const [, month, day] = date.split('-').map(Number)
+  const sign = zodiac[(day <= zodiac[month - 1][2] ? month - 1 : month) % 12]
+  return { name: sign[0], theme: sign[1] }
+}
+
+const topics = [
+  ['Acolhimento', 'O que você gostaria de compreender melhor nesta consulta?'],
+  ['Determinação', 'Qual objetivo está ao seu alcance agora, e qual depende de circunstâncias externas?'],
+  ['Autoconhecimento', 'Que qualidade sua ajuda a enfrentar mudanças?'],
+  ['Temperamento', 'Em quais situações você prefere agir, e em quais prefere esperar?'],
+  ['Prosperidade', 'Que conquista ou habilidade você gostaria de desenvolver?'],
+  ['Barreiras', 'Quais obstáculos concretos podem ser enfrentados por etapas?'],
+  ['Amizades', 'Que atitudes observáveis ajudam você a reconhecer uma amizade respeitosa?'],
+  ['Sentimentos', 'Como você descreveria o que está sentindo, com suas próprias palavras?'],
+  ['Vida amorosa', 'O que significa um relacionamento saudável para você?'],
+  ['Necessidades afetivas', 'Quais necessidades você gostaria de comunicar de forma clara?'],
+  ['Vínculos', 'Que experiências compartilhadas são relevantes para a sua pergunta?'],
+  ['Saudade', 'Como você distingue lembranças do que está acontecendo no presente?'],
+  ['Reconciliação', 'Que mudanças mútuas e consentidas seriam necessárias para uma eventual reaproximação?'],
+  ['Escolhas afetivas', 'Que critérios ajudam você a escolher sem abandonar seus limites?'],
+  ['Expectativas', 'Quais expectativas podem ser conversadas diretamente, sem presumir a intenção de ninguém?'],
+  ['Conflitos', 'Que diferença existe entre o que você observou e o que ainda não sabe?'],
+  ['Espiritualidade', 'Se a fé faz parte da sua vida, quais práticas lhe trazem conforto sem substituir outras formas de cuidado?'],
+  ['Bem-estar', 'Que apoio e hábitos de autocuidado você gostaria de buscar?'],
+  ['Passado', 'Que aprendizado do passado pode orientar uma decisão presente?'],
+  ['Finanças', 'Qual ação prática pode ajudar você a organizar suas prioridades financeiras?'],
+  ['Família', 'Quais limites e formas de diálogo seriam úteis nos vínculos familiares?'],
+  ['Proteção e autonomia', 'Como você pode proteger sua privacidade e respeitar a autonomia de outras pessoas?'],
+  ['Perspectivas', 'Que possibilidades você consegue considerar sem tratá-las como certezas?'],
+  ['Decisões', 'Qual passo pequeno e reversível faz sentido para você?'],
+  ['Reciprocidade', 'Como reconhecer disponibilidade mútua e respeitar uma eventual resposta negativa?'],
+  ['Síntese', 'Que reflexão desta consulta você deseja levar consigo?'],
+] as const
+
+// Particionamento estável: todos os temas aparecem uma vez numa tiragem completa.
+export function topicsForPosition(index: number, cardCount: number) {
+  const { count } = consultationBudget(cardCount)
+  const i = Math.min(count, Math.max(1, Math.floor(index) || 1)) - 1
+  return topics.slice(Math.floor(i * topics.length / count), Math.floor((i + 1) * topics.length / count))
+}
+
+const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const majorThemes: Record<string, string> = {
+  'louco': 'novos começos e liberdade', 'mago': 'iniciativa e recursos pessoais',
+  'sacerdotisa': 'intuição e pausa', 'papisa': 'intuição e pausa',
+  'imperatriz': 'criatividade e cuidado', 'imperador': 'estrutura e limites',
+  'hierofante': 'valores e aprendizado', 'papa': 'valores e aprendizado',
+  'enamorados': 'escolhas e reciprocidade', 'amantes': 'escolhas e reciprocidade',
+  'carro': 'direção e iniciativa', 'forca': 'coragem e autocontrole',
+  'eremita': 'introspecção e tempo', 'roda da fortuna': 'mudança e adaptação',
+  'justica': 'equilíbrio e responsabilidade', 'enforcado': 'pausa e novas perspectivas',
+  'pendurado': 'pausa e novas perspectivas', 'morte': 'fim de ciclos e transformação simbólica',
+  'temperanca': 'moderação e equilíbrio', 'diabo': 'apegos e autonomia',
+  'torre': 'mudanças e reconstrução', 'estrela': 'esperança e renovação',
+  'lua': 'incerteza e imaginação', 'sol': 'clareza e vitalidade',
+  'julgamento': 'reavaliação e aprendizado', 'mundo': 'integração e conclusão',
+}
+const suitThemes: Record<string, string> = {
+  copas: 'emoções e relações', cups: 'emoções e relações',
+  ouros: 'recursos e estabilidade', pentacles: 'recursos e estabilidade',
+  paus: 'iniciativa e criatividade', wands: 'iniciativa e criatividade',
+  espadas: 'comunicação e discernimento', swords: 'comunicação e discernimento',
+}
+const rankThemes: Record<number, string> = {
+  1: 'começos', 2: 'equilíbrio e alternativas', 3: 'desenvolvimento',
+  4: 'estrutura', 5: 'desafios', 6: 'ajustes e reciprocidade',
+  7: 'avaliação', 8: 'esforço e movimento', 9: 'maturação', 10: 'conclusão de ciclos',
+  11: 'curiosidade e aprendizado', 12: 'movimento e iniciativa',
+  13: 'cuidado e discernimento', 14: 'responsabilidade e liderança',
+}
+
+export function symbolicTheme(card: CardRow, reversed: boolean): string {
+  const name = normalize(card.name).replace(/^(o|a|os|as) /, '').trim()
+  const suit = normalize(card.suit || '')
+  const theme = card.arcana === 'maior'
+    ? majorThemes[name] || 'autoconhecimento e escolhas'
+    : [suitThemes[suit] || 'experiências e escolhas', rankThemes[card.number ?? 0]].filter(Boolean).join('; ')
+  return reversed ? theme + ' — com atenção a possíveis tensões, limites e alternativas' : theme
+}
+
+export function openingText(s: SessionRow, _opening: string, cardCount = 1, duration = 50): string {
+  const name = firstName(s.client_name) || 'você'
+  const sign = zodiacTheme(s.client_birth_date)
+  const budget = consultationBudget(cardCount, duration)
   return [
-    opening || 'Vamos abrir a sua leitura.',
-    `${nome}, ao abrir o tarô e me conectar com a sua energia, já sinto o campo se organizando ao seu redor. Você é ${g('um homem', 'uma mulher')} de energia forte, e as cartas vão falar diretamente com o seu momento.${alvo}`,
-    'Respire fundo comigo. A cada carta revelada, eu vou te mostrando o que o tarô traz de mais importante para você agora.',
+    'Esta consulta utiliza o tarô como linguagem simbólica e exercício de reflexão. Não determina fatos, diagnósticos, sentimentos de terceiros nem resultados futuros. Você pode discordar, pular perguntas ou interromper a leitura.',
+    name + ', vamos explorar a questão que você trouxe, no seu ritmo. Sua história e o que você conhece da sua própria vida são mais importantes do que qualquer interpretação.',
+    sign ? 'Na tradição astrológica, ' + sign.name + ' está associado a ' + sign.theme + '. Se essa referência fizer sentido para você, podemos refletir sobre ela; não é uma descrição comprovada da sua personalidade.' : 'Podemos começar conversando sobre suas prioridades e valores, sem presumir características pessoais.',
+    'Guia de diálogo (não é texto para ler): reserve aproximadamente ' + Math.round(budget.opening) + ' minutos para acolhimento e contexto. Pergunte quais assuntos a pessoa deseja abordar e quais prefere deixar de fora.',
   ].join('\n\n')
 }
 
@@ -47,44 +146,29 @@ export function cardNarration(
   card: CardRow,
   isReversed: boolean,
   position: ReadingPosition | null,
+  cardCount = 1,
+  duration = 50,
 ): string {
-  const nome = firstName(s.client_name)
-  const g = (m: string, f: string) => genderWord(s.client_sex, m, f)
-
-  if (card.script_text?.trim()) {
-    const body = applyTemplate(card.script_text, s)
-    const head = position ? `Posição ${position.index} — ${position.name}: **${card.name}**${isReversed ? ' (invertida)' : ''}.` : `**${card.name}**${isReversed ? ' (invertida)' : ''}.`
-    return `${head}\n\n${body}`
-  }
-
-  const main = isReversed ? card.shadow_long : card.light_long
-  const short = isReversed ? card.shadow_short : card.light_short
-  const posLine = position
-    ? `Na posição ${position.index} — ${position.name} (${position.description.toLowerCase()}) — revelou-se **${card.name}**${isReversed ? ', invertida' : ''}.`
-    : `Revelou-se **${card.name}**${isReversed ? ', invertida' : ''}.`
-
-  const loveTarget = s.second_person_name
-    ? `No amor, olhando para você e ${firstName(s.second_person_name)}, ${card.area_love.replace(card.name + ':', '').trim()}`
-    : `No amor, ${card.area_love.replace(card.name + ':', '').trim()}`
-
+  const head = (position ? 'Posição ' + position.index + ' — ' + position.name + ': ' : '') + '**' + card.name + '**' + (isReversed ? ' (invertida)' : '') + '.'
+  const theme = symbolicTheme(card, isReversed)
+  const budget = consultationBudget(cardCount, duration)
+  const questions = topicsForPosition(position?.index ?? 1, budget.count)
+  // Não inferir estados mentais de terceiros a partir de nomes, datas ou cartas.
+  const namedContext = Boolean(s.second_person_name || s.interest_names?.length)
   return [
-    posLine,
-    `${nome}, esta carta fala de ${short}. ${main}`,
-    `Vejo que você é ${g('um homem', 'uma mulher')} que sente isso de forma muito concreta neste momento. ${isReversed
-      ? 'Como a carta veio invertida, o tarô pede atenção redobrada: essa energia está em sombra e precisa ser trabalhada com consciência.'
-      : 'A carta veio em luz, e isso mostra que essa energia está a seu favor.'}`,
-    loveTarget,
-    `No trabalho e no dinheiro: ${card.area_career.replace(card.name + ':', '').trim()}`,
-    `Espiritualmente: ${card.area_spiritual.replace(card.name + ':', '').trim()}`,
+    head,
+    'Como símbolo, esta carta convida a refletir sobre ' + theme + '. O que, se houver algo, você reconhece nessa imagem ou nessa ideia?',
+    namedContext ? 'Quando falarmos dos vínculos que você mencionou, vamos considerar apenas suas experiências relatadas e respeitar o que não sabemos sobre outras pessoas.' : 'Podemos relacionar esse símbolo à sua pergunta, se você desejar.',
+    ...questions.map(([label, question]) => label + ' — ' + question),
+    'Guia de diálogo: aproximadamente ' + budget.perCard.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' min nesta posição. Escute a resposta, peça exemplos concretos quando apropriado e deixe a pessoa decidir se quer aprofundar ou seguir.',
   ].join('\n\n')
 }
 
 export function closingText(s: SessionRow): string {
-  const nome = firstName(s.client_name)
-  const g = (m: string, f: string) => genderWord(s.client_sex, m, f)
+  const name = firstName(s.client_name) || 'você'
   return [
-    `${nome}, encerrando a sua leitura: o tarô mostrou o retrato fiel do seu momento. Você é ${g('um homem forte e protegido', 'uma mulher forte e protegida')} espiritualmente, e as cartas apontaram tanto os caminhos abertos quanto os pontos que pedem cuidado.`,
-    'Guarde o que foi dito, observe os sinais que vão se repetir nos próximos dias, e lembre-se: proteja sua energia, seus planos e sua paz.',
-    'Gratidão por confiar no meu trabalho. Axé e luz no seu caminho. 🙏',
+    name + ', chegamos à síntese da leitura. Quais ideias você considera úteis e quais não fazem sentido para a sua experiência?',
+    'As cartas são um recurso simbólico. Você não precisa tomar decisões agora, pagar por intervenções ou agir por medo. Em relacionamentos, respeite o consentimento e a autonomia de todas as pessoas envolvidas.',
+    'Se houver questões de saúde, jurídicas ou financeiras, busque orientação qualificada. Obrigado pela confiança. Desejo paz e clareza no seu caminho.',
   ].join('\n\n')
 }
