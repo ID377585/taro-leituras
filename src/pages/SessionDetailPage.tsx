@@ -19,6 +19,9 @@ export default function SessionDetailPage() {
   const [birthDetails,setBirthDetails]=useState<BirthDetails>({})
   const [birthBusy,setBirthBusy]=useState(false)
   const [birthMsg,setBirthMsg]=useState('')
+  const [professionalName, setProfessionalName] = useState('')
+  const [professionalPhone, setProfessionalPhone] = useState('')
+  const [professionalReady, setProfessionalReady] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [sharedSummary, setSharedSummary] = useState('')
@@ -49,6 +52,22 @@ export default function SessionDetailPage() {
     supabase.from('cards').select('*').order('id')
       .then(({ data }) => setCards((data as CardRow[]) ?? []))
   }, [sessionId])
+
+  // Read only the session owner's profile, never the client's phone.
+  useEffect(() => {
+    let active = true
+    setProfessionalName(''); setProfessionalPhone(''); setProfessionalReady(false)
+    if (!s?.created_by) return
+    const owner = s.created_by
+    void (async () => {
+      try {
+        const { data } = await supabase.from('profiles').select('full_name').eq('id', owner).maybeSingle()
+        if (!active) return
+        setProfessionalName(data?.full_name ?? '')
+      } finally { if (active) setProfessionalReady(true) }
+    })().catch(() => { if (active) setProfessionalReady(true) })
+    return () => { active = false }
+  }, [s?.created_by, sessionId])
 
   const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
   const report = useMemo(() => {
@@ -84,7 +103,7 @@ export default function SessionDetailPage() {
     setPdfBusy(true)
     setPdfError(null)
     try {
-      await exportReportPdf(s, report, reportCards)
+      await exportReportPdf(s, report, reportCards, { name: professionalName, phone: professionalPhone })
     } catch {
       setPdfError('Não foi possível gerar o PDF. Tente novamente.')
     } finally {
@@ -236,13 +255,18 @@ export default function SessionDetailPage() {
           <button className="btn gold" onClick={async () => { setCopied(await copyToClipboard(report)); setTimeout(() => setCopied(false), 2500) }}>
             {copied ? '✓ Copiado!' : '📋 Copiar todo o texto'}
           </button>
-          <button className="btn" onClick={handleExportPdf} disabled={pdfBusy}>
+          <button className="btn" onClick={handleExportPdf} disabled={pdfBusy || !professionalReady}>
             {pdfBusy ? 'Gerando PDF…' : '⬇ Exportar PDF'}
           </button>
           <button className="btn ghost" onClick={sendWhatsApp} disabled={waSending || !s.client_phone}>
             {waSending ? 'Enviando…' : '💬 Enviar por WhatsApp'}
           </button>
         </div>
+        <div className="grid cols-2">
+          <label className="field">Nome do tarólogo no PDF<input value={professionalName} maxLength={100} onChange={e=>setProfessionalName(e.target.value)} placeholder="Nome profissional" /></label>
+          <label className="field">Telefone profissional no PDF<input type="tel" value={professionalPhone} maxLength={40} onChange={e=>setProfessionalPhone(e.target.value)} placeholder="DDD + número profissional" /></label>
+        </div>
+        <p className="muted" style={{fontSize:12}}>Confira os dados de assinatura antes de exportar. O telefone do consulente nunca é utilizado como contato profissional.</p>
         {pdfError && <div className="alert err" role="alert">{pdfError}</div>}
         {waMsg && <div className={`alert ${waMsg.startsWith('✓') ? 'ok' : 'info'}`}>{waMsg}</div>}
         <pre className="report-pre">{report}</pre>

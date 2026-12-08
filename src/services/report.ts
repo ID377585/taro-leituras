@@ -173,127 +173,194 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export async function exportReportPdf(s: SessionRow, reportText: string, cards: ReportCard[] = []) {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const pageW = doc.internal.pageSize.getWidth()
-  const pageH = doc.internal.pageSize.getHeight()
-  const margin = 18
-  const maxW = pageW - margin * 2
+export interface ReportProfessional {
+  name?: string
+  phone?: string
+}
 
-  // Cabeçalho com identidade
-  doc.setFillColor(23, 120, 108)
-  doc.rect(0, 0, pageW, 26, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('times', 'bold')
-  doc.setFontSize(16)
-  doc.text('Tarô Leituras', margin, 11)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
-  doc.setTextColor(252, 245, 208)
-  doc.text('+20 anos iluminando caminhos  •  Tarô do Amor  •  São Paulo & Online', margin, 18)
+export interface PdfFlow {
+  y: number
+  ensure: (height: number) => void
+  heading: (text: string, reserve?: number) => void
+  paragraph: (text: string, bold?: boolean, size?: number) => void
+}
 
-  let y = 36
+const ink = [38, 49, 44] as const
+const green = [24, 61, 53] as const
+const gold = [166, 135, 76] as const
 
-  // ---------- grade com as imagens das cartas reveladas ----------
-  if (cards.length) {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setTextColor(23, 120, 108)
-    doc.text('CARTAS REVELADAS NESTA LEITURA', margin, y)
-    y += 7
-
-    const cellW = 30
-    const cellImgH = 34
-    const cellH = cellImgH + 12
-    const gap = 6
-    const perRow = Math.max(1, Math.floor((maxW + gap) / (cellW + gap)))
-
-    // busca todas as imagens em paralelo antes de desenhar
-    const loaded = await Promise.all(cards.map(c => loadCardImageForPdf(c.imageUrl)))
-
-    let col = 0
-    for (let i = 0; i < cards.length; i += 1) {
-      if (col === 0 && y + cellH > pageH - 18) { doc.addPage(); y = 20 }
-      const x = margin + col * (cellW + gap)
-      const img = loaded[i]
-      const card = cards[i]
-
-      if (img) {
-        const ratio = img.width / img.height
-        let w = cellW
-        let h = w / ratio
-        if (h > cellImgH) { h = cellImgH; w = h * ratio }
-        const ox = x + (cellW - w) / 2
-        try { doc.addImage(img.dataUrl, 'PNG', ox, y, w, h) } catch { /* segue sem a imagem, mostra só o texto */ }
-      } else {
-        doc.setDrawColor(220, 210, 170)
-        doc.rect(x, y, cellW, cellImgH)
-      }
-
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(7.2)
-      doc.setTextColor(29, 43, 42)
-      const label = doc.splitTextToSize(
-        `${card.position}. ${card.name}${card.isReversed ? ' (invertida)' : ''}`,
-        cellW + 2,
-      ) as string[]
-      let ly = y + cellImgH + 3.4
-      for (const ln of label.slice(0, 2)) {
-        doc.text(ln, x + cellW / 2, ly, { align: 'center' })
-        ly += 3.1
-      }
-
-      col += 1
-      if (col >= perRow) { col = 0; y += cellH + 4 }
-    }
-    if (col !== 0) y += cellH + 4
-    y += 3
-    doc.setDrawColor(230, 224, 200)
-    doc.line(margin, y, pageW - margin, y)
-    y += 7
+// Native vector artwork: no external requests or image assets.
+function celestial(doc: jsPDF, cx: number, cy: number, r: number, cover = false) {
+  if(cover) doc.setDrawColor(198,171,109); else doc.setDrawColor(232,224,208)
+  doc.setLineWidth(cover ? .28 : .18)
+  const p = (a: number, radius: number) => [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius] as const
+  for (const ratio of [1, .91, .73]) doc.circle(cx, cy, r * ratio)
+  for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24
+    const [x1,y1] = p(a,r*.91), [x2,y2] = p(a,r*(i%4===0?1:.96))
+    doc.line(x1,y1,x2,y2)
   }
+  for (let i=0;i<12;i++) {
+    const a=i*Math.PI/6
+    const [x1,y1]=p(a,r*.22),[x2,y2]=p(a,r*.7)
+    doc.line(x1,y1,x2,y2)
+    const [x,y]=p(a+Math.PI/12,r*.82)
+    doc.line(x-1.3,y,x+1.3,y); doc.line(x,y-1.3,x,y+1.3)
+  }
+  doc.circle(cx,cy,r*.18)
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4
+    const [x1,y1]=p(a,r*.19),[x2,y2]=p(a,r*.29)
+    doc.line(x1,y1,x2,y2)
+  }
+}
+function tarotOutline(doc: jsPDF,x:number,y:number,w:number,h:number) {
+  doc.roundedRect(x,y,w,h,2,2)
+  doc.roundedRect(x+2,y+2,w-4,h-4,1,1)
+  celestial(doc,x+w/2,y+h/2,w*.32)
+}
 
-  doc.setTextColor(29, 43, 42)
-  doc.setFontSize(10.5)
-  const lineH = 5.2
-  const paragraphs = reportText.split('\n')
-  for (const p of paragraphs) {
-    const chunk = doc.splitTextToSize(p || ' ', maxW) as string[]
-    for (const ln of chunk) {
-      if (y > pageH - 18) {
-        doc.addPage()
-        y = 20
-      }
-      doc.text(ln, margin, y)
-      y += lineH
+export async function exportReportPdf(s: SessionRow, reportText: string, cards: ReportCard[] = [], professional: ReportProfessional = {}) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight()
+  const margin = 18, maxW = W-2*margin, top=29, bottom=H-27
+  const dateLabel=fmtDate(s.started_at)
+  const contactName=professional.name?.trim() || 'Tarólogo não informado'
+  const contactPhone=professional.phone?.trim() || 'Contato não informado'
+  const clip=(value:string,width:number)=>{
+    let v=value.replace(/[\r\n]+/g,' ').trim()
+    while(v.length>1 && doc.getTextWidth(v)>width) v=v.slice(0,-2)+'…'
+    return v
+  }
+  doc.setProperties({title:'Leitura de Tarô — '+s.client_name,subject:'Tarô, numerologia e mapa astral',creator:'Tarô Leituras'})
+  const drawPage=()=>{
+    doc.setFillColor(252,249,243);doc.rect(0,0,W,H,'F')
+    celestial(doc,W-21,H-48,31)
+    doc.setDrawColor(232,224,208)
+    tarotOutline(doc,7,33,18,30)
+    doc.setFillColor(...green);doc.rect(0,0,W,18,'F')
+    doc.setFont('times','bold');doc.setFontSize(12);doc.setTextColor(255,252,244)
+    doc.text('Tarô Leituras',margin,11)
+    doc.setFont('helvetica','normal');doc.setFontSize(9)
+    doc.text(dateLabel,W-margin,11,{align:'right'})
+    doc.setDrawColor(...gold);doc.setLineWidth(.35);doc.line(margin,21,W-margin,21)
+  }
+  // Dedicated cover.
+  doc.setFillColor(...green);doc.rect(0,0,W,H,'F')
+  doc.setDrawColor(...gold);doc.setLineWidth(.35);doc.rect(8,8,W-16,H-16);doc.rect(11,11,W-22,H-22)
+  celestial(doc,W/2,72,37,true)
+  doc.setTextColor(226,204,153);doc.setFont('helvetica','normal');doc.setFontSize(11)
+  doc.text('T A R Ô   L E I T U R A S',W/2,25,{align:'center'})
+  doc.setTextColor(255,250,237);doc.setFont('times','normal');doc.setFontSize(32)
+  doc.text('Sua leitura de tarô',W/2,127,{align:'center'})
+  doc.setFontSize(13);doc.setTextColor(226,204,153)
+  doc.text('TARÔ  /  NUMEROLOGIA  /  MAPA ASTRAL',W/2,140,{align:'center'})
+  doc.setDrawColor(...gold);doc.line(44,149,W-44,149)
+  doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,250,237)
+  const nameLines=doc.splitTextToSize(s.client_name || 'Consulente',W-48) as string[]
+  if(nameLines.length>3)doc.setFontSize(17)
+  const coverName=doc.splitTextToSize(s.client_name || 'Consulente',W-48) as string[]
+  doc.text(coverName.slice(0,4),W/2,162,{align:'center',lineHeightFactor:1.15})
+  const coverY=Math.max(191,165+coverName.slice(0,4).length*9)
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
+  doc.text(dateLabel,W/2,coverY,{align:'center'})
+  doc.setFontSize(11);doc.setTextColor(255,250,237)
+  doc.text(clip(contactName,maxW-12),W/2,coverY+9,{align:'center'})
+  doc.text(clip(contactPhone,maxW-12),W/2,coverY+16,{align:'center'})
+  doc.setFontSize(8);doc.text('DOCUMENTO PESSOAL E CONFIDENCIAL',W/2,H-32,{align:'center'})
+
+  doc.addPage();drawPage()
+  const flow:PdfFlow={
+    y:top,
+    ensure(height){if(this.y+height>bottom){doc.addPage();drawPage();this.y=top}},
+    heading(value,reserve=10){
+      this.ensure(13+reserve)
+      doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
+      const lines=doc.splitTextToSize(value,maxW) as string[]
+      this.ensure(lines.length*7+reserve+5)
+      doc.setTextColor(...green);doc.setFont('times','bold');doc.setFontSize(16)
+      for(const row of lines){doc.text(row,margin,this.y);this.y+=7}
+      doc.setDrawColor(...gold);doc.setLineWidth(.3);doc.line(margin,this.y-2,W-margin,this.y-2)
+      this.y+=4
+    },
+    paragraph(value,bold=false,size=10.5){
+      const setStyle=()=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);if(bold) doc.setTextColor(...green); else doc.setTextColor(...ink)}
+      setStyle()
+      const lines=doc.splitTextToSize(value,maxW) as string[]
+      const lh=size*.43
+      if(lines.length<=4)this.ensure(lines.length*lh+2)
+      for(const row of lines){this.ensure(lh+1);setStyle();doc.text(row,margin,this.y);this.y+=lh}
+      this.y+=1.8
     }
   }
-
-
-  const numerology = numerologySection(s)
-  if (numerology.length) {
-    doc.addPage()
-    y = 20
-    for (const [index, paragraph] of numerology.entries()) {
-      const heading = index === 0
-      doc.setFont('helvetica', heading ? 'bold' : 'normal')
-      doc.setFontSize(heading ? 14 : 10.5)
-      if (heading) doc.setTextColor(23, 120, 108)
-      else doc.setTextColor(29, 43, 42)
-      const chunk = doc.splitTextToSize(paragraph || ' ', maxW) as string[]
-      for (const line of chunk) {
-        if (y > pageH - 18) { doc.addPage(); y = 20 }
-        doc.text(line, margin, y)
-        y += heading ? 8 : lineH
-      }
+  flow.heading('01  /  Leitura de tarô')
+  if(cards.length){
+    flow.paragraph('Cartas reveladas nesta leitura',true)
+    const loaded=await Promise.all(cards.map(c=>loadCardImageForPdf(c.imageUrl)))
+    const perRow=5,gap=4,cellW=(maxW-gap*(perRow-1))/perRow,cellImgH=37
+    for(let i=0;i<cards.length;i+=perRow){
+      const row=cards.slice(i,i+perRow)
+      doc.setFont('helvetica','normal');doc.setFontSize(8)
+      const labels=row.map(c=>doc.splitTextToSize(c.position+'. '+c.name+(c.isReversed?' (invertida)':''),cellW-2) as string[])
+      const rowHeight=cellImgH+7+Math.max(...labels.map(l=>l.length))*3.5
+      flow.ensure(rowHeight)
+      const start=margin+(maxW-(row.length*cellW+(row.length-1)*gap))/2
+      row.forEach((c,j)=>{
+        const x=start+j*(cellW+gap),img=loaded[i+j]
+        doc.setDrawColor(...gold);doc.setLineWidth(.25)
+        if(img){
+          const h=Math.min(cellImgH,cellW*img.height/img.width),w=h*img.width/img.height
+          try{doc.addImage(img.dataUrl,'PNG',x+(cellW-w)/2,flow.y,w,h)}catch{tarotOutline(doc,x+3,flow.y,cellW-6,cellImgH)}
+        }else tarotOutline(doc,x+3,flow.y,cellW-6,cellImgH)
+        doc.setTextColor(...ink);doc.setFont('helvetica','normal');doc.setFontSize(8)
+        labels[j].forEach((line,k)=>doc.text(line,x+cellW/2,flow.y+cellImgH+4+k*3.5,{align:'center'}))
+      })
+      flow.y+=rowHeight
     }
   }
-
+  for(const raw of reportText.split('\n')){
+    const p=raw.trim()
+    if(!p || /^[-=]{4,}$/.test(p) || /^LEITURA DE TARÔ — TARÔ LEITURAS$/.test(p) || /^(Relatório profissional de atendimento|Documento gerado pela plataforma Tarô Leituras)$/.test(p))continue
+    if(p==='DADOS DO ATENDIMENTO'){flow.heading('Dados do atendimento',13);continue}
+    if(/^Posição\s+\d+/i.test(p)){flow.ensure(22);flow.paragraph(p,true,11.5);continue}
+    flow.paragraph(p,/^LEITURA INTERROMPIDA/i.test(p),p.startsWith('Guia de diálogo')?9:10.5)
+  }
+  const numerology=numerologySection(s)
+  if(numerology.length){
+    flow.y+=4
+    flow.heading('02  /  Numerologia personalizada',23)
+    for(const p of numerology.slice(1)){
+      if(!p.trim())continue
+      const number=p.match(/^(Número[^:]+):\s*(\d+)\s*—\s*(.+)$/)
+      if(number){
+        flow.ensure(19)
+        const y=flow.y
+        doc.setFillColor(240,234,220);doc.roundedRect(margin,y-4,16,13,2,2,'F')
+        doc.setFont('times','bold');doc.setFontSize(20);doc.setTextColor(...green);doc.text(number[2],margin+8,y+5,{align:'center'})
+        doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(number[1],margin+21,y)
+        doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...ink)
+        const lines=doc.splitTextToSize(number[3],maxW-21) as string[]
+        lines.forEach((line,i)=>doc.text(line,margin+21,y+4.5+i*4))
+        flow.y+=Math.max(17,8+lines.length*4)
+      }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p))
+    }
+  }
   const { appendNatalPdf } = await import('./natalPdf')
-  appendNatalPdf(doc,s)
+  flow.y+=4
+  appendNatalPdf(doc,s,flow)
 
-  const date = new Date(s.started_at).toISOString().slice(0, 10)
-  const person = (s.client_name || 'leitura').normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  doc.save(`leitura-taro-${date}-${person}.pdf`)
+  const total=doc.getNumberOfPages()
+  for(let i=1;i<=total;i++){
+    doc.setPage(i)
+    const cover=i===1
+    doc.setDrawColor(...gold);doc.setLineWidth(.25);doc.line(margin,H-23,W-margin,H-23)
+    if(cover) doc.setTextColor(226,204,153); else doc.setTextColor(...green);doc.setFont('helvetica','normal');doc.setFontSize(8)
+    doc.text(clip(contactName, maxW-38),margin,H-17)
+    doc.text(clip(contactPhone,maxW-38),margin,H-12)
+    doc.text(dateLabel,W-margin,H-17,{align:'right'})
+    doc.text(String(i).padStart(2,'0')+' / '+String(total).padStart(2,'0'),W-margin,H-12,{align:'right'})
+  }
+  const date=new Date(s.started_at).toISOString().slice(0,10)
+  const person=(s.client_name||'leitura').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+  doc.save('leitura-taro-'+date+'-'+person+'.pdf')
 }
