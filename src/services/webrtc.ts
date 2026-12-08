@@ -71,7 +71,8 @@ export class RtcSession {
     })
 
     this.channel.on('presence', { event: 'sync' }, () => {
-      const state = this.channel!.presenceState<{role: RtcRole}>()
+      if (this.closed || !this.channel) return
+      const state = this.channel.presenceState<{role: RtcRole}>()
       const nextPeer = Object.keys(state).find(k => k !== this.myId && state[k].some(p => p.role === (this.role === 'host' ? 'guest' : 'host'))) ?? null
       if (nextPeer === this.peerId) return
       if (this.peerPresent) this.resetPeer()
@@ -134,7 +135,9 @@ export class RtcSession {
 
   private buildPeer(iceRestart = false) {
     this.clearReconnectTimer()
-    this.pc?.close()
+    const previous = this.pc
+    this.pc = null
+    previous?.close()
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 })
     this.pc = pc
     this.makingOffer = false
@@ -161,6 +164,7 @@ export class RtcSession {
       }
     }
     pc.onnegotiationneeded = async () => {
+      if (this.pc !== pc || this.closed) return
       try {
         this.makingOffer = true
         if (iceRestart && pc.signalingState === 'stable') {
@@ -169,7 +173,7 @@ export class RtcSession {
         } else {
           await pc.setLocalDescription()
         }
-        this.send({ kind: 'sdp', description: pc.localDescription })
+        if (this.pc === pc && !this.closed) this.send({ kind: 'sdp', description: pc.localDescription })
       } catch { /* noop */ } finally {
         this.makingOffer = false
       }
@@ -243,10 +247,14 @@ export class RtcSession {
     this.closed = true
     this.clearReconnectTimer()
     try { this.send({ kind: 'bye' }) } catch { /* noop */ }
-    this.pc?.close()
+    const pc = this.pc
     this.pc = null
-    if (this.channel) await supabase.removeChannel(this.channel)
+    pc?.close()
+    this.peerPresent = false
+    this.peerId = null
+    const channel = this.channel
     this.channel = null
+    if (channel) await supabase.removeChannel(channel)
   }
 }
 
