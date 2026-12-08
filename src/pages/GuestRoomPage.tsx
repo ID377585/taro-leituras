@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
+import { googleReviewUrl } from '../services/googleReviewUrl'
 import { useFullscreen } from '../hooks/useFullscreen'
 import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
 
@@ -12,6 +13,7 @@ type GuestInfo = {
   room_code: string
   scheduled_at?: string | null
   practitioner_name?: string | null
+  review_url?: string | null
 }
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', {
@@ -32,6 +34,9 @@ export default function GuestRoomPage() {
   const [params] = useSearchParams()
   const token = params.get('t') ?? ''
   const [stage, setStage] = useState<Stage>('checking')
+  const [reviewSeconds, setReviewSeconds] = useState(10)
+  const [reviewCanceled, setReviewCanceled] = useState(false)
+  const reviewLinkRef = useRef<HTMLAnchorElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [accessMessage, setAccessMessage] = useState('')
   const [scheduledAt, setScheduledAt] = useState<string | null>(null)
@@ -110,6 +115,19 @@ export default function GuestRoomPage() {
     }).catch(() => { if (active) { setAccessMessage('Falha temporária de conexão. Tente novamente.'); setStage('unavailable') } })
     return () => { active = false }
   }, [sessionId, token, attempt])
+
+  const reviewUrl = stage === 'ended' ? googleReviewUrl(info?.review_url) : null
+  useEffect(() => {
+    if (!reviewUrl || reviewCanceled) return
+    setReviewSeconds(10)
+    const started = Date.now()
+    const timer = window.setInterval(()=>{
+      const left = Math.max(0,10-Math.floor((Date.now()-started)/1000))
+      setReviewSeconds(left)
+      if(left===0){window.clearInterval(timer);reviewLinkRef.current?.click()}
+    },200)
+    return ()=>window.clearInterval(timer)
+  },[reviewUrl,reviewCanceled])
 
   useEffect(() => () => {
     void rtcRef.current?.stop()
@@ -209,7 +227,8 @@ export default function GuestRoomPage() {
       rtc.onEvent('session-ended', () => {
         stream.getTracks().forEach(t => t.stop())
         void rtc.stop()
-        setStage('ended')
+        setInfo(prev=>prev ? {...prev,review_url:null} : null)
+        setAttempt(n=>n+1)
       })
       rtc.onEvent('cards-state', payload => {
         const cards = Array.isArray(payload?.cards) ? payload.cards : []
@@ -287,9 +306,11 @@ export default function GuestRoomPage() {
     return <div className="login-wrap"><div className="card login-card stack ended-card">
       <div className="fade-up d1" aria-hidden="true" style={{fontSize:42,lineHeight:1}}>✦</div>
       <h2 className="fade-up d2">Gratidão pela sua presença</h2>
-      <p className="muted fade-up d3">Sua leitura com <strong>{info?.practitioner_name || 'o profissional responsável'}</strong> foi encerrada. Esperamos que a experiência tenha trazido clareza e novas perspectivas.</p>
-      <p className="muted fade-up d4">Na área do consulente você pode acompanhar o resumo que for compartilhado, deixar sua avaliação e organizar uma próxima consulta.</p>
-      <div className="fade-up d5"><a className="btn gold" href="/consulente">Ir para minha área</a></div>
+      <p className="muted fade-up d3">Sua leitura com <strong>{info?.practitioner_name || 'o profissional responsável'}</strong> foi encerrada. Espero que a experiência tenha trago clareza e novas perspectivas.</p>
+      {reviewUrl && <div className="stack fade-up d5" style={{gap:8}}>
+        <a ref={reviewLinkRef} className="btn gold" href={reviewUrl} rel="noreferrer" referrerPolicy="no-referrer">Avaliar meu atendimento</a>
+        {!reviewCanceled && <><p className="muted" role="status">Redirecionamento para o Google Maps em <strong>{reviewSeconds}s</strong>.</p><button className="btn ghost sm" onClick={()=>setReviewCanceled(true)}>Cancelar redirecionamento</button></>}
+      </div>}
       <p className="muted fade-up d6" style={{fontSize:12.5}}>Obrigado pela confiança.<br/><strong>Tarô Leituras</strong></p>
     </div></div>
   }
