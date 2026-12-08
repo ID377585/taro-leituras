@@ -48,7 +48,7 @@ export function appendNatalPdf(doc:jsPDF,s:SessionRow,flow:PdfFlow){
    chart.houses.forEach(h=>line('Casa '+h.number+': '+format(h)))
  }
  if(chart.aspects.length){
-   y+=4;line('ASPECTOS PRINCIPAIS (orbe máximo de 6°)',true,12)
+   flow.y+=3;flow.ensure(19);line('ASPECTOS PRINCIPAIS (orbe máximo de 6°)',true,12)
    chart.aspects.forEach(a=>line(a.first+' — '+a.name+' — '+a.second+' (orbe '+a.orb.toFixed(1).replace('.',',')+'°)'))
  }
  flow.y+=3;line('Cálculos: Astronomy Engine v2.1.19 (MIT). O resultado depende da exatidão dos dados informados.')
