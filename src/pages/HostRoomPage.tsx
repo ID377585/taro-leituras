@@ -92,6 +92,9 @@ export default function HostRoomPage() {
   const [pending, setPending] = useState<PendingConfirmation | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [stageError, setStageError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [videoAttempt, setVideoAttempt] = useState(0)
   const [tpOn, setTpOn] = useState(true)
   const [tpFont, setTpFont] = useState(() => {
     const value = Number(window.localStorage.getItem('taro_tp_font'))
@@ -147,11 +150,13 @@ export default function HostRoomPage() {
   useEffect(() => {
     if (!sessionId) return
     setLoadedSessionId(null)
+    setLoadError(false)
     setDeclaredRelationships([])
     let cancel = false
     const load = async () => {
       const { data: sess } = await supabase.from('sessions').select('*').eq('id', sessionId).single()
-      if (cancel || !sess) return
+      if (cancel) return
+      if (!sess) { setLoadError(true); return }
       let sessionRow = sess as SessionRow
       if (sessionRow.status === 'scheduled') {
         const startedAt = new Date().toISOString()
@@ -213,9 +218,9 @@ export default function HostRoomPage() {
       recogRef.current = recog
       void recog.warmupTemplates()
     }
-    void load()
+    void load().catch(()=>{if(!cancel) setLoadError(true)})
     return () => { cancel = true }
-  }, [sessionId])
+  }, [sessionId, loadAttempt])
 
   // ---------- vídeo ----------
   useEffect(() => {
@@ -223,6 +228,7 @@ export default function HostRoomPage() {
     let disposed = false
     const boot = async () => {
       setStageError(null)
+      setPeerHere(false); setGuestAdmitted(false); setRemoteStream(null); setRtcState('connecting')
       try {
         const stream = await getCamera()
         if (disposed) { stream.getTracks().forEach(t => t.stop()); return }
@@ -233,12 +239,11 @@ export default function HostRoomPage() {
         const rtc = new RtcSession(`${s.id}:${s.guest_token.slice(0, 12)}`, 'host', {
           onRemoteStream: st => setRemoteStream(st),
           onPeerJoined: () => setPeerHere(true),
-          onPeerLeft: () => { setPeerHere(false); setGuestAdmitted(false) },
+          onPeerLeft: () => { setPeerHere(false); setGuestAdmitted(false); setRemoteStream(null); setRtcState('connecting') },
           onState: st => setRtcState(st),
         })
         rtcRef.current = rtc
-        await rtc.start(stream)
-        rtc.onEvent('guest-ready', () => setGuestAdmitted(false))
+        rtc.onEvent('guest-ready', () => setPeerHere(true))
         rtc.onEvent('guest-admitted-ack', () => setGuestAdmitted(true))
         rtc.onEvent('chat-message', payload => {
           if (payload?.from !== 'guest' || typeof payload?.text !== 'string') return
@@ -252,8 +257,10 @@ export default function HostRoomPage() {
           }])
           setChatOpen(true)
         })
+        await rtc.start(stream)
+        if (disposed) { await rtc.stop(); return }
       } catch {
-        if (!disposed) setStageError('Não foi possível acessar câmera/microfone. Verifique as permissões do navegador e tente recarregar a página.')
+        if (!disposed) { void rtcRef.current?.stop(); setStageError('Não foi possível conectar à sala. Confira câmera, microfone e conexão. Use Reconectar vídeo para tentar novamente.'); setRtcState('failed') }
       }
     }
     void boot()
@@ -268,7 +275,7 @@ export default function HostRoomPage() {
       if (scanTimerRef.current) window.clearInterval(scanTimerRef.current)
       if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current)
     }
-  }, [s?.id])
+  }, [s?.id, videoAttempt])
 
   // mobile: entra automaticamente em tela cheia ao abrir a sala
   const autoFsDone = useRef(false)
@@ -689,7 +696,6 @@ export default function HostRoomPage() {
   const admitGuest = () => {
     if (!peerHere) return
     rtcRef.current?.notify('admitted', { at: Date.now() })
-    setGuestAdmitted(true)
   }
 
   const sendChat = () => {
@@ -701,6 +707,7 @@ export default function HostRoomPage() {
     setChatDraft('')
   }
 
+  if (loadError) return <div className="login-wrap"><div className="card stack" role="alert"><h2>Não foi possível abrir a sala</h2><p>Confira sua conexão e tente novamente.</p><button className="btn gold" onClick={()=>setLoadAttempt(v=>v+1)}>Tentar novamente</button><button className="btn ghost" onClick={()=>nav('/')}>Voltar ao painel</button></div></div>
   if (!s) return <div className="login-wrap"><div className="muted">Abrindo sala…</div></div>
 
   const guestLink = `${window.location.origin}/sala/${s.id}?t=${s.guest_token}`
@@ -717,6 +724,7 @@ export default function HostRoomPage() {
         </div>
         <span className={`badge ${peerHere ? 'live' : 'off'}`}>{!peerHere ? 'Aguardando consulente' : guestAdmitted ? 'Consulente conectado' : 'Consulente na sala de espera'}</span>
         <span className="badge gold">{rtcState === 'connected' ? 'Vídeo conectado' : `Conexão: ${rtcState}`}</span>
+        <button className="btn ghost sm" onClick={()=>setVideoAttempt(v=>v+1)}>Reconectar vídeo</button>
         <button className="btn ghost sm" onClick={async () => { setLinkCopied(await copyToClipboard(guestLink)); setTimeout(() => setLinkCopied(false), 2000) }}>
           {linkCopied ? '✓ Copiado' : 'Copiar guest link'}
         </button>

@@ -39,6 +39,8 @@ export class RtcSession {
   private polite: boolean
   private myId = Math.random().toString(36).slice(2, 10)
   private peerPresent = false
+  private peerId: string | null = null
+  private eventHandlers = new Map<string, (payload: any) => void>()
   private closed = false
   private reconnectTimer: number | null = null
   private reconnectAttempts = 0
@@ -58,35 +60,59 @@ export class RtcSession {
       config: { broadcast: { self: false }, presence: { key: this.myId } },
     })
 
+    for (const [event, handler] of this.eventHandlers) {
+      this.channel.on('broadcast', { event }, ({ payload }) => {
+        if (payload?.senderRole === (this.role === 'host' ? 'guest' : 'host')) handler(payload)
+      })
+    }
     this.channel.on('broadcast', { event: 'signal' }, async ({ payload }) => {
-      if (!payload || payload.from === this.myId) return
+      if (!payload || payload.from === this.myId || payload.senderRole !== (this.role === 'host' ? 'guest' : 'host')) return
       try { await this.handleSignal(payload) } catch { /* segue o fluxo */ }
     })
 
     this.channel.on('presence', { event: 'sync' }, () => {
-      const others = Object.keys(this.channel!.presenceState()).filter(k => k !== this.myId)
-      const present = others.length > 0
-      if (present && !this.peerPresent) {
+      if (this.closed || !this.channel) return
+      const state = this.channel.presenceState<{role: RtcRole}>()
+      const nextPeer = Object.keys(state).find(k => k !== this.myId && state[k].some(p => p.role === (this.role === 'host' ? 'guest' : 'host'))) ?? null
+      if (nextPeer === this.peerId) return
+      if (this.peerPresent) this.resetPeer()
+      this.peerId = nextPeer
+      if (nextPeer) {
         this.peerPresent = true
         this.cb.onPeerJoined?.()
         if (this.role === 'host') this.buildPeer()
       }
-      if (!present && this.peerPresent) {
-        this.peerPresent = false
-        this.clearReconnectTimer()
-        this.pc?.close()
-        this.pc = null
-        this.cb.onPeerLeft?.()
-      }
+
     })
 
     await new Promise<void>((resolve, reject) => {
+      let initial = true
       this.channel!.subscribe(status => {
-        if (status === 'SUBSCRIBED') resolve()
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error('Falha na sinalização'))
+        if (this.closed) return
+        if (status === 'SUBSCRIBED') {
+          void this.channel!.track({ role: this.role, at: Date.now() }).then(result => {
+            if (result !== 'ok') { if (initial) reject(new Error('Falha na presença')); return }
+            initial = false
+            resolve()
+          }).catch(reject)
+        }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          if (initial) reject(new Error('Falha na sinalização'))
+          else { this.resetPeer(); this.cb.onState?.('disconnected') }
+        }
       })
     })
-    await this.channel.track({ role: this.role, at: Date.now() })
+  }
+
+  private resetPeer() {
+    const wasPresent = this.peerPresent
+    this.peerPresent = false
+    this.peerId = null
+    this.clearReconnectTimer()
+    const pc = this.pc
+    this.pc = null
+    pc?.close()
+    if (wasPresent) this.cb.onPeerLeft?.()
   }
 
   private clearReconnectTimer() {
@@ -109,7 +135,9 @@ export class RtcSession {
 
   private buildPeer(iceRestart = false) {
     this.clearReconnectTimer()
-    this.pc?.close()
+    const previous = this.pc
+    this.pc = null
+    previous?.close()
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 })
     this.pc = pc
     this.makingOffer = false
@@ -125,6 +153,7 @@ export class RtcSession {
       if (e.candidate) this.send({ kind: 'ice', candidate: e.candidate.toJSON() })
     }
     pc.onconnectionstatechange = () => {
+      if (this.pc !== pc || this.closed) return
       const state = pc.connectionState
       this.cb.onState?.(state)
       if (state === 'connected') {
@@ -135,6 +164,7 @@ export class RtcSession {
       }
     }
     pc.onnegotiationneeded = async () => {
+      if (this.pc !== pc || this.closed) return
       try {
         this.makingOffer = true
         if (iceRestart && pc.signalingState === 'stable') {
@@ -143,7 +173,7 @@ export class RtcSession {
         } else {
           await pc.setLocalDescription()
         }
-        this.send({ kind: 'sdp', description: pc.localDescription })
+        if (this.pc === pc && !this.closed) this.send({ kind: 'sdp', description: pc.localDescription })
       } catch { /* noop */ } finally {
         this.makingOffer = false
       }
@@ -180,20 +210,16 @@ export class RtcSession {
         if (!this.ignoreOffer) throw err
       }
     } else if (payload.kind === 'bye') {
-      this.clearReconnectTimer()
-      this.peerPresent = false
-      this.pc?.close()
-      this.pc = null
-      this.cb.onPeerLeft?.()
+      if (payload.from === this.peerId) this.resetPeer()
     }
   }
 
   private send(data: Record<string, unknown>) {
-    this.channel?.send({ type: 'broadcast', event: 'signal', payload: { ...data, from: this.myId } })
+    this.channel?.send({ type: 'broadcast', event: 'signal', payload: { ...data, from: this.myId, senderRole: this.role } })
   }
 
   notify(event: string, payload: Record<string, unknown> = {}) {
-    this.channel?.send({ type: 'broadcast', event, payload: { ...payload, from: this.myId } })
+    this.channel?.send({ type: 'broadcast', event, payload: { ...payload, senderRole: this.role } })
   }
 
   async replaceLocalStream(stream: MediaStream) {
@@ -213,17 +239,22 @@ export class RtcSession {
   }
 
   onEvent(event: string, handler: (payload: any) => void) {
-    this.channel?.on('broadcast', { event }, ({ payload }) => handler(payload))
+    if (this.channel) throw new Error('Register event handlers before start')
+    this.eventHandlers.set(event, handler)
   }
 
   async stop() {
     this.closed = true
     this.clearReconnectTimer()
     try { this.send({ kind: 'bye' }) } catch { /* noop */ }
-    this.pc?.close()
+    const pc = this.pc
     this.pc = null
-    if (this.channel) await supabase.removeChannel(this.channel)
+    pc?.close()
+    this.peerPresent = false
+    this.peerId = null
+    const channel = this.channel
     this.channel = null
+    if (channel) await supabase.removeChannel(channel)
   }
 }
 

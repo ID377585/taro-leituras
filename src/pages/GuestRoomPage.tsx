@@ -44,6 +44,7 @@ export default function GuestRoomPage() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const joiningRef = useRef(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
   const [preflightDetails, setPreflightDetails] = useState<{camera:boolean;microphone:boolean;speaker:boolean;network:boolean;latency:number|null}>({
     camera:false,microphone:false,speaker:false,network:false,latency:null,
@@ -161,9 +162,10 @@ export default function GuestRoomPage() {
       setPreflightDetails({camera,microphone,speaker,network,latency})
       if (!camera || !microphone || !network) throw new Error('preflight')
       setPreflight('ready')
+      await join(stream)
     } catch {
       setPreflight('error')
-      setJoinError('O teste encontrou um problema. Confira câmera, microfone, som e conexão antes de solicitar entrada.')
+      setJoinError('O teste encontrou um problema. Confira câmera, microfone, som e conexão e tente novamente.')
     }
   }
 
@@ -178,13 +180,14 @@ export default function GuestRoomPage() {
     setChatOpen(true)
   }
 
-  const join = async () => {
-    if (joining) return
+  const join = async (testedStream?: MediaStream) => {
+    if (joiningRef.current) return
+    joiningRef.current = true
     setJoining(true)
     setJoinError(null)
     setAdmitted(false)
     try {
-      const stream = previewStreamRef.current || activeStreamRef.current || await getCamera()
+      const stream = testedStream || previewStreamRef.current || (activeStreamRef.current?.getTracks().every(t=>t.readyState==='live') ? activeStreamRef.current : null) || await getCamera()
       previewStreamRef.current = null
       activeStreamRef.current = stream
       setLocalStream(stream)
@@ -194,16 +197,14 @@ export default function GuestRoomPage() {
       setRtcState('connecting')
       const rtc = new RtcSession(`${sessionId}:${token.slice(0, 12)}`, 'guest', {
         onRemoteStream: s => setRemoteStream(s),
-        onPeerJoined: () => setPeerHere(true),
-        onPeerLeft: () => setPeerHere(false),
+        onPeerJoined: () => { setPeerHere(true); rtcRef.current?.notify('guest-ready', { at: Date.now() }) },
+        onPeerLeft: () => { setPeerHere(false); setAdmitted(false); setRemoteStream(null); void rtcRef.current?.replaceLocalStream(new MediaStream()) },
         onState: state => setRtcState(state),
       })
       rtcRef.current = rtc
-      await rtc.start(new MediaStream())
       rtc.onEvent('admitted', async () => {
-        setAdmitted(true)
-        await rtc.replaceLocalStream(stream)
-        rtc.notify('guest-admitted-ack', { at: Date.now() })
+        try { await rtc.replaceLocalStream(stream); setAdmitted(true); rtc.notify('guest-admitted-ack', { at: Date.now() }) }
+        catch { setJoinError('Não foi possível ativar o vídeo. Tente reconectar.'); setAdmitted(false) }
       })
       rtc.onEvent('session-ended', () => {
         stream.getTracks().forEach(t => t.stop())
@@ -215,14 +216,18 @@ export default function GuestRoomPage() {
         setRevealedCards(cards.filter((card: any) =>
           card && typeof card.id === 'string' && typeof card.name === 'string'
           && typeof card.position === 'number' && typeof card.imageUrl === 'string'
-        ).slice(0, 12))
+        ).slice(0, 15))
       })
       rtc.onEvent('chat-message', appendRemoteChat)
-      rtc.notify('guest-ready', { at: Date.now(), clientFirstName: info?.client_first_name || 'Consulente' })
+      await rtc.start(new MediaStream())
+      rtc.notify('guest-ready', { at: Date.now() })
       setStage('live')
     } catch {
+      await rtcRef.current?.stop().catch(()=>{})
+      rtcRef.current = null
       setJoinError('Não foi possível entrar na sala. Verifique câmera, microfone e conexão e tente novamente.')
     } finally {
+      joiningRef.current = false
       setJoining(false)
     }
   }
@@ -301,8 +306,8 @@ export default function GuestRoomPage() {
       </div>
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
-        <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking'}>
-          {preflight === 'checking' ? 'Testando câmera, áudio e conexão…' : preflight === 'ready' ? '✓ Teste completo aprovado' : 'Testar câmera, microfone, som e conexão'}
+        <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking' || joining}>
+          {preflight === 'checking' ? 'Testando câmera, áudio e conexão…' : preflight === 'ready' ? 'Testar novamente e entrar na sala' : 'Testar câmera, microfone, som e conexão'}
         </button>
         {(preflight === 'ready' || preflight === 'error') && <div className="connection-check-grid" role="status">
           <span data-ok={preflightDetails.camera}>Câmera {preflightDetails.camera ? '✓' : '—'}</span>
@@ -311,8 +316,8 @@ export default function GuestRoomPage() {
           <span data-ok={preflightDetails.network}>Conexão {preflightDetails.network ? `✓ ${preflightDetails.latency ?? 0} ms` : '—'}</span>
         </div>}
         {preflight === 'ready' && <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />}
-        <button className="btn gold" onClick={join} disabled={joining || preflight !== 'ready'}>{joining ? 'Solicitando entrada…' : 'Solicitar entrada na consulta'}</button>
-        {preflight !== 'ready' && <p className="muted" style={{fontSize:12}}>Faça o teste completo antes de solicitar sua entrada.</p>}
+        {joining && <p role="status">Entrando na sala de espera…</p>}
+        <p className="muted" style={{fontSize:12}}>Após o teste, você entrará automaticamente na sala de espera. Seu áudio e vídeo só serão enviados após a admissão.</p>
       </div>
     </div></div>
   }
@@ -328,12 +333,13 @@ export default function GuestRoomPage() {
         rtcState === 'failed' || rtcState === 'disconnected' ? 'A conexão caiu. O sistema está tentando recuperar automaticamente.' :
         'Preparando a conexão segura de vídeo…'}
     </p>
-    {admitted && (rtcState === 'failed' || rtcState === 'disconnected') && <div className="reconnect-help">
+    {joinError && <div className="alert err" role="alert">{joinError}</div>}
+    {(rtcState === 'failed' || rtcState === 'disconnected' || !!joinError) && <div className="reconnect-help">
       <span>Se não voltar sozinho em alguns segundos, confira seu 4G/Wi-Fi e toque em reconectar.</span>
       <button className="btn ghost sm" onClick={() => void join()} disabled={joining}>Reconectar videochamada</button>
     </div>}
     <div className="video-stage" style={{flex:1}} ref={stageRef}>
-      <video ref={remoteRef} className="remote" autoPlay playsInline style={!admitted ? {visibility:'hidden'} : undefined}/>
+      <video ref={remoteRef} className="remote" autoPlay playsInline muted={!admitted} style={!admitted ? {visibility:'hidden'} : undefined}/>
       {!admitted ? <div className="waiting">
         <div style={{fontSize:34}}>🕯️</div><div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
       </div> : (!peerHere || !remoteStream) && <div className="waiting">
