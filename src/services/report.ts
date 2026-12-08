@@ -278,7 +278,8 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       const heading = index === 0
       doc.setFont('helvetica', heading ? 'bold' : 'normal')
       doc.setFontSize(heading ? 14 : 10.5)
-      doc.setTextColor(...(heading ? [23, 120, 108] as const : [29, 43, 42] as const))
+      if (heading) doc.setTextColor(23, 120, 108)
+      else doc.setTextColor(29, 43, 42)
       const chunk = doc.splitTextToSize(paragraph || ' ', maxW) as string[]
       for (const line of chunk) {
         if (y > pageH - 18) { doc.addPage(); y = 20 }
