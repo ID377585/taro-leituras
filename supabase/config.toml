@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.nfc-kit]
 verify_jwt = true
+
+[functions.guest-access]
+verify_jwt = false
