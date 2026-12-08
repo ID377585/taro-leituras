@@ -222,6 +222,19 @@ const digitRoot=(n:number)=>n===0?0:1+(n-1)%9
 const arcana=['','O Mago','A Sacerdotisa','A Imperatriz','O Imperador','O Hierofante','Os Enamorados','O Carro','A Justiça','O Eremita','A Roda da Fortuna','A Força','O Enforcado','A Morte','A Temperança','O Diabo','A Torre','A Estrela','A Lua','O Sol','O Julgamento','O Mundo','O Louco']
 const arcanaThemes=['','iniciativa e recursos','escuta e intuição','criação e cuidado','estrutura e limites','valores e aprendizado','escolhas e vínculos','direção e disciplina','equilíbrio e responsabilidade','reflexão e recolhimento','mudança e ciclos','coragem e gentileza','pausa e novas perspectivas','transformação e encerramento','equilíbrio e integração','apego e autonomia','revisão de estruturas','esperança e inspiração','imaginação e discernimento','clareza e vitalidade','reavaliação e renovação','integração e conclusão','abertura e novos caminhos']
 function birthArcana(n:number){while(n>22)n=String(n).split('').reduce((a,x)=>a+Number(x),0);return n}
+
+const birthdayMonths=['início e intenção','escuta e convivência','expressão e curiosidade','estrutura e cuidado com o tempo','exploração e flexibilidade','vínculos e responsabilidade','reflexão e aprendizado','recursos e realização','generosidade e revisão','renovação e autonomia','sensibilidade e cooperação','síntese e continuidade']
+const birthdayDays=[
+ 'Que primeiro passo você gostaria de escolher?','Em que parceria sua voz merece espaço?','O que deseja comunicar com criatividade?','Qual rotina merece ser cultivada?','Que possibilidade gostaria de experimentar?','Como equilibrar cuidado e autonomia?','Que pergunta merece tempo e silêncio?','Qual recurso gostaria de organizar?','O que já pode deixar para trás?',
+ 'Que começo se beneficiaria de planejamento?','Que inspiração pode se tornar uma atitude concreta?','Que aprendizado deseja compartilhar?','Que mudança pede organização?','Como dar continuidade a uma descoberta?','Que vínculo pede carinho e clareza?','O que pode aprender ao rever uma escolha?','Que objetivo merece dedicação paciente?','Como acolher sentimentos e verificar expectativas?',
+ 'Que contribuição deseja reconhecer em si?','Que gesto de colaboração faria diferença?','Como transformar uma ideia em prática?','Que projeto coletivo merece estrutura?','Que conversa abriria novas perspectivas?','Que responsabilidade pode dividir?','Qual experiência merece ser compreendida melhor?','Que meta precisa de limites realistas?','O que gostaria de aprender ao encerrar um ciclo?','Que decisão expressa sua autonomia?','Como transformar uma experiência rara em aprendizado?','Qual criação deseja concluir?','Que fundamento quer construir para o próximo ciclo?'
+]
+function birthdayPortrait(month:number,day:number){
+ const d=new Date(Date.UTC(2000,month-1,day))
+ if(d.getUTCMonth()!==month-1||d.getUTCDate()!==day)return null
+ return {theme:birthdayMonths[month-1],prompt:birthdayDays[day-1]}
+}
+
 function advancedNumbers(s:SessionRow,flow:PdfFlow){
  const n=manualNumbers(s)
  if(!n.birth)return
@@ -235,8 +248,10 @@ function advancedNumbers(s:SessionRow,flow:PdfFlow){
  line('Convite do seu arcano: '+arcanaThemes[a]+'. Que situação concreta da sua história dialoga com esse símbolo?')
  flow.heading('O simbolismo do seu dia de nascimento',24)
  show('Dia de nascimento',reduceNumerology(day),day+' → '+reduceNumerology(day))
- show('Número de maturidade',reduceNumerology(n.life+n.expression),n.life+' + '+n.expression+' = '+(n.life+n.expression))
+ if(n.expression)show('Número de maturidade',reduceNumerology(n.life+n.expression),n.life+' + '+n.expression+' = '+(n.life+n.expression))
  line('Seu dia '+day+' do mês '+month+' combina o tema do dia ('+numerologyThemes[reduceNumerology(day)]+') com o mês ('+numerologyThemes[reduceNumerology(month)]+'). Este retrato editorial usa a combinação da data, inclusive 29 de fevereiro quando válido, não uma previsão.')
+ const birthday=birthdayPortrait(month,day)
+ if(birthday)line('Retrato do aniversário: '+birthday.theme+'. '+birthday.prompt)
  const y=Number(new Date(s.started_at).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric'}))
  if(Number.isFinite(y)&&y>=1800){
    flow.heading('Seu ano pessoal e os doze meses',24)
@@ -380,6 +395,30 @@ function mosaicBand(doc:jsPDF,x:number,y:number,w:number,h:number){
    else {doc.setDrawColor(250,241,214);for(let j=0;j<3;j++)doc.line(xx+cell*.20,y+h*(.25+j*.23),xx+cell*.80,y+h*(.25+j*.23))}
  }
 }
+
+function zodiacEmblem(doc:jsPDF,index:number,x:number,y:number,size:number){
+ // Twelve original line emblems, built from paths instead of font glyphs.
+ const paths:number[][][]=[
+ [[[-1,-.65],[-.6,-.9],[-.2,-.7],[0,.85]],[[1,-.65],[.6,-.9],[.2,-.7],[0,.85]]],
+ [[[-.8,-.85],[-.55,-.35],[0,-.2],[.55,-.35],[.8,-.85]]],
+ [[[-.75,-.7],[.75,-.7]],[[-.75,.7],[.75,.7]],[[-.4,-.7],[-.4,.7]],[[.4,-.7],[.4,.7]]],
+ [[[-.8,-.25],[-.4,-.65],[.3,-.65],[.75,-.4]],[[.8,.25],[.4,.65],[-.3,.65],[-.75,.4]]],
+ [[[-.8,.35],[-.9,-.3],[-.45,-.75],[.15,-.6],[.3,.1],[.2,.65],[.55,.85],[.9,.4]]],
+ [[[-.9,.65],[-.9,-.65],[-.45,-.9],[-.15,-.55],[-.15,.65]],[[-.15,-.55],[.3,-.9],[.6,-.55],[.6,.5],[.9,.85],[.35,.85]]],
+ [[[-.9,.65],[.9,.65]],[[-.9,.25],[-.4,.25],[-.4,-.25],[0,-.7],[.4,-.25],[.4,.25],[.9,.25]]],
+ [[[-.9,.55],[-.9,-.65],[-.5,-.8],[-.2,-.5],[-.2,.55]],[[-.2,-.5],[.2,-.8],[.5,-.5],[.5,.55],[.9,.85]],[[.9,.85],[.85,.45]],[[.9,.85],[.45,.85]]],
+ [[[-.8,.8],[.85,-.85]],[[.12,-.85],[.85,-.85],[.85,-.12]],[[-.55,-.1],[.1,.55]]],
+ [[[-.9,-.8],[-.55,.25],[-.2,-.65],[.1,-.5],[.1,.45],[.6,.8],[.9,.4],[.55,.05],[.1,.45]]],
+ [[[-.9,-.35],[-.45,-.7],[0,-.35],[.45,-.7],[.9,-.35]],[[-.9,.55],[-.45,.2],[0,.55],[.45,.2],[.9,.55]]],
+ [[[-.8,-.8],[-.35,-.35],[-.35,.35],[-.8,.8]],[[.8,-.8],[.35,-.35],[.35,.35],[.8,.8]],[[-.9,0],[.9,0]]]
+ ]
+ doc.setDrawColor(226,195,130);doc.setLineWidth(.65)
+ for(const path of paths[index]??[]){for(let i=1;i<path.length;i++)doc.line(x+path[i-1][0]*size,y+path[i-1][1]*size,x+path[i][0]*size,y+path[i][1]*size)}
+ if(index===1)doc.circle(x,y+size*.35,size*.55)
+ if(index===3){doc.circle(x-size*.45,y-size*.2,size*.23);doc.circle(x+size*.45,y+size*.2,size*.23)}
+ if(index===4)doc.circle(x-size*.5,y+size*.35,size*.27)
+}
+
 function celestialPortrait(doc:jsPDF,W:number){
  // Symmetric celestial vignette with hand-drawn-style dots and ornamental tiles.
  mosaicBand(doc,26,32,W-52,8)
@@ -410,7 +449,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   const astro=manualAstro(s), numbers=manualNumbers(s)
   const context=professional.consent?professional.context:undefined
   const clean=(v?:string)=>v?.trim().slice(0,1200)||''
-  const first=clean(context?.preferredName)||s.client_name?.trim().split(/\s+/)[0]||'Consulente'
+  const first=clean(context?.preferredName).slice(0,80)||s.client_name?.trim().split(/\s+/)[0]||'Consulente'
   const dateLabel=fmtDate(s.started_at)
   const contactName=professional.name?.trim() || 'Tarólogo não informado'
   const contactPhone=professional.phone?.trim() || 'Contato não informado'
@@ -447,8 +486,9 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     const accent=[[216,161,78],[140,130,83],[137,177,225],[62,124,189]][astro.index%4]
     doc.setDrawColor(accent[0],accent[1],accent[2]);doc.setLineWidth(.7);doc.circle(W/2,78,21)
     doc.setFillColor(18,32,76);doc.circle(W/2,78,20,'F')
-    doc.setFont('times','bold');doc.setFontSize(18);doc.setTextColor(238,207,144);doc.text(astro.sun,W/2,77,{align:'center'})
-    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(astro.element+' / '+astro.modality,W/2,84,{align:'center'})
+    zodiacEmblem(doc,astro.index,W/2,69,7)
+    doc.setFont('times','bold');doc.setFontSize(15);doc.setTextColor(238,207,144);doc.text(astro.sun,W/2,83,{align:'center'})
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(astro.element+' / '+astro.modality,W/2,89,{align:'center'})
     for(let i=0;i<astro.index+1;i++){const angle=2*Math.PI*i/(astro.index+1);star(doc,W/2+Math.cos(angle)*25,78+Math.sin(angle)*25,1.8)}
   }
   doc.setDrawColor(...gold);doc.line(19,119,W-19,119)
@@ -563,7 +603,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       if(!p.trim())continue
       const number=p.match(/^(Número[^:]+):\s*(\d+)\s*—\s*(.+)$/)
       if(number){
-        flow.ensure(30)
+        flow.ensure(34)
         const y=flow.y
         doc.setFillColor(246,247,252);doc.roundedRect(margin,y-4,maxW,13,1.5,1.5,'F')
         doc.setFillColor(...royal);doc.roundedRect(margin,y-4,16,13,1.5,1.5,'F')
@@ -576,6 +616,10 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
         flow.y+=Math.max(16,8+lines.length*4)
       }else if(/^Passo [123] —/.test(p)){
         flow.paragraph(p,true,9)
+        if(p.startsWith('Passo 3')){
+          const result=p.match(/Resultado: (\d+)/)
+          if(result){flow.ensure(13);const y=flow.y;doc.setFillColor(246,247,252);doc.roundedRect(margin,y-3,maxW,10,1,1,'F');doc.setTextColor(...royal);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('SOMA  >  REDUÇÃO  >  RESULTADO',margin+4,y+3);doc.setFillColor(...royal);doc.roundedRect(W-margin-19,y-3,19,10,1,1,'F');doc.setTextColor(241,216,160);doc.setFont('times','bold');doc.setFontSize(15);doc.text(result[1],W-margin-9.5,y+4,{align:'center'});flow.y+=12}
+        }
       }else if(p.startsWith('Para refletir:')){
         flow.paragraph(p,false,10);flow.y+=2
       }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p)||p.startsWith('Chave pitagórica:'),p.startsWith('Chave pitagórica:')?9:10.5)
