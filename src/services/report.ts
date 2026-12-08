@@ -204,9 +204,72 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
+
+export type ManualContext = { preferredName?:string; moment?:string; goals?:string; relationships?:string; values?:string; avoid?:string; summary?:string; message?:string }
+function manualNumbers(s:SessionRow){
+ const letters=(s.client_name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]/g,'')
+ const nameSum=(v:string)=>[...v].reduce((a,x)=>a+(x.charCodeAt(0)-65)%9+1,0)
+ const expression=reduceNumerology(nameSum(letters)),soul=reduceNumerology(nameSum(letters.replace(/[^AEIOU]/g,''))),personality=reduceNumerology(nameSum(letters.replace(/[AEIOU]/g,'')))
+ const birth=s.client_birth_date
+ if(!birth||!/^\d{4}-\d{2}-\d{2}$/.test(birth))return {expression,soul,personality,life:0,birth:null}
+ const d=new Date(birth+'T00:00:00Z')
+ if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==birth||birth>new Date().toISOString().slice(0,10))return {expression,soul,personality,life:0,birth:null}
+ const [year,month,day]=birth.split('-').map(Number)
+ const total=[...birth.replace(/-/g,'')].reduce((a,n)=>a+Number(n),0)
+ return {expression,soul,personality,life:reduceNumerology(total),birth:{year,month,day,total}}
+}
+const digitRoot=(n:number)=>n===0?0:1+(n-1)%9
+const arcana=['','O Mago','A Sacerdotisa','A Imperatriz','O Imperador','O Hierofante','Os Enamorados','O Carro','A Justiça','O Eremita','A Roda da Fortuna','A Força','O Enforcado','A Morte','A Temperança','O Diabo','A Torre','A Estrela','A Lua','O Sol','O Julgamento','O Mundo','O Louco']
+const arcanaThemes=['','iniciativa e recursos','escuta e intuição','criação e cuidado','estrutura e limites','valores e aprendizado','escolhas e vínculos','direção e disciplina','equilíbrio e responsabilidade','reflexão e recolhimento','mudança e ciclos','coragem e gentileza','pausa e novas perspectivas','transformação e encerramento','equilíbrio e integração','apego e autonomia','revisão de estruturas','esperança e inspiração','imaginação e discernimento','clareza e vitalidade','reavaliação e renovação','integração e conclusão','abertura e novos caminhos']
+function birthArcana(n:number){while(n>22)n=String(n).split('').reduce((a,x)=>a+Number(x),0);return n}
+function advancedNumbers(s:SessionRow,flow:PdfFlow){
+ const n=manualNumbers(s)
+ if(!n.birth)return
+ const {year,month,day,total}=n.birth
+ const line=(v:string,b=false)=>flow.paragraph(v,b)
+ const show=(label:string,value:number,formula:string)=>{flow.ensure(21);line(label+' — '+value,true);line(formula+'. '+(value?('Tema: '+numerologyThemes[value]+'.'):'Tema: abertura a diferentes aprendizados.'));if(value&&numerologyPrompts[value])line(numerologyPrompts[value])}
+ flow.heading('Arcano de nascimento',24)
+ const a=birthArcana(total)
+ line('Soma da data: '+total+' | Arcano '+a+' — '+arcana[a],true)
+ line('Convenção desta edição: somar os algarismos da data e reduzir até 1 a 22; 22 representa O Louco, 8 Justiça e 11 Força (ordenação de Marselha). O resultado é uma associação simbólica, não uma carta sorteada.')
+ line('Convite do seu arcano: '+arcanaThemes[a]+'. Que situação concreta da sua história dialoga com esse símbolo?')
+ flow.heading('O simbolismo do seu dia de nascimento',24)
+ show('Dia de nascimento',reduceNumerology(day),day+' → '+reduceNumerology(day))
+ show('Número de maturidade',reduceNumerology(n.life+n.expression),n.life+' + '+n.expression+' = '+(n.life+n.expression))
+ line('Seu dia '+day+' do mês '+month+' combina o tema do dia ('+numerologyThemes[reduceNumerology(day)]+') com o mês ('+numerologyThemes[reduceNumerology(month)]+'). Este retrato editorial usa a combinação da data, inclusive 29 de fevereiro quando válido, não uma previsão.')
+ const y=Number(new Date(s.started_at).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric'}))
+ if(Number.isFinite(y)&&y>=1800){
+   flow.heading('Seu ano pessoal e os doze meses',24)
+   const personal=digitRoot(digitRoot(day)+digitRoot(month)+digitRoot(y))
+   show('Ano pessoal '+y,personal,digitRoot(day)+' + '+digitRoot(month)+' + '+digitRoot(y)+' → '+personal+' (redução de 1 a 9)')
+   const months=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']
+   months.forEach((m,i)=>{const v=digitRoot(personal+i+1);flow.ensure(12);line(m+' — '+v+': '+numerologyThemes[v]+'.',true);line(numerologyPrompts[v])})
+ }
+ flow.heading('Ciclos, pináculos e desafios',24)
+ line('Convenção pitagórica desta edição: dia, mês e ano reduzidos a 1–9 para ciclos e desafios; pináculos preservam 11, 22 e 33. Não representam datas de eventos.')
+ const m=digitRoot(month),d=digitRoot(day),aY=digitRoot(year)
+ const p1=reduceNumerology(m+d),p2=reduceNumerology(d+aY),p3=reduceNumerology(p1+p2),p4=reduceNumerology(m+aY)
+ const c1=Math.abs(d-m),c2=Math.abs(d-aY),c3=Math.abs(c1-c2),c4=Math.abs(m-aY)
+ const stop=36-digitRoot(n.life)
+ ;[m,d,aY].forEach((v,i)=>show('Ciclo '+(i+1),v,['Mês de nascimento','Dia de nascimento','Ano de nascimento'][i]+' reduzido'))
+ ;[p1,p2,p3,p4].forEach((v,i)=>show('Pináculo '+(i+1),v,[m+' + '+d,d+' + '+aY,p1+' + '+p2,m+' + '+aY][i]+'; '+['até '+stop+' anos','dos '+(stop+1)+' aos '+(stop+9)+' anos','dos '+(stop+10)+' aos '+(stop+18)+' anos','a partir dos '+(stop+19)+' anos'][i]))
+ ;[c1,c2,c3,c4].forEach((v,i)=>show('Desafio '+(i+1),v,['|dia - mês|','|dia - ano|','|desafio 1 - desafio 2|','|mês - ano|'][i]))
+ const nums=[n.expression,n.soul,n.personality,n.life].filter(Boolean)
+ const recurring=[...new Set(nums)].filter(x=>nums.filter(v=>v===x).length>1)
+ line(recurring.length?'Números recorrentes: '+recurring.map(v=>v+' ('+numerologyThemes[v]+')').join('; ')+'. Observe como esses temas podem conversar.':'Os quatro números centrais são distintos; explore seus temas como perspectivas complementares.')
+}
+const journalPrompts=[
+ 'Reconheça três qualidades que já pratica.','Que valores orientam suas escolhas?','Nomeie uma emoção sem julgá-la.','Que limite deseja comunicar com respeito?','Expresse um desejo em palavras.','Escolha um objetivo pequeno e possível.','O que aprendeu sobre si nesta semana?',
+ 'Recorde uma ocasião em que teve coragem.','Que rotina lhe dá estabilidade?','O que desperta sua curiosidade?','Como gostaria de receber cuidado?','Que atividade permite criar?','Que detalhe pode simplificar hoje?','Que relação merece uma conversa sincera?',
+ 'Que mudança está ao seu alcance?','O que deseja aprender neste mês?','Que compromisso pode manter consigo?','Como colaborar sem perder autonomia?','O que lhe ajuda a descansar?','Que escolha recente merece reconhecimento?','Que situação pede paciência?',
+ 'Que recurso já possui para um projeto?','Quem pode oferecer apoio respeitoso?','O que sente vontade de expressar?','Que expectativa pode verificar na realidade?','Como proteger seu tempo?','Que hábito deseja experimentar?','Que conquista pequena merece celebração?','O que gostaria de levar desta jornada?','Escreva uma mensagem para seu eu do futuro.'
+]
+
 export interface ReportProfessional {
   name?: string
   phone?: string
+  context?: ManualContext
+  consent?: boolean
 }
 
 export interface PdfFlow {
@@ -343,6 +406,11 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight()
   const margin = 18, maxW = W-2*margin, top=29, bottom=H-27
+  const { appendNatalPdf, manualAstro } = await import('./natalPdf')
+  const astro=manualAstro(s), numbers=manualNumbers(s)
+  const context=professional.consent?professional.context:undefined
+  const clean=(v?:string)=>v?.trim().slice(0,1200)||''
+  const first=clean(context?.preferredName)||s.client_name?.trim().split(/\s+/)[0]||'Consulente'
   const dateLabel=fmtDate(s.started_at)
   const contactName=professional.name?.trim() || 'Tarólogo não informado'
   const contactPhone=professional.phone?.trim() || 'Contato não informado'
@@ -375,13 +443,21 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setDrawColor(...gold);doc.setLineWidth(.28);doc.rect(8,8,W-16,H-16);doc.rect(11,11,W-22,H-22)
   for(const x of [17,W-17])for(const y of [17,H-17])star(doc,x,y,3.5)
   celestialPortrait(doc,W)
+  if(astro){
+    const accent=[[216,161,78],[140,130,83],[137,177,225],[62,124,189]][astro.index%4]
+    doc.setDrawColor(accent[0],accent[1],accent[2]);doc.setLineWidth(.7);doc.circle(W/2,78,21)
+    doc.setFillColor(18,32,76);doc.circle(W/2,78,20,'F')
+    doc.setFont('times','bold');doc.setFontSize(18);doc.setTextColor(238,207,144);doc.text(astro.sun,W/2,77,{align:'center'})
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(astro.element+' / '+astro.modality,W/2,84,{align:'center'})
+    for(let i=0;i<astro.index+1;i++){const angle=2*Math.PI*i/(astro.index+1);star(doc,W/2+Math.cos(angle)*25,78+Math.sin(angle)*25,1.8)}
+  }
   doc.setDrawColor(...gold);doc.line(19,119,W-19,119)
   doc.setTextColor(226,204,153);doc.setFont('helvetica','normal');doc.setFontSize(11)
   doc.text('T A R Ô   L E I T U R A S',W/2,25,{align:'center'})
   doc.setTextColor(255,255,255);doc.setFont('times','normal');doc.setFontSize(29)
-  doc.text('Manual de',W/2,132,{align:'center'})
+  doc.text('O Universo em Você',W/2,132,{align:'center'})
   doc.setFont('times','bold');doc.setFontSize(31)
-  doc.text('Autoconhecimento',W/2,144,{align:'center'})
+  doc.setFontSize(20);doc.text('Manual de Autoconhecimento',W/2,144,{align:'center'})
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
   doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA',W/2,155,{align:'center'})
   doc.setDrawColor(...gold);doc.line(35,162,W-35,162)
@@ -401,6 +477,8 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setFontSize(8);doc.text('DOCUMENTO PESSOAL E CONFIDENCIAL',W/2,H-32,{align:'center'})
 
   doc.addPage();drawPage()
+  const tocPage=doc.getNumberOfPages(),contents:{title:string;page:number;y:number}[]=[]
+  doc.addPage();drawPage()
   const flow:PdfFlow={
     y:top,
     ensure(height){if(this.y+height>bottom){doc.addPage();drawPage();this.y=top}},
@@ -410,6 +488,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       const lines=doc.splitTextToSize(value,maxW) as string[]
       this.ensure(lines.length*7+reserve+5)
       doc.setTextColor(...royal);doc.setFont('times','bold');doc.setFontSize(16)
+      contents.push({title:value,page:doc.getNumberOfPages(),y:this.y})
       for(const row of lines){doc.text(row,margin,this.y);this.y+=7}
       doc.setDrawColor(...gold);doc.setLineWidth(.3);doc.line(margin,this.y-2,W-margin,this.y-2)
       doc.setFillColor(...royal);doc.rect(margin,this.y-2.4,19,.8,'F')
@@ -425,6 +504,24 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       this.y+=1.8
     }
   }
+  flow.heading('Uma carta para você',24)
+  flow.paragraph('Querida pessoa, '+first+',',true,13)
+  flow.paragraph('Este livro foi preparado para acompanhar sua reflexão após a consulta. '+(astro?'Seu Sol em '+astro.sun+' convida a explorar '+astro.essence+', enquanto a Lua em '+astro.lunar+' oferece outro olhar sobre suas necessidades emocionais. ':'')+(numbers.life?'Seu Caminho de Vida '+numbers.life+' acrescenta o tema de '+numerologyThemes[numbers.life]+'. ':'')+(numbers.expression?'A Expressão '+numbers.expression+' traz o simbolismo de '+numerologyThemes[numbers.expression]+'. ':'')+' São referências simbólicas, não definições sobre quem você é.')
+  if(clean(context?.moment))flow.paragraph('Momento que você escolheu compartilhar: '+clean(context?.moment))
+  if(clean(context?.goals))flow.paragraph('Objetivos que deseja explorar: '+clean(context?.goals))
+  if(clean(context?.relationships))flow.paragraph('Vínculos e expectativas compartilhados: '+clean(context?.relationships))
+  if(clean(context?.values))flow.paragraph('Valores e prioridades: '+clean(context?.values))
+  flow.paragraph('Que estas páginas lhe ofereçam espaço para reconhecer suas próprias escolhas, no seu ritmo. Nenhuma interpretação substitui o que você conhece de si.')
+  flow.paragraph(contactName,true)
+  flow.heading('Seu passaporte de autoconhecimento',30)
+  flow.paragraph(s.client_name,true,15)
+  flow.paragraph('Nascimento: '+fmtDate(s.client_birth_date))
+  if(astro){
+    flow.paragraph('Sol: '+astro.sun+' | Lua: '+astro.lunar+' | Vênus: '+astro.venus,true)
+    flow.paragraph('Ascendente: '+(astro.asc||'não calculado')+' | Elemento: '+astro.element+' | Modalidade: '+astro.modality,true)
+    flow.paragraph('Regente solar: '+astro.ruler+' | Regente do mapa: '+(astro.chartRuler||'não calculado'))
+  }else flow.paragraph('Mapa natal indisponível: não foram presumidas posições astrológicas.')
+  flow.paragraph('Expressão: '+(numbers.expression||'não calculado')+' | Alma: '+(numbers.soul||'não calculado')+' | Personalidade: '+(numbers.personality||'não calculado')+' | Caminho de Vida: '+(numbers.life||'não calculado'),true)
   flow.heading('01  /  Leitura de tarô')
   if(cards.length){
     flow.paragraph('Cartas reveladas nesta leitura',true)
@@ -452,6 +549,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   }
   for(const raw of reportText.split('\n')){
     const p=raw.trim()
+    if(/^Guia de diálogo/i.test(p)||/^•\s*(Telefone|Endereço):/i.test(p))continue
     if(!p || /^[-=]{4,}$/.test(p) || /^LEITURA DE TARÔ — TARÔ LEITURAS$/.test(p) || /^(Relatório profissional de atendimento|Documento gerado pela plataforma Tarô Leituras)$/.test(p))continue
     if(p==='DADOS DO ATENDIMENTO'){flow.heading('Dados do atendimento',13);continue}
     if(/^Posição\s+\d+/i.test(p)){flow.ensure(22);flow.paragraph(p,true,11.5);continue}
@@ -483,14 +581,55 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p)||p.startsWith('Chave pitagórica:'),p.startsWith('Chave pitagórica:')?9:10.5)
     }
   }
-  const { appendNatalPdf } = await import('./natalPdf')
+  advancedNumbers(s,flow)
   flow.y+=4
   appendNatalPdf(doc,s,flow)
 
+  flow.y+=4;flow.heading('Síntese: o universo em você',25)
+  const cardThemes=cards.map(c=>c.name+(c.isReversed?' (invertida)':'')).join(', ')
+  flow.paragraph(first+', '+(cardThemes?'as cartas registradas foram '+cardThemes+'. ':'')+(astro?'No mapa natal, '+astro.sun+' no Sol e '+astro.lunar+' na Lua oferecem temas de '+astro.essence+' e '+astro.lunarTheme+'. ':'')+(numbers.life?'O Caminho de Vida '+numbers.life+' acrescenta '+numerologyThemes[numbers.life]+'. ':'')+' Procure um ponto de encontro entre esses símbolos e aquilo que de fato viveu. Que escolha concreta representa seus valores neste momento?')
+  if(clean(context?.summary)){flow.heading('Memórias da sua consulta',20);flow.paragraph(clean(context?.summary))}
+  flow.heading('Sua jornada de 30 dias',23)
+  flow.paragraph('Um convite diário à reflexão, sem obrigações. Escreva apenas o que desejar. Se um tema não fizer sentido, escolha outro.')
+  journalPrompts.forEach((prompt,i)=>{
+    flow.ensure(32)
+    flow.paragraph('Dia '+String(i+1).padStart(2,'0')+' — '+prompt,true,10.5)
+    doc.setDrawColor(214,211,202);doc.setLineWidth(.18)
+    for(let j=0;j<3;j++){doc.line(margin,flow.y+3,W-margin,flow.y+3);flow.y+=6}
+    flow.y+=3
+  })
+  flow.heading('Mensagem de encerramento',23)
+  flow.paragraph(clean(context?.message)||first+', que você possa revisitar estas páginas com liberdade, curiosidade e respeito à sua própria história. O que importa é aquilo que faz sentido em sua experiência, não o que um símbolo determina.')
+  flow.paragraph(contactName,true)
+  flow.heading('Referências e metodologia',23)
+  flow.paragraph('Astronomy Engine v2.1.19 (MIT): posições astronômicas; zodíaco tropical, casas iguais e aspectos descritos na seção de mapa. Numerologia pitagórica: convenções e fórmulas explicitadas nesta edição. Tarô: leitura simbólica das cartas registradas.')
+  flow.paragraph('Leituras complementares e referências editoriais: Saffi Crawford e Geraldine Sullivan, The Power of Birthdays, Stars & Numbers; Astrodienst, Astrowiki. O texto e a arte desta edição são originais e não reproduzem essas obras.')
+  flow.paragraph('Astrologia, tarô e numerologia não são métodos científicos de avaliação ou previsão. Este livro não substitui orientação profissional.')
+  doc.addPage()
+  doc.setFillColor(...onyx);doc.rect(0,0,W,H,'F');doc.setDrawColor(...gold);doc.rect(10,10,W-20,H-20)
+  celestial(doc,W/2,93,40,true)
+  doc.setTextColor(255,255,255);doc.setFont('times','bold');doc.setFontSize(23)
+  doc.text('O Universo em Você',W/2,160,{align:'center'})
+  doc.setFont('times','normal');doc.setFontSize(14);doc.text('Sua história continua a ser escrita por você.',W/2,178,{align:'center'})
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Tarô Leituras',W/2,216,{align:'center'})
   const total=doc.getNumberOfPages()
+  doc.setPage(tocPage)
+  doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(...royal);doc.text('Índice da sua jornada',margin,36)
+  doc.setDrawColor(...gold);doc.line(margin,41,W-margin,41)
+  let ty=49
+  for(const item of contents){
+    const col=ty>250?1:0
+    if(col)break
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...ink)
+    doc.text(clip(item.title,maxW-15),margin,ty)
+    doc.text(String(item.page),W-margin,ty,{align:'right'})
+    doc.link(margin,ty-4,maxW,6,{pageNumber:item.page,top:item.y})
+    ty+=7
+  }
+
   for(let i=1;i<=total;i++){
     doc.setPage(i)
-    const cover=i===1
+    const cover=i===1||i===total
     doc.setDrawColor(...gold);doc.setLineWidth(.25);doc.line(margin,H-23,W-margin,H-23)
     if(cover) doc.setTextColor(226,204,153); else doc.setTextColor(...ink);doc.setFont('helvetica','normal');doc.setFontSize(8)
     doc.text(clip(contactName, maxW-38),margin,H-17)
