@@ -56,14 +56,14 @@ export default function NewReadingPage() {
     const name = clientName.trim()
     const phone = clientPhone.trim()
     const interestList = interests.split(',').map(s => s.trim()).filter(Boolean)
-    let existing: { id: string } | null = null
+    let existing: { id: string; interest_names: string[]; address: string } | null = null
     if (phone) {
-      const { data } = await supabase.from('clients').select('id')
+      const { data } = await supabase.from('clients').select('id,interest_names,address')
         .eq('created_by', userId).eq('phone', phone).limit(1).maybeSingle()
       existing = data
     }
     if (!existing) {
-      const { data } = await supabase.from('clients').select('id')
+      const { data } = await supabase.from('clients').select('id,interest_names,address')
         .eq('created_by', userId).ilike('full_name', name).limit(1).maybeSingle()
       existing = data
     }
@@ -71,9 +71,9 @@ export default function NewReadingPage() {
       full_name: name,
       birth_date: clientBirth || null,
       phone,
-      address: clientAddress.trim(),
+      address: clientAddress.trim() || existing?.address || '',
       sex: clientSex,
-      interest_names: interestList,
+      interest_names: Array.from(new Map([...(existing?.interest_names ?? []), ...interestList].map(name=>[name.trim().toLocaleLowerCase('pt-BR'),name])).values()),
       updated_at: new Date().toISOString(),
     }
     if (existing) {
