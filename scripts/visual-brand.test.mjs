@@ -11,7 +11,7 @@ const pages = [
   'src/pages/ClientPortalPage.tsx',
 ]
 
-test('as 3 telas publicas usam identidade Wix e scroll acessivel', () => {
+test('as 3 telas publicas usam identidade da plataforma e scroll acessivel', () => {
   for (const page of pages) {
     const source = load(page)
     assert.match(source, /usePublicScrollEffects\(\)/, page)
@@ -22,7 +22,7 @@ test('as 3 telas publicas usam identidade Wix e scroll acessivel', () => {
 })
 
 test('animações respeitam movimento reduzido e fallback sem JS', () => {
-  const css = load('src/styles/fernandez-public.css')
+  const css = load('src/styles/platform-public.css')
   const motion = load('src/components/PublicBrand.tsx')
   assert.match(css, /prefers-reduced-motion:reduce/)
   assert.match(css, /\.pf-motion-ready \[data-reveal\]/)
@@ -32,25 +32,23 @@ test('animações respeitam movimento reduzido e fallback sem JS', () => {
   assert.match(motion, /requestAnimationFrame/)
 })
 
-test('a paleta publica usa verde e grafite Wix e nao altera a area interna', () => {
-  const css = load('src/styles/fernandez-public.css')
-  assert.match(css, /--pf-green:#3f7652/)
-  assert.match(css, /--pf-ink:#2d3433/)
+test('a paleta publica usa a identidade atual e nao altera a area interna', () => {
+  const css = load('src/styles/platform-public.css')
+  assert.match(css, /--pf-green:#5b4774/)
+  assert.match(css, /--pf-ink:#2d2933/)
   assert.match(css, /\.pf-site/)
   assert.doesNotMatch(css, /(^|\n)\s*body\s*\{/)
 })
 
-test('as imagens Wix otimizadas existem localmente', () => {
-  const images = [
-    'patrick-portrait.jpg',
-    'patrick-reading.jpg',
-    'orchid.png',
-    'orchid-wide.png',
-    'tarot-symbol.png',
-  ]
+test('as imagens declaradas na identidade da plataforma existem localmente', () => {
+  const brand = load('src/components/PublicBrand.tsx')
+  const assets = brand.match(/export const brandAssets = \{([\s\S]*?)\}/)?.[1] ?? ''
+  const images = [...assets.matchAll(/'([^']+\.(?:jpg|png|webp))'/g)].map(m => m[1])
+  assert.equal(images.length, 3)
   for (const name of images) {
-    const asset = path.join(root, 'public/branding/wix', name)
+    assert.match(name, /^\/(?:backgrounds|branding\/platform)\//)
+    const asset = path.join(root, 'public', name.slice(1))
     const size = statSync(asset).size
-    assert.ok(size > 2000 && size < 900000, name + ': tamanho fora do esperado')
+    assert.ok(size > 2000 && size < 10000000, name + ': tamanho fora do esperado')
   }
 })

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, cardImageUrl } from '../lib/supabase'
+import { reflectionTopics, approvedReflection } from '../services/readingText'
 import type { CardRow } from '../types'
 
 export default function CardsAdminPage() {
@@ -8,6 +9,7 @@ export default function CardsAdminPage() {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<CardRow | null>(null)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
     supabase.from('cards').select('*').order('id').then(({ data }) => setCards((data as CardRow[]) ?? []))
@@ -20,17 +22,19 @@ export default function CardsAdminPage() {
 
   const save = async () => {
     if (!sel) return
+    setSaveError('')
     const { error } = await supabase.from('cards').update({
       light_short: sel.light_short, light_long: sel.light_long,
       shadow_short: sel.shadow_short, shadow_long: sel.shadow_long,
       area_career: sel.area_career, area_love: sel.area_love, area_spiritual: sel.area_spiritual,
       script_text: sel.script_text, keywords: sel.keywords,
+      extra: { ...sel.extra, reflection_topic: approvedReflection(sel.extra)?.[0] ?? null },
       updated_at: new Date().toISOString(),
     }).eq('id', sel.id)
     if (!error) {
       setCards(prev => prev.map(c => (c.id === sel.id ? sel : c)))
       setSaved(true); setTimeout(() => setSaved(false), 2000)
-    }
+    } else { setSaveError('Não foi possível salvar a carta.') }
   }
 
   return (
@@ -40,7 +44,7 @@ export default function CardsAdminPage() {
           <div className="grow">
             <div className="kicker">Baralho</div>
             <h2>Catálogo — 78 cartas</h2>
-            <p className="muted">Clique numa carta para ajustar significados e o texto oral do teleprompter. Aceita {'{{nome}}'}, {'{{nome2}}'} e blocos [[masculino|feminino]].</p>
+            <p className="muted">Clique numa carta para ajustar o catálogo e escolher uma reflexão complementar da biblioteca revisada.</p>
           </div>
           <Link className="btn gold" to="/treinar-cartas">🎯 Treinar reconhecimento</Link>
         </div>
@@ -92,10 +96,15 @@ export default function CardsAdminPage() {
                 <textarea value={sel.area_spiritual} onChange={e => setSel({ ...sel, area_spiritual: e.target.value })} />
               </label>
             </div>
-            <label className="field">Texto oral do teleprompter (opcional — tem prioridade sobre o texto padrão)
-              <textarea rows={7} value={sel.script_text} placeholder={'Ex.: {{nome}}, ao abrir o tarô senti… Você é [[um homem|uma mulher]] de energia forte…'}
-                onChange={e => setSel({ ...sel, script_text: e.target.value })} />
+            <label className="field">Biblioteca — reflexão complementar
+              <select value={approvedReflection(sel.extra)?.[0] ?? ''} onChange={e => setSel({ ...sel, extra: { ...sel.extra, reflection_topic: e.target.value || null } })}>
+                <option value="">Somente roteiro padrão</option>
+                {reflectionTopics.map(([label]) => <option key={label} value={label}>{label}</option>)}
+              </select>
             </label>
+            {approvedReflection(sel.extra) && <p className="muted">{approvedReflection(sel.extra)?.[1]}</p>}
+            <p className="muted">O roteiro automático utiliza perguntas revisadas, sem afirmações sobre terceiros ou promessas de resultados.</p>
+            {saveError && <div className="alert err" role="alert">{saveError}</div>}
             <label className="field">Palavras-chave (separadas por vírgula)
               <input value={sel.keywords.join(', ')} onChange={e => setSel({ ...sel, keywords: e.target.value.split(',').map(k => k.trim()).filter(Boolean) })} />
             </label>

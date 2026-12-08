@@ -62,5 +62,6 @@ test('sala agendada tem janela de entrada e status scheduled',()=>{
  const sql=read('supabase/migrations/20261207101500_professional_consultation_flow.sql')
  assert.match(types,/'scheduled' \| 'live'/)
  assert.match(sql,/interval '30 minutes'/)
- assert.match(guest,/sala será liberada 30 minutos/)
+ assert.match(guest,/sala libera automaticamente 30 minutos antes/)
+ assert.match(guest,/getTime\(\) - 30 \* 60 \* 1000/)
 })
