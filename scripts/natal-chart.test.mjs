@@ -50,6 +50,14 @@ test('actual jsPDF output includes cover, reading, numerology, natal chart and r
  assert.ok(pdf.indexOf('Mapa astral do consulente')>pdf.indexOf('Numerologia personalizada'))
  assert.match(pdf,/POSI/)
  assert.match(pdf,/Ascendente:/)
+ assert.match(pdf,/Os quatro pilares do seu mapa/)
+ assert.match(pdf,/Sol em/)
+ assert.match(pdf,/Ascendente em/)
+ assert.match(pdf,/Lua em/)
+ assert.match(pdf,/V.nus em/)
+ assert.match(pdf,/Passo 2/)
+ assert.match(pdf,/Resultado:/)
+ assert.match(pdf,/Pergunta de autoconhecimento/)
  assert.ok((pdf.match(/11900000000/g)||[]).length>=doc.getNumberOfPages())
  assert.match(pdf,/01 \/ 0[2-9]/)
  const missing=await exportReportPdf({...session,client_birth_details:{}},'Leitura de teste')
@@ -63,4 +71,13 @@ test('report and forms are wired to stored birth data',()=>{
  assert.ok(source.indexOf('doc.save(')>source.indexOf('appendNatalPdf(doc,s,flow)'))
  assert.match(readFileSync('src/pages/NewReadingPage.tsx','utf8'),/client_birth_details: birthDetails/)
  assert.match(readFileSync('src/pages/SessionDetailPage.tsx','utf8'),/Salvar dados para o PDF/)
+})
+
+test('no ascendant interpretation is fabricated without coordinates',async()=>{
+ const session={client_name:'Pessoa Ficticia',started_at:'2026-12-08T12:00:00Z',client_birth_date:'2024-03-20',client_birth_details:{time:'09:00',utcOffset:'-03:00'},interest_names:[]}
+ const doc=await exportReportPdf(session,'Leitura de teste')
+ const pdf=Buffer.from(doc.output('arraybuffer')).toString('latin1')
+ assert.match(pdf,/Ascendente.*n.o calculado/)
+ assert.doesNotMatch(pdf,/Ascendente em /)
+ assert.match(pdf,/Sol em/)
 })

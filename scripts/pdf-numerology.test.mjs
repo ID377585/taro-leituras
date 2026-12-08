@@ -29,3 +29,18 @@ test('export appends numerology after the reading and before saving the single P
  assert.ok(source.indexOf('doc.save(',start)>start)
  assert.doesNotMatch(source.slice(start,source.indexOf('appendNatalPdf(doc,s,flow)')),/doc\.addPage\(/)
 })
+
+test('calculation trace agrees with the result, including master numbers and accents',()=>{
+ const report=numerologySection({client_name:'Ána',client_birth_date:'1990-01-01',interest_names:[]}).join('\n')
+ assert.match(report,/Número de Expressão: 7/)
+ assert.match(report,/A\(1\) \+ N\(5\) \+ A\(1\)/)
+ assert.match(report,/Passo 2 — Soma: 1 \+ 5 \+ 1 = 7/)
+ assert.match(report,/Resultado: 7/)
+ assert.match(report,/Número do Caminho de Vida: 3/)
+ assert.match(report,/2 \+ 1 = 3/)
+ const master=numerologySection({client_name:'IR',interest_names:[]}).join('\n')
+ assert.match(master,/Número de Expressão: 9/)
+ const eleven=numerologySection({client_name:'KAQ',interest_names:[]}).join('\n')
+ assert.match(eleven,/Número de Expressão: 11/)
+ assert.match(eleven,/Resultado: 11/)
+})

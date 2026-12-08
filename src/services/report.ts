@@ -73,13 +73,35 @@ const numerologyThemes: Record<number, string> = {
   33: 'compaixão, serviço e cuidado',
 }
 
+function reductionSteps(n: number): string[] {
+  const steps: string[] = []
+  while (n > 9 && ![11,22,33].includes(n)) {
+    const digits=String(n).split('')
+    n=digits.reduce((sum,digit)=>sum+Number(digit),0)
+    steps.push(digits.join(' + ')+' = '+n)
+  }
+  return steps
+}
 function reduceNumerology(n: number): number {
   while (n > 9 && ![11, 22, 33].includes(n)) {
     n = String(n).split('').reduce((sum, digit) => sum + Number(digit), 0)
   }
   return n
 }
-
+const numerologyPrompts: Record<number,string> = {
+  1:'Onde gostaria de tomar iniciativa? Como equilibrar autonomia e escuta?',
+  2:'Que parceria merece cuidado? Como colaborar sem abrir mão dos próprios limites?',
+  3:'Que ideia deseja expressar? Como transformar inspiração em prática?',
+  4:'Que rotina lhe traz segurança? Onde seria útil experimentar mais flexibilidade?',
+  5:'Que mudança deseja explorar? Como conciliar liberdade, responsabilidade e continuidade?',
+  6:'Como cuidar de quem ama sem esquecer das próprias necessidades?',
+  7:'Que perguntas merecem reflexão? Como equilibrar recolhimento e conexão?',
+  8:'Como usar seus recursos com propósito e equilíbrio? Que conquista deseja construir?',
+  9:'Que experiência pode transformar em aprendizado? Onde seria saudável estabelecer limites?',
+  11:'Que inspiração deseja cultivar? Como acolher a sensibilidade sem se sobrecarregar?',
+  22:'Que projeto de longo prazo merece passos concretos? De que apoio necessita?',
+  33:'Como oferecer cuidado sem assumir responsabilidades que não são suas?',
+}
 function numerologySection(s: SessionRow): string[] {
   const people = [
     { name: s.client_name, role: 'Consulente', birth: s.client_birth_date },
@@ -90,6 +112,8 @@ function numerologySection(s: SessionRow): string[] {
     'NUMEROLOGIA PERSONALIZADA',
     'Método pitagórico — interpretação simbólica, sem caráter científico ou preditivo.',
     'Os cálculos utilizam os nomes informados, que podem não corresponder aos nomes completos de nascimento.',
+    'Chave pitagórica: 1 = A J S | 2 = B K T | 3 = C L U | 4 = D M V | 5 = E N W | 6 = F O X | 7 = G P Y | 8 = H Q Z | 9 = I R',
+    'Somamos os valores e reduzimos os algarismos até 1 a 9, preservando 11, 22 e 33 como números mestres neste método. Acentos e espaços não entram na conta.',
     '',
   ]
   const seen = new Set<string>()
@@ -102,20 +126,27 @@ function numerologySection(s: SessionRow): string[] {
     const letters = normalized.replace(/[^A-Z]/g, '')
     if (!letters) continue
     seen.add(key)
-    const sum = (value: string) => [...value].reduce((total, letter) => total + (letter.charCodeAt(0) - 65) % 9 + 1, 0)
-    const describe = (label: string, value: number) => {
-      const number = reduceNumerology(value)
-      return number ? `${label}: ${number} — temas simbólicos de ${numerologyThemes[number]}.` : `${label}: não calculável com o nome informado.`
+    const describe = (label: string, tokens: string[], criterion: string, isDate=false) => {
+      const values=tokens.map(token=>isDate?Number(token):(token.charCodeAt(0)-65)%9+1)
+      const total=values.reduce((sum,n)=>sum+n,0)
+      const number=reduceNumerology(total)
+      if(!number){lines.push(label+': não calculável com os dados informados.');return}
+      lines.push(label+': '+number+' — temas simbólicos de '+numerologyThemes[number]+'.')
+      lines.push('Passo 1 — '+criterion+': '+tokens.map((token,i)=>isDate?token:token+'('+values[i]+')').join(' + '))
+      lines.push('Passo 2 — Soma: '+values.join(' + ')+' = '+total)
+      const reductions=reductionSteps(total)
+      lines.push('Passo 3 — Redução: '+(reductions.length?reductions.join(' / '):'A soma já está na forma final.')+' | Resultado: '+number)
+      lines.push('Para refletir: '+numerologyPrompts[number])
     }
     lines.push(`${name} — ${person.role}`)
-    lines.push(describe('Número de Expressão', sum(letters)))
-    lines.push(describe('Número da Alma', sum(letters.replace(/[^AEIOU]/g, ''))))
-    lines.push(describe('Número da Personalidade', sum(letters.replace(/[AEIOU]/g, ''))))
+    describe('Número de Expressão',[...letters],'Todas as letras do nome (expressão e talentos)')
+    describe('Número da Alma',[...letters.replace(/[^AEIOU]/g,'')],'Vogais do nome (motivações e desejos)')
+    describe('Número da Personalidade',[...letters.replace(/[AEIOU]/g,'')],'Consoantes do nome (imagem e interação)')
     const birth = person.birth?.slice(0, 10)
     if (birth && /^\d{4}-\d{2}-\d{2}$/.test(birth)) {
       const parsed = new Date(birth + 'T00:00:00Z')
       if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === birth && birth <= new Date().toISOString().slice(0, 10)) {
-        lines.push(describe('Número do Caminho de Vida', [...birth.replace(/-/g, '')].reduce((total, digit) => total + Number(digit), 0)))
+        describe('Número do Caminho de Vida',[...birth.split('-').reverse().join('')],'Algarismos da data de nascimento (dia/mês/ano)',true)
       }
     }
     lines.push('')
@@ -369,7 +400,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
       if(!p.trim())continue
       const number=p.match(/^(Número[^:]+):\s*(\d+)\s*—\s*(.+)$/)
       if(number){
-        flow.ensure(19)
+        flow.ensure(30)
         const y=flow.y
         doc.setFillColor(246,247,252);doc.roundedRect(margin,y-4,maxW,13,1.5,1.5,'F')
         doc.setFillColor(...royal);doc.roundedRect(margin,y-4,16,13,1.5,1.5,'F')
@@ -380,7 +411,11 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
         const lines=doc.splitTextToSize(number[3],maxW-21) as string[]
         lines.forEach((line,i)=>doc.text(line,margin+21,y+4.5+i*4))
         flow.y+=Math.max(16,8+lines.length*4)
-      }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p))
+      }else if(/^Passo [123] —/.test(p)){
+        flow.paragraph(p,true,9)
+      }else if(p.startsWith('Para refletir:')){
+        flow.paragraph(p,false,10);flow.y+=2
+      }else flow.paragraph(p,/ — (Consulente|Segunda pessoa|Pessoa de interesse)$/.test(p)||p.startsWith('Chave pitagórica:'),p.startsWith('Chave pitagórica:')?9:10.5)
     }
   }
   const { appendNatalPdf } = await import('./natalPdf')
