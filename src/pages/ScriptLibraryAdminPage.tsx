@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
-import { cardNarration, closingText, defaultScriptConfig, normalizeScriptConfig, openingText, orderedTopics, type ScriptConfig } from '../services/readingText'
+import { cardNarration, closingText, defaultScriptConfig, normalizeScriptConfig, openingText, orderedTopics, interludeOptions, type ScriptConfig } from '../services/readingText'
 import { listScriptVersions, publishScript, type ScriptVersion } from '../services/scriptLibrary'
 import { loadPreviewDraft, savePreviewDraft, type PreviewDraft } from '../services/previewDrafts'
 import { completePreviewCards, previewCardCounts } from '../services/previewPositions'
@@ -27,9 +27,9 @@ export default function ScriptLibraryAdminPage() {
   const [savedAt, setSavedAt] = useState('')
   const [dirty, setDirty] = useState(false)
   const generatePreview = (size: number): PreviewDraft => ({
-    opening_text: openingText(example,'',size,50,draft),
-    card_texts: Array.from({length:size},(_,index)=>cardNarration(example,sampleCards[index],false,{index:index+1,name:'Carta '+(index+1),description:'Exemplo'},size,50,draft).replaceAll('**','')),
-    closing_text: closingText(example,draft),
+    opening_text: openingText(example,'',size,50,scopeCount===size?draft:{...draft,interlude_ids:[]}),
+    card_texts: Array.from({length:size},(_,index)=>cardNarration(example,sampleCards[index],false,{index:index+1,name:'Carta '+(index+1),description:'Exemplo'},size,50,scopeCount===size?draft:{...draft,interlude_ids:[]}).replaceAll('**','')),
+    closing_text: closingText(example,scopeCount===size?draft:{...draft,interlude_ids:[]}),
     card_count: size,
   })
   const preview = editedPreview ?? generatePreview(count)
@@ -96,7 +96,7 @@ export default function ScriptLibraryAdminPage() {
     if (!window.confirm('Publicar esta configuração revisada para as próximas salas abertas?')) return
     setBusy(true); setError(''); setMessage('')
     try {
-      await publishScript(draft, scopeCount)
+      await publishScript({...draft,interlude_ids:scopeCount===null?[]:Array.from({length:scopeCount+2},(_,i)=>draft.interlude_ids?.[i]??'')}, scopeCount)
       setMessage('Nova versão publicada na biblioteca.')
       await reload()
     } catch { setError('Não foi possível publicar a versão. Tente novamente.'); setBusy(false) }
@@ -119,8 +119,13 @@ export default function ScriptLibraryAdminPage() {
         <label className="field">Encerramento<select disabled={busy} value={draft.closing_style} onChange={e => setDraft(v => normalizeScriptConfig({...v, closing_style:e.target.value}))}><option value="standard">Síntese</option><option value="pratico">Próximos passos</option></select></label>
       </div>
       <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} disabled={busy} checked={draft.zodiac_enabled} onChange={e => setDraft(v => ({...v,zodiac_enabled:e.target.checked}))}/> Incluir referências astrológicas simbólicas</label>
+      {scopeCount!==null && <section className="stack">
+        <h3>Curiosidades, humor e acolhimento no roteiro real</h3>
+        <p className="muted">Escolha um complemento opcional para cada etapa. Publique a versão para a quantidade de cartas selecionada. Use humor somente quando a pessoa se sentir confortável.</p>
+        {Array.from({length:scopeCount+2},(_,i)=><label key={i} className="field">{i===0?'Abertura':i===scopeCount+1?'Encerramento':'Carta '+i}<select disabled={busy} value={draft.interlude_ids?.[i]??''} onChange={e=>setDraft(v=>({...v,interlude_ids:Array.from({length:scopeCount+2},(_,j)=>j===i?e.target.value:v.interlude_ids?.[j]??'')}))}><option value="">Sem complemento</option>{interludeOptions.map(([key,label,phrase])=><option key={key} value={key}>{label} — {phrase}</option>)}</select></label>)}
+      </section>}
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="btn gold" disabled={busy || !loaded} onClick={save}>Publicar nova versão</button><button className="btn ghost" disabled={busy} onClick={() => setDraft({...defaultScriptConfig})}>Carregar padrão</button></div>
-      <p className="muted">A prévia não altera a versão vigente. O conteúdo automático permanece limitado às variantes revisadas, sem edição de afirmações livres.</p>
+      <p className="muted">A prévia não altera a versão vigente. O conteúdo automático permanece limitado às variantes revisadas, com complementos opcionais de curiosidades, humor leve e acolhimento por posição.</p>
     </section>
     <section className="card stack"><h2>Pré-visualização fictícia</h2>
       <label className="field">Quantidade de cartas<select disabled={previewBusy || !previewReady} value={count} onChange={e=>changeCount(Number(e.target.value))}>{previewCardCounts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
