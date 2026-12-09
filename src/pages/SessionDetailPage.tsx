@@ -205,7 +205,7 @@ export default function SessionDetailPage() {
 
       <section className="card stack"><div><div className="kicker">Complementos do PDF</div><h2>Numerologia e mapa astral</h2><p className="muted">Complete os dados desta consulta, inclusive de leituras antigas. Salve antes de exportar. Não altera o cadastro geral do cliente.</p></div>
         <label className="field">Data de nascimento<input type="date" value={birthDate} onChange={e=>setBirthDate(e.target.value)}/></label>
-        <BirthDetailsFields value={birthDetails} onChange={setBirthDetails}/>
+        <BirthDetailsFields birthDate={birthDate} value={birthDetails} onChange={setBirthDetails}/>
         <button className="btn gold" disabled={birthBusy} onClick={()=>void saveBirthDetails()}>{birthBusy?'Salvando…':'Salvar dados para o PDF'}</button>
         {birthMsg&&<p role="status" className="muted">{birthMsg}</p>}
       </section>

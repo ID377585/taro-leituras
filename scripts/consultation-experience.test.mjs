@@ -33,6 +33,7 @@ test('reconexao continua automatica e adiciona tracks apos admissao',()=>{
   assert.match(rtc,/this\.pc\.addTrack\(track, stream\)/)
 })
 test('cartas continuam visiveis ao consulente sem teleprompter',()=>{
-  assert.match(guest,/Cartas reveladas/)
+  assert.match(guest,/<GuestCardDrawer/)
+  assert.match(readFileSync('src/components/GuestCardDrawer.tsx','utf8'),/Expandir cartas reveladas/)
   assert.match(host,/notify\('cards-state'/)
 })

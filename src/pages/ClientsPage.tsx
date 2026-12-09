@@ -1,3 +1,5 @@
+import {daysUntilBirthday,birthdayMessage} from '../services/birthdays'
+import {useAuth} from '../auth/AuthContext'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -50,6 +52,15 @@ async function compressPhoto(file: File): Promise<string> {
 }
 
 export default function ClientsPage() {
+  const {profile}=useAuth()
+  const [birthdayNow,setBirthdayNow]=useState(()=>new Date())
+  const [birthdayClient,setBirthdayClient]=useState<ClientDetail|null>(null)
+  const [greeting,setGreeting]=useState('')
+  const [copyStatus,setCopyStatus]=useState('')
+  useEffect(()=>{const tick=()=>setBirthdayNow(new Date());const timer=window.setInterval(tick,60000);window.addEventListener('focus',tick);return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick)}},[])
+  useEffect(()=>{if(!birthdayClient)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setBirthdayClient(null)};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[birthdayClient])
+  const openBirthday=(c:ClientDetail)=>{setBirthdayClient(c);setGreeting(birthdayMessage(c.full_name,profile?.full_name||''));setCopyStatus('')}
+  const copyGreeting=async()=>{try{await navigator.clipboard.writeText(greeting);setCopyStatus('Mensagem Copiada!')}catch{setCopyStatus('Não foi possível copiar automaticamente. Selecione e copie o texto.')}}
   const [clients, setClients] = useState<ClientDetail[]>([])
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<ClientDetail | null>(null)
@@ -206,15 +217,16 @@ export default function ClientsPage() {
       <div style={{overflowX:'auto'}}><table className="tbl">
         <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
         <tbody>
-          {filtered.map(c => (
-            <tr key={c.id}>
-              <td><strong>{c.full_name}</strong>{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}{c.city && <div className="muted" style={{fontSize:12}}>{c.city}</div>}</td>
+          {filtered.map(c => {const days=daysUntilBirthday(c.birth_date,birthdayNow);const highlight=days!==null&&days<=7;return (
+            <tr key={c.id} className={highlight?'client-birthday-row':''} data-birthday-today={days===0}>
+              <td><strong>{highlight&&<span aria-label="Aniversário próximo">🎂 </span>}{c.full_name}</strong>{highlight&&<div className="client-birthday-label">{days===0?'Aniversário hoje!':days===1?'Aniversário amanhã':'Aniversário em '+days+' dias'}</div>}{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}{c.city && <div className="muted" style={{fontSize:12}}>{c.city}</div>}</td>
               <td>{c.phone || '—'}{c.phone_secondary && <div className="muted">{c.phone_secondary}</div>}</td>
               <td>{fmt(c.birth_date)}</td>
               <td>{zodiacSign(c.birth_date) || '—'}</td>
               <td className="muted" style={{ fontSize: 13 }}>{(c.interest_topics ?? []).join(', ') || '—'}{peopleFor(c).length > 0 && <div className="muted">Pessoas: {peopleFor(c).map(p=>p.name+(p.relationships.length?' ('+p.relationships.join(', ')+')':'')).join('; ')}</div>}</td>
               <td>{counts === null ? '—' : counts[c.id] ?? 0}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
+                {days===0&&<button type="button" className="btn sm birthday-message-btn" onClick={()=>openBirthday(c)}>Mensagem de parabéns</button>}
                 {c.phone && (
                   <a className="btn ghost sm" style={{ marginRight: 6 }} target="_blank" rel="noreferrer"
                     href={`https://wa.me/55${onlyDigits(c.phone)}`}>WhatsApp</a>
@@ -223,10 +235,19 @@ export default function ClientsPage() {
                 <button className="btn ghost sm" style={{marginLeft:6,color:'#a52b39'}} disabled={busy} onClick={()=>void removeClient(c)}>Excluir</button>
               </td>
             </tr>
-          ))}
+          )})}
         </tbody>
       </table></div>
 
+      {birthdayClient&&<div className="modal-back" style={{position:'fixed',inset:0,zIndex:1001}} onClick={()=>setBirthdayClient(null)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="birthday-dialog-title" className="card modal stack" onClick={e=>e.stopPropagation()} style={{maxHeight:'90dvh',overflowY:'auto'}}>
+          <h2 id="birthday-dialog-title">🎂 Mensagem de parabéns</h2>
+          <p className="muted">Mensagem para {birthdayClient.full_name}. Revise ou personalize antes de copiar.</p>
+          <textarea aria-label="Mensagem de aniversário" rows={11} autoFocus value={greeting} onChange={e=>{setGreeting(e.target.value);setCopyStatus('')}}/>
+          {copyStatus&&<div role="status" className={copyStatus==='Mensagem Copiada!'?'birthday-copy-success':'alert err'}>{copyStatus}</div>}
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="btn gold" onClick={()=>void copyGreeting()}>Copiar mensagem</button><button type="button" className="btn ghost" onClick={()=>setBirthdayClient(null)}>Fechar</button></div>
+        </div>
+      </div>}
       {sel && (
         <div className="modal-back" style={{position:'fixed',inset:0,zIndex:1000,overflowY:'auto'}} onClick={() => { if(!busy) { setSel(null); setCreating(false) } }}>
           <div className="card modal stack" style={{maxHeight:'90dvh',overflowY:'auto'}} onClick={e => e.stopPropagation()}>
