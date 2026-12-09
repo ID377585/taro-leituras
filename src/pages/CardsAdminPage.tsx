@@ -1,9 +1,12 @@
+import {useAuth} from '../auth/AuthContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, cardImageUrl } from '../lib/supabase'
 import type { CardRow } from '../types'
 
 export default function CardsAdminPage() {
+  const {profile}=useAuth()
+  const canEdit=profile?.active===true&&profile.role==='admin'
   const [cards, setCards] = useState<CardRow[]>([])
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<CardRow | null>(null)
@@ -29,7 +32,7 @@ export default function CardsAdminPage() {
   }, [cards, q])
 
   const save = async () => {
-    if (!sel || saving.current) return
+    if (!canEdit || !sel || saving.current) return
     saving.current=true;setBusy(true);setSaved(false);setSaveError('')
     try {
     const { data, error } = await supabase.from('cards').update({
@@ -54,9 +57,9 @@ export default function CardsAdminPage() {
           <div className="grow">
             <div className="kicker">Baralho</div>
             <h2>Catálogo — 78 cartas</h2>
-            <p className="muted">Clique numa carta para visualizar e editar seus significados.</p>
+            <p className="muted">{canEdit?'Clique numa carta para visualizar e editar seus significados.':'Clique numa carta para ampliar a imagem e consultar os significados.'}</p>
           </div>
-          <Link className="btn gold" to="/treinar-cartas">🎯 Treinar reconhecimento</Link>
+          {canEdit&&<Link className="btn gold" to="/treinar-cartas">🎯 Treinar reconhecimento</Link>}
         </div>
         <input placeholder="Buscar carta…" value={q} onChange={e => setQ(e.target.value)} />
         <div className="cards-grid">
@@ -81,7 +84,7 @@ export default function CardsAdminPage() {
               <button type="button" className="btn ghost sm" disabled={busy} onClick={close}>Fechar</button>
             </header>
             <div className="card-editor-body">
-            <fieldset disabled={busy} className="stack" style={{border:0,padding:0,margin:0,minWidth:0}}>
+            {!canEdit?<div className="card-reader-grid"><div className="card-reader-image"><img src={cardImageUrl(sel)} alt={sel.name}/></div><div className="stack card-reader-text">{([['Em luz',sel.light_short],['Texto em luz',sel.light_long],['Em sombra',sel.shadow_short],['Texto invertido',sel.shadow_long],['Carreira',sel.area_career],['Amor',sel.area_love],['Espiritualidade',sel.area_spiritual],['Texto de apoio',sel.script_text],['Palavras-chave',sel.keywords.join(', ')] as [string,string][]).filter(([,value])=>value?.trim()).map(([label,value])=><section key={label}><h3>{label}</h3><p>{value}</p></section>)}</div></div>:<fieldset disabled={busy} className="stack" style={{border:0,padding:0,margin:0,minWidth:0}}>
             <h3>Significados da carta</h3>
             <div className="grid cols-2">
               <label className="field">Em luz (curto)
@@ -113,11 +116,11 @@ export default function CardsAdminPage() {
             <label className="field">Palavras-chave (separadas por vírgula)
               <input value={sel.keywords.join(', ')} onChange={e => setSel({ ...sel, keywords: e.target.value.split(',').map(k => k.trim()).filter(Boolean) })} />
             </label>
-            </fieldset>
+            </fieldset>}
             </div>
             <footer className="card-editor-footer">
               {saveError&&<div role="alert" className="alert err">{saveError}</div>}
-              <div className="card-editor-actions"><button type="button" className="btn gold" disabled={busy} onClick={()=>void save()}>{busy?'Salvando…':saved?'✓ Salvo!':'Salvar carta'}</button><button type="button" className="btn ghost" disabled={busy} onClick={close}>Fechar</button></div>
+              <div className="card-editor-actions">{canEdit&&<button type="button" className="btn gold" disabled={busy} onClick={()=>void save()}>{busy?'Salvando…':saved?'✓ Salvo!':'Salvar carta'}</button>}<button type="button" className="btn ghost" disabled={busy} onClick={close}>Fechar</button></div>
               {saved&&<small role="status">Alterações salvas.</small>}
             </footer>
         </dialog>
