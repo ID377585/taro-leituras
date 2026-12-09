@@ -11,7 +11,8 @@ import { buildSessionReport, copyToClipboard } from '../services/report'
 import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
 import AmbientPlayer from '../components/AmbientPlayer'
-import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
+import SessionChat, {ConsultationTimer} from '../components/SessionChat'
+import {usePrivateSessionChat,sessionChatApi} from '../services/privateSessionChat'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { virtualBackgrounds } from '../data/virtualBackgrounds'
 import type { VirtualBackgroundHandle } from '../services/virtualBackground'
@@ -83,7 +84,9 @@ export default function HostRoomPage() {
   const [guestAdmitted, setGuestAdmitted] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState('')
-  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
+  const chat=usePrivateSessionChat(sessionId,undefined,'host',!!sessionId,chatOpen)
+  const [clockStart,setClockStart]=useState<string|null>(null)
+  useEffect(()=>{setClockStart(null)},[sessionId])
   const [rtcState, setRtcState] = useState('novo')
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
@@ -245,18 +248,6 @@ export default function HostRoomPage() {
         rtcRef.current = rtc
         rtc.onEvent('guest-ready', () => setPeerHere(true))
         rtc.onEvent('guest-admitted-ack', () => setGuestAdmitted(true))
-        rtc.onEvent('chat-message', payload => {
-          if (payload?.from !== 'guest' || typeof payload?.text !== 'string') return
-          const text = payload.text.trim().slice(0, 500)
-          if (!text) return
-          setChatMessages(prev => [...prev.slice(-49), {
-            id: String(payload.id || crypto.randomUUID()),
-            from: 'guest',
-            text,
-            at: Number(payload.at) || Date.now(),
-          }])
-          setChatOpen(true)
-        })
         await rtc.start(stream)
         if (disposed) { await rtc.stop(); return }
       } catch {
@@ -708,18 +699,17 @@ export default function HostRoomPage() {
     }
   }
 
-  const admitGuest = () => {
-    if (!peerHere) return
-    rtcRef.current?.notify('admitted', { at: Date.now() })
+  const admitGuest = async () => {
+    if (!peerHere||!sessionId) return
+    try{const result=await sessionChatApi(sessionId,undefined,'start');setClockStart(result.started_at);rtcRef.current?.notify('admitted',{at:Date.now(),started_at:result.started_at});void chat.refresh()}
+    catch{setStageError('Não foi possível iniciar a consulta. Tente novamente.')}
   }
 
-  const sendChat = () => {
-    const text = chatDraft.trim().slice(0, 500)
-    if (!text || !guestAdmitted) return
-    const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'host', text, at: Date.now() }
-    setChatMessages(prev => [...prev.slice(-49), message])
-    rtcRef.current?.notify('chat-message', { ...message })
-    setChatDraft('')
+  const sendChat = async (file?:File) => {
+    if (!guestAdmitted) return false
+    const ok=await chat.send(chatDraft.trim().slice(0,500),file)
+    if(ok)setChatDraft('')
+    return ok
   }
 
   if (loadError) return <div className="login-wrap"><div className="card stack" role="alert"><h2>Não foi possível abrir a sala</h2><p>Confira sua conexão e tente novamente.</p><button className="btn gold" onClick={()=>setLoadAttempt(v=>v+1)}>Tentar novamente</button><button className="btn ghost" onClick={()=>nav('/')}>Voltar ao painel</button></div></div>
@@ -749,6 +739,7 @@ export default function HostRoomPage() {
       <div className="room-shell">
         {/* ---------- Palco de vídeo + teleprompter ---------- */}
         <div className="video-stage" ref={stageRef}>
+          {guestAdmitted&&<ConsultationTimer startedAt={chat.data?.started_at||clockStart} delta={chat.clockDelta}/ >}
           <video ref={remoteRef} className="remote" autoPlay playsInline />
           {!peerHere && (
             <div className="waiting">
@@ -761,7 +752,7 @@ export default function HostRoomPage() {
               <div style={{ fontSize: 34 }}>🔔</div>
               <strong>{s.client_name.split(' ')[0]} está na sala de espera.</strong>
               <span>Admita quando estiver preparado para iniciar o atendimento.</span>
-              <button className="btn gold sm" type="button" onClick={admitGuest}>Admitir consulente</button>
+              <button className="btn gold sm" type="button" onClick={admitGuest}>Iniciar Consulta</button>
             </div>
           )}
 
@@ -814,7 +805,7 @@ export default function HostRoomPage() {
             <div className="ctrl-group">
               <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggleTrack('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
               <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggleTrack('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
-              <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat de suporte">💬</button>
+              <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat da consulta" aria-label={"Chat da consulta, "+chat.unread+" não lidas"} style={{position:"relative"}}>💬{chat.unread>0&&<span className="chat-unread">{chat.unread>99?"99+":chat.unread}</span>}</button>
               <button
                 className={`ctrl ${recording ? 'off' : ''}`}
                 onClick={toggleRecording}
@@ -847,7 +838,7 @@ export default function HostRoomPage() {
               <button className="ctrl end" onClick={endSession} disabled={ending} title={nextPosition ? 'Encerrar como interrompida' : 'Encerrar consulta'}>{ending ? 'Encerrando…' : 'Encerrar leitura'}</button>
             </div>
           </div>
-          <SessionChat open={chatOpen} side="host" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!guestAdmitted}/>
+          <SessionChat open={chatOpen} side="host" messages={chat.data?.messages??[]} busy={chat.busy} error={chat.error} onDownload={id=>void chat.download(id)} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!guestAdmitted}/>
           {recording && (
             <div className="stage-tag" style={{ top: 'auto', bottom: 76, left: 12, background: 'rgba(235,34,63,0.85)' }}>
               ⏺ GRAVANDO — o download começa ao parar/encerrar
