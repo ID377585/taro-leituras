@@ -1,3 +1,4 @@
+import StripeSandboxPanel from '../components/StripeSandboxPanel'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -128,6 +129,8 @@ export default function PlansPage() {
           </p>
         )}
       </section>
+
+      {isAdmin && profile?.active && <StripeSandboxPanel plans={plans}/>}
 
       {isAdmin && (
         <section className="card stack">
