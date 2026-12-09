@@ -18,7 +18,9 @@ test('calendar uses Brasilia date and interval overlap',()=>{
  assert.equal(lib.dayKey('2026-12-13T02:30:00Z'),'2026-12-12')
  assert.equal(lib.overlaps(0,45,30,75),true)
  assert.equal(lib.overlaps(0,45,45,90),false)
- assert.equal(lib.timeOptions.length,48)
+ assert.equal(lib.timeOptions.length,96)
+ assert.equal(lib.separated(0,45*60000,90*60000,135*60000),true)
+ assert.equal(lib.separated(0,45*60000,89*60000,134*60000),false)
 })
 test('agenda deduplicates converted requests and linked sessions',()=>{
  const item={starts_at:'2026-12-12T16:00:00Z',name:'QA',modality:'Tarô',status:'confirmed'}
@@ -35,6 +37,6 @@ test('month navigation, owned data and daily dialog wired in agenda',()=>{
  assert.match(c,/eq\('created_by',owner\)/)
  assert.match(c,/createPortal/)
  assert.match(c,/scrollBy/)
- assert.match(c,/wa.me/)
+ assert.match(c,/whatsappUrl/)
  assert.match(readFileSync('src/pages/ConsultationsAdminPage.tsx','utf8'),/<ConsultationCalendar/)
 })

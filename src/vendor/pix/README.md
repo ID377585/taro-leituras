@@ -1,0 +1,1 @@
+Vendored QR Code Generator by Kazuhiko Arase (MIT), source https://github.com/kazuhikoarase/qrcode-generator/blob/master/js/dist/qrcode.mjs, blob 444522524987df3a4e37c2a5150dc5c8a052bd44. Unmodified. Generated entirely locally.
