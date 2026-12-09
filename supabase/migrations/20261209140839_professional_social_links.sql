@@ -1,0 +1,2 @@
+alter table public.professional_public_profiles add column if not exists social_links jsonb not null default '{}'::jsonb;
+alter table public.professional_public_profiles add constraint professional_social_links_shape check (jsonb_typeof(social_links)='object' and length(social_links::text)<=6500 and (social_links - array['instagram','facebook','tiktok','pinterest','youtube','whatsapp'])='{}'::jsonb);
