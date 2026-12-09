@@ -27,12 +27,13 @@ test('static BR Code is generated locally and includes recipient and valid QR ma
  assert.ok(qr.getModuleCount()>21)
  assert.equal(qr.isDark(0,0),true)
 })
-test('WhatsApp opens only after successful publication with separate payment texts',()=>{
+test('WhatsApp opens only after successful publication with actual Guest invitation and simplified card',()=>{
  const c=readFileSync('src/components/ConsultationCalendar.tsx','utf8')
- assert.ok(c.indexOf('const ok=await onPublish()')<c.indexOf('tab.location.href=url'))
- assert.match(c,/if\(!ok\)\{tab\?\.close\(\);return\}/)
- assert.match(c,/whatsappUrl\(delivery.target,delivery.key\)/)
- assert.match(c,/whatsappUrl\(delivery.target,delivery.payload\)/)
+ assert.ok(c.indexOf('const result=await onPublish(')<c.indexOf('tab.location.href=url'))
+ assert.match(c,/if\(!result\)\{tab\?\.close\(\);return\}/)
+ assert.match(c,/directConsultationMessage\(day,selectedTime,result/)
+ assert.doesNotMatch(c,/Envio ao cliente|Enviar somente a chave Pix|Enviar Pix Copia e Cola/)
+ assert.ok(c.indexOf('WhatsApp do cliente (opcional)')<c.indexOf('<form onSubmit={publish}>'))
  assert.doesNotMatch(c,/>Compartilhar no WhatsApp<|>Copiar data e horário</)
  assert.equal(lib.whatsappTarget('(11) 99999-9999'),'5511999999999')
  assert.equal(lib.whatsappTarget('123'),null)
