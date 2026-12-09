@@ -458,7 +458,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
     while(v.length>1 && doc.getTextWidth(v)>width) v=v.slice(0,-2)+'…'
     return v
   }
-  doc.setProperties({title:'Manual de Autoconhecimento — '+s.client_name,subject:'Tarô, numerologia e mapa astral',creator:'Tarô Leituras'})
+  doc.setProperties({title:'Manual de Autoconhecimento — '+s.client_name,subject:'Tarô, numerologia, astrologia e horóscopo',creator:'Tarô Leituras'})
   const drawPage=()=>{
     doc.setFillColor(255,255,255);doc.rect(0,0,W,H,'F')
     celestial(doc,W-13,H-57,31)
@@ -499,7 +499,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setFont('times','bold');doc.setFontSize(31)
   doc.setFontSize(20);doc.text('Manual de Autoconhecimento',W/2,144,{align:'center'})
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
-  doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA',W/2,155,{align:'center'})
+  doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA / HORÓSCOPO',W/2,155,{align:'center'})
   doc.setDrawColor(...gold);doc.line(35,162,W-35,162)
   star(doc,W/2,162,2.4)
   doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,255,255)
