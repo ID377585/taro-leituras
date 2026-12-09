@@ -1,3 +1,4 @@
+import StripeCatalogStatus from '../components/StripeCatalogStatus'
 import StripeFinanceHealth from '../components/StripeFinanceHealth'
 import StripeSandboxPanel from '../components/StripeSandboxPanel'
 import { useEffect, useMemo, useState } from 'react'
@@ -19,6 +20,9 @@ export default function PlansPage() {
   const [stripeReady,setStripeReady]=useState(false)
   const [checkoutBusy,setCheckoutBusy]=useState(false)
   const [editPlan, setEditPlan] = useState<Plan | null>(null)
+  const [catalogRevision,setCatalogRevision]=useState(0)
+  const [saveBusy,setSaveBusy]=useState(false)
+  const [saveError,setSaveError]=useState('')
 
   const load = async () => {
     const { data: p } = await supabase.from('plans').select('*').order('sort')
@@ -72,13 +76,17 @@ export default function PlansPage() {
   }
 
   const savePlan = async () => {
-    if (!editPlan) return
-    await supabase.from('plans').update({
-      name: editPlan.name, description: editPlan.description,
-      price_cents: editPlan.price_cents, period_months: editPlan.period_months, active: editPlan.active,
-    }).eq('id', editPlan.id)
-    setEditPlan(null)
-    void load()
+    if (!editPlan || saveBusy) return
+    const current=planById.get(editPlan.id)
+    if(!current||!Number.isInteger(editPlan.price_cents)||editPlan.price_cents<100||editPlan.price_cents>99999999){setSaveError('Informe um valor válido a partir de R$ 1,00.');return}
+    setSaveBusy(true);setSaveError('')
+    try{
+      const {data,error}=await supabase.functions.invoke('stripe-plan-catalog',{body:{action:'catalog_save',plan_id:editPlan.id,expected_amount:current.price_cents,price_cents:editPlan.price_cents,description:editPlan.description,active:editPlan.active}})
+      if(error||data?.saved!==true)throw Error('catalog')
+      setEditPlan(null);setMsg('Plano salvo e catálogos Stripe sincronizados.');setCatalogRevision(v=>v+1)
+      await load()
+    }catch{setSaveError('Não foi possível sincronizar os dois catálogos Stripe. Confira as permissões e atualize antes de tentar novamente.')}
+    finally{setSaveBusy(false)}
   }
 
   return (
@@ -117,7 +125,7 @@ export default function PlansPage() {
               </div>
               <p className="muted" style={{ fontSize: 13 }}>{p.description}</p>
               {isAdmin
-                ? <button className="btn ghost sm" onClick={() => setEditPlan({ ...p })}>Editar plano</button>
+                ? <button className="btn ghost sm" onClick={() => {setSaveError('');setEditPlan({ ...p })}}>Editar plano</button>
                 : <button className="btn gold" disabled={checkoutBusy || Boolean(activeSub) || Boolean(pendingSub)} onClick={() => stripeReady?void checkout(p):void subscribe(p)}>
                     {activeSub ? 'Plano ativo' : pendingSub ? 'Aguardando ativação' : stripeReady?'Pagar com Stripe':'Solicitar assinatura'}
                   </button>}
@@ -132,6 +140,7 @@ export default function PlansPage() {
       </section>
 
       {isAdmin && profile?.active && <StripeFinanceHealth />}
+      {isAdmin && profile?.active && <StripeCatalogStatus revision={catalogRevision} />}
       {isAdmin && profile?.active && <StripeSandboxPanel plans={plans}/>}
 
       {isAdmin && (
@@ -169,23 +178,24 @@ export default function PlansPage() {
       )}
 
       {editPlan && (
-        <div className="modal-back" onClick={() => setEditPlan(null)}>
+        <div className="modal-back" onClick={() => {if(!saveBusy)setEditPlan(null)}}>
           <div className="card modal stack" onClick={e => e.stopPropagation()}>
             <h2>Editar plano</h2>
+            <p className="muted">O novo preço será sincronizado com os catálogos Live e Sandbox. Pedidos anteriores preservam o valor contratado.</p>
+            {saveError&&<div className="alert info" role="alert">{saveError}</div>}
             <label className="field">Nome
-              <input value={editPlan.name} onChange={e => setEditPlan({ ...editPlan, name: e.target.value })} />
+              <input value={editPlan.name} readOnly />
             </label>
             <label className="field">Descrição
               <textarea value={editPlan.description} onChange={e => setEditPlan({ ...editPlan, description: e.target.value })} />
             </label>
             <div className="grid cols-2">
               <label className="field">Preço (R$)
-                <input type="number" step="0.01" min="0" value={(editPlan.price_cents / 100).toString()}
+                <input type="number" step="0.01" min="1" value={(editPlan.price_cents / 100).toString()}
                   onChange={e => setEditPlan({ ...editPlan, price_cents: Math.round(parseFloat(e.target.value || '0') * 100) })} />
               </label>
               <label className="field">Período (meses)
-                <input type="number" min="1" value={editPlan.period_months}
-                  onChange={e => setEditPlan({ ...editPlan, period_months: Math.max(1, parseInt(e.target.value || '1', 10)) })} />
+                <input type="number" min="1" value={editPlan.period_months} readOnly />
               </label>
             </div>
             <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -194,8 +204,8 @@ export default function PlansPage() {
               Plano ativo (visível para assinatura)
             </label>
             <div style={{ display: 'flex', gap: 10 }}>
-              <button className="btn gold" onClick={savePlan}>Salvar</button>
-              <button className="btn ghost" onClick={() => setEditPlan(null)}>Cancelar</button>
+              <button className="btn gold" disabled={saveBusy} onClick={savePlan}>{saveBusy?'Sincronizando…':'Salvar e sincronizar'}</button>
+              <button className="btn ghost" onClick={() => {if(!saveBusy)setEditPlan(null)}}>Cancelar</button>
             </div>
           </div>
         </div>

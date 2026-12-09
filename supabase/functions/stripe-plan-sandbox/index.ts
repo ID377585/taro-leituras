@@ -46,9 +46,11 @@ Deno.serve(async req=>{
    if(order.stripe_session_id)session=await stripe.checkout.sessions.retrieve(order.stripe_session_id)
    else {
     if(Date.now()-Date.parse(order.created_at)>23*3600000)return reply({error:'Pagamento pendente de conciliação. Contate o suporte.'},409)
+    const {data:catalog,error:catalogError}=await db.from('stripe_catalog_prices').select('price_id,product_id').eq('environment','sandbox').eq('plan_id',order.plan_id).eq('amount_cents',order.amount_cents).maybeSingle()
+    if(catalogError||!catalog||!/^price_[A-Za-z0-9]+$/.test(catalog.price_id)||!/^prod_taro_leituras_(mensal|trimestral|anual)$/.test(catalog.product_id))return reply({error:'Catálogo Stripe não sincronizado. Contate o suporte.'},503)
     session=await stripe.checkout.sessions.create({
      mode:'payment',integration_identifier:'sandbox_web_qapvjsrk',
-     line_items:[{price_data:{currency:'brl',unit_amount:order.amount_cents,product_data:{name:'TESTE — Tarô Leituras — '+order.plan_name}},quantity:1}],
+     line_items:[{price:catalog.price_id,quantity:1}],automatic_tax:{enabled:false},
      client_reference_id:order.id,metadata:{taro_sandbox_order_id:order.id},adaptive_pricing:{enabled:false},
      success_url:origin+'/planos?sandbox=retorno',cancel_url:origin+'/planos?sandbox=cancelado',
     },{idempotencyKey:'taro-sandbox-'+order.id})
