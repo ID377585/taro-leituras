@@ -1,6 +1,6 @@
 import ConsultationCalendar from '../components/ConsultationCalendar'
 import {localInstant} from '../services/consultationCalendar'
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -89,15 +89,14 @@ export default function ConsultationsAdminPage(){
  const paidCount=bookings.filter(b=>b.payment_status==='paid').length
  const avgRating=feedback.length?feedback.reduce((sum,item)=>sum+item.rating,0)/feedback.length:0
 
- const createSlot=async(e:FormEvent)=>{
-  e.preventDefault()
-  if(!session?.user||!when||!service)return
+ const createSlot=async()=>{
+  if(busy||!session?.user||!when||!service)return false
   const start=localInstant(when.slice(0,10),when.slice(11,16))
-  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return}
+  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return false}
   setBusy(true);setMessage('')
   const end=new Date(start.getTime()+(service.duration_minutes||60)*60000)
-  const {data:conflicts,error:checkError}=await supabase.from('consultation_slots').select('id').eq('practitioner_id',session.user.id).lt('starts_at',end.toISOString()).gt('ends_at',start.toISOString()).or('is_active.eq.true,is_bookable.eq.false').limit(1)
-  if(checkError||conflicts?.length){setBusy(false);setMessage(checkError?'Não foi possível verificar a disponibilidade.':'Já existe um horário nesse intervalo.');setRevision(v=>v+1);return}
+  const {data:conflicts,error:checkError}=await supabase.from('consultation_slots').select('id').eq('practitioner_id',session.user.id).lt('starts_at',new Date(end.getTime()+45*60000).toISOString()).gt('ends_at',new Date(start.getTime()-45*60000).toISOString()).or('is_active.eq.true,is_bookable.eq.false').limit(1)
+  if(checkError||conflicts?.length){setBusy(false);setMessage(checkError?'Não foi possível verificar a disponibilidade.':'É necessário um intervalo livre de 45 minutos entre os atendimentos.');setRevision(v=>v+1);return false}
   const {error}=await supabase.from('consultation_slots').insert({
    practitioner_id:session.user.id,
    starts_at:start.toISOString(),
@@ -106,8 +105,8 @@ export default function ConsultationsAdminPage(){
    reading_type_id:service.id,
   })
   setBusy(false)
-  if(error)setMessage(error.code==='23505'?'Já existe um horário iniciando nesse momento.':'Não foi possível publicar o horário.')
-  else{setMessage('Horário publicado no calendário público.');await load()}
+  if(error){setMessage(error.code==='23505'?'Já existe um horário iniciando nesse momento.':error.message.includes('Horarios sobrepostos')?'É necessário um intervalo livre de 45 minutos entre os atendimentos.':'Não foi possível publicar o horário.');setRevision(v=>v+1);return false}
+  setMessage('Horário publicado no calendário público.');void load();return true
  }
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
