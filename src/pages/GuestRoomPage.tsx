@@ -1,4 +1,4 @@
-import GuestLocationCapture,{captureGuestLocation,emptyLocationPermission} from '../components/GuestLocationCapture'
+import {captureGuestLocation} from '../components/GuestLocationCapture'
 import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -52,10 +52,9 @@ export default function GuestRoomPage() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
-  const [locationPermission,setLocationPermission]=useState(emptyLocationPermission)
   const [locationStatus,setLocationStatus]=useState('')
   const locationAttempt=useRef(false)
-  useEffect(()=>{setLocationPermission(emptyLocationPermission);setLocationStatus('');locationAttempt.current=false},[sessionId,token])
+  useEffect(()=>{setLocationStatus('');locationAttempt.current=false},[sessionId,token])
   const joiningRef = useRef(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
   const [preflightDetails, setPreflightDetails] = useState<{camera:boolean;microphone:boolean;speaker:boolean;network:boolean;latency:number|null}>({
@@ -174,7 +173,7 @@ export default function GuestRoomPage() {
     }
   }
 
-  const testDevices = async () => {
+  const testDevices = async (shareLocation:boolean) => {
     setPreflight('checking')
     setJoinError(null)
     setPreflightDetails({camera:false,microphone:false,speaker:false,network:false,latency:null})
@@ -192,14 +191,14 @@ export default function GuestRoomPage() {
       setPreflightDetails({camera,microphone,speaker,network,latency})
       if (!camera || !microphone || !network) throw new Error('preflight')
       setPreflight('ready')
-      await join(stream)
+      await join(stream,shareLocation)
     } catch {
       setPreflight('error')
       setJoinError('O teste encontrou um problema. Confira câmera, microfone, som e conexão e tente novamente.')
     }
   }
 
-  const join = async (testedStream?: MediaStream) => {
+  const join = async (testedStream?: MediaStream,shareLocation=false) => {
     if (joiningRef.current) return
     joiningRef.current = true
     setJoining(true)
@@ -243,7 +242,7 @@ export default function GuestRoomPage() {
       await rtc.start(new MediaStream())
       rtc.notify('guest-ready', { at: Date.now() })
       setStage('live')
-      if(sessionId&&locationPermission.consent&&!locationAttempt.current){locationAttempt.current=true;void captureGuestLocation(sessionId,token,locationPermission).then(setLocationStatus)}
+      if(sessionId&&shareLocation&&!locationAttempt.current){locationAttempt.current=true;void captureGuestLocation(sessionId,token).then(setLocationStatus)}
     } catch {
       await rtcRef.current?.stop().catch(()=>{})
       rtcRef.current = null
@@ -326,11 +325,11 @@ export default function GuestRoomPage() {
         <strong>{info?.reading_type}</strong>
         {scheduledAt && <><br/>{formatDate(scheduledAt)}{remaining !== null && remaining > 0 ? ` · começa em ${formatRemaining(remaining)}` : ''}</>}
       </div>
-      {sessionId&&<GuestLocationCapture value={locationPermission} onChange={setLocationPermission}/>}
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
-        <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking' || joining}>
-          {preflight === 'checking' ? 'Testando câmera, áudio e conexão…' : preflight === 'ready' ? 'Testar novamente e entrar na sala' : 'Testar câmera, microfone, som e conexão'}
+        <p className="muted" style={{fontSize:12}}>O navegador solicitará as permissões de câmera, microfone e localização, quando necessárias. A localização de entrada é opcional e fica no histórico privado da consulta. Permissões já concedidas podem ser reutilizadas; você pode entrar sem compartilhar a localização.</p>
+        <button className="btn gold" onClick={() => void testDevices(true)} disabled={preflight === 'checking' || joining}>
+          {preflight === 'checking' ? 'Preparando sua consulta…' : 'Iniciar minha Consulta'}
         </button>
         {(preflight === 'ready' || preflight === 'error') && <div className="connection-check-grid" role="status">
           <span data-ok={preflightDetails.camera}>Câmera {preflightDetails.camera ? '✓' : '—'}</span>
@@ -340,7 +339,8 @@ export default function GuestRoomPage() {
         </div>}
         {preflight === 'ready' && <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />}
         {joining && <p role="status">Entrando na sala de espera…</p>}
-        <p className="muted" style={{fontSize:12}}>Após o teste, você entrará automaticamente na sala de espera. Seu áudio e vídeo só serão enviados após a admissão.</p>
+        <p className="muted" style={{fontSize:12}}>Ao clicar no botão acima você entrará automaticamente na sala de espera. A consulta de Tarot só iniciará quando seu áudio e vídeo forem aceitos para o uso na Video Chamada.</p>
+        <button type="button" className="btn ghost sm" disabled={preflight === 'checking' || joining} onClick={()=>void testDevices(false)}>Entrar sem compartilhar localização</button>
       </div>
     </div></div>
   }
