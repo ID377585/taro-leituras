@@ -85,6 +85,9 @@ export default function HostRoomPage() {
   const [chatOpen, setChatOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState('')
   const chat=usePrivateSessionChat(sessionId,undefined,'host',!!sessionId,chatOpen)
+  const chatRefreshRef=useRef(chat.refresh)
+  chatRefreshRef.current=chat.refresh
+  const lastChatSignal=useRef(0)
   const [clockStart,setClockStart]=useState<string|null>(null)
   useEffect(()=>{setClockStart(null)},[sessionId])
   const [rtcState, setRtcState] = useState('novo')
@@ -247,6 +250,7 @@ export default function HostRoomPage() {
         })
         rtcRef.current = rtc
         rtc.onEvent('guest-ready', () => setPeerHere(true))
+        rtc.onEvent('chat-updated',()=>{if(Date.now()-lastChatSignal.current>=1000){lastChatSignal.current=Date.now();void chatRefreshRef.current()}})
         rtc.onEvent('guest-admitted-ack', () => setGuestAdmitted(true))
         await rtc.start(stream)
         if (disposed) { await rtc.stop(); return }
@@ -708,7 +712,7 @@ export default function HostRoomPage() {
   const sendChat = async (file?:File) => {
     if (!guestAdmitted) return false
     const ok=await chat.send(chatDraft.trim().slice(0,500),file)
-    if(ok)setChatDraft('')
+    if(ok){setChatDraft('');rtcRef.current?.notify('chat-updated',{})}
     return ok
   }
 
