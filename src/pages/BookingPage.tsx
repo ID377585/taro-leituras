@@ -1,3 +1,4 @@
+import {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -217,7 +218,7 @@ export default function BookingPage() {
                 role="radio" aria-checked={type.id===readingTypeId} onClick={()=>chooseService(type.id)}>
                 <span className="pf-service-choice-check" aria-hidden="true">{type.id===readingTypeId?'✓':'✧'}</span>
                 <strong>{type.name}</strong>
-                <small>{type.description}</small>
+                <PublicDescription value={type.description} style={{fontSize:13}}/>
                 <span>{type.duration_minutes||60} min · {formatPrice(type.price_cents||0)}</span>
               </button>)}
             </div>
