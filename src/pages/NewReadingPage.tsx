@@ -2,7 +2,6 @@ import ConsultationCalendar from '../components/ConsultationCalendar'
 import {PixPreview,usePixSettings} from '../components/ProfessionalPixForm'
 import {whatsappTarget,whatsappUrl} from '../services/pix'
 import {localInstant,dayKey,clockLabel,directConsultationMessage,type DirectConsultation} from '../services/consultationCalendar'
-import {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -151,7 +150,6 @@ export default function NewReadingPage() {
         <div>
           <div className="kicker">Nova leitura</div>
           <h2>Criar Nova Consulta de Tarot</h2>
-          <p className="muted">O cliente nunca recebe dados internos. O token do link é exclusivo desta sessão.</p>
         </div>
 
         <label className="field">Tipo de leitura
@@ -159,7 +157,12 @@ export default function NewReadingPage() {
             {types.map(t => <option key={t.id} value={t.id}>{t.name} — {t.card_count} carta{t.card_count > 1 ? 's' : ''}</option>)}
           </select>
         </label>
-        {selType && <PublicDescription className="muted" value={selType.description}/>}
+        <section className="card stack" style={{boxShadow:'none'}}>
+          <h3>Agendamento da consulta</h3>
+          <label className="field">Quando deseja atender?<select value={schedule?'scheduled':'now'} onChange={e=>{setSchedule(e.target.value==='scheduled');setWhen(w=>w.slice(0,10))}}><option value="scheduled">Agendar data e horário</option><option value="now">Iniciar leitura agora</option></select></label>
+          {schedule&&session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={selType} when={when} onChange={setWhen} price={selType&&(selType.price_cents||0)>0?((selType.price_cents||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}/>}
+          {pix.settings&&<details><summary>Recebimento via Pix</summary><PixPreview settings={pix.settings}/></details>}
+        </section>
 
         <div className="grid cols-2">
           <div className="card stack" style={{ boxShadow: 'none' }}>
@@ -232,12 +235,6 @@ export default function NewReadingPage() {
           <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Anotações privadas — o cliente nunca vê" />
         </label>
 
-        <section className="card stack" style={{boxShadow:'none'}}>
-          <h3>Agendamento da consulta</h3>
-          <label className="field">Quando deseja atender?<select value={schedule?'scheduled':'now'} onChange={e=>{setSchedule(e.target.value==='scheduled');setWhen(w=>w.slice(0,10))}}><option value="scheduled">Agendar data e horário</option><option value="now">Iniciar leitura agora</option></select></label>
-          {schedule&&session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={selType} when={when} onChange={setWhen} price={selType&&(selType.price_cents||0)>0?((selType.price_cents||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}/>}
-          {pix.settings&&<details><summary>Recebimento via Pix</summary><PixPreview settings={pix.settings}/></details>}
-        </section>
         {err && <div className="alert err">{err}</div>}
         <div>
           <button className="btn gold" disabled={busy || hasPlan!==true || !clientName.trim() || !typeId || (schedule&&!when.includes('T'))}>
