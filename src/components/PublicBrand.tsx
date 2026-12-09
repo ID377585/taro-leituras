@@ -110,6 +110,9 @@ export function PublicBrandFooter() {
         <a href="/inicio#recursos">Recursos da plataforma</a>
         <Link to="/consulente">Área do consulente</Link>
         <Link to="/login">Área profissional</Link>
+        <a href="/atendimento">Atendimento ao cliente</a>
+        <a href="/politica-de-privacidade">Política de Privacidade</a>
+        <a href="/termos-de-servico">Termos de Serviço</a>
       </nav>
       <div className="pf-footer-bottom">
         <span>© {new Date().getFullYear()} Tarô Leituras</span>
