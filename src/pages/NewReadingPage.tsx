@@ -195,7 +195,7 @@ export default function NewReadingPage() {
                 </select>
               </label>
             </div>
-            <BirthDetailsFields value={birthDetails} onChange={setBirthDetails}/>
+            <BirthDetailsFields birthDate={clientBirth} value={birthDetails} onChange={setBirthDetails}/>
             <label className="field">Telefone
               <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(11) 99999-9999" />
             </label>
