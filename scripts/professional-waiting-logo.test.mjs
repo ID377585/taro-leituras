@@ -24,3 +24,17 @@ test('waiting logo is owner-configured and fetched only after validated guest ac
  assert.match(edge,/if \(data.ok === true\) \{\s*const \{data:logo,error:logoError\}=await db.rpc\('guest_waiting_logo'/)
  assert.ok(edge.indexOf('security_guest_rate_consume_internal')<edge.indexOf('guest_waiting_logo'))
 })
+
+test('waiting indicator and gentle logo halo are limited to the pre-admission view',()=>{
+ const guest=readFileSync('src/pages/GuestRoomPage.tsx','utf8')
+ const css=readFileSync('src/theme.css','utf8')
+ const waiting=guest.split('!admitted ? <div className="waiting">')[1].split('</div> : (!peerHere')[0]
+ assert.match(waiting,/guest-waiting-halo/)
+ assert.match(waiting,/guest-waiting-spinner/)
+ assert.match(waiting,/Entrada solicitada/)
+ assert.match(waiting,/guest-waiting-logo/)
+ assert.match(css,/animation:guest-waiting-glow 5s ease-in-out infinite/)
+ assert.match(css,/animation:guest-waiting-spin 1.15s linear infinite/)
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.guest-waiting-halo,\.guest-waiting-orbit::after,\.guest-waiting-spinner\{animation:none\}\}/)
+ assert.equal((guest.match(/guest-waiting-spinner/g)||[]).length,1)
+})
