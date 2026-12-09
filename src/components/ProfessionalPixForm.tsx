@@ -1,0 +1,27 @@
+import {useEffect,useMemo,useState,type FormEvent} from 'react'
+import {supabase} from '../lib/supabase'
+import {normalizePixKey,normalizePixLabel,pixPayload,pixQrCanvas,pixFields,type PixSettings,type PixType} from '../services/pix'
+export function usePixSettings(owner:string){
+ const [settings,setSettings]=useState<PixSettings|null>(null),[ready,setReady]=useState(false),[error,setError]=useState('')
+ useEffect(()=>{let active=true;setReady(false);setSettings(null);setError('');void supabase.from('professional_pix_settings').select(pixFields).eq('owner_id',owner).maybeSingle().then(({data,error})=>{if(!active)return;if(error)setError('Não foi possível carregar os dados Pix.');else{setSettings(data as PixSettings|null);setReady(true)}});return()=>{active=false}},[owner])
+ return {settings,ready,error,setSettings}
+}
+export function PixPreview({settings}:{settings:PixSettings}){
+ const [status,setStatus]=useState('')
+ const result=useMemo(()=>{try{const payload=pixPayload(settings);return {payload,image:pixQrCanvas(payload).toDataURL('image/png')}}catch{return null}},[settings])
+ useEffect(()=>setStatus(''),[result])
+ if(!result)return <p>Não foi possível gerar o QR Code Pix.</p>
+ const copy=async(v:string)=>{try{await navigator.clipboard.writeText(v);setStatus('Copiado!')}catch{setStatus('Selecione o código e copie manualmente.')}}
+ const save=()=>{const a=document.createElement('a');a.download='pix-taro-leituras.png';a.href=result.image;a.click()}
+ return <div className="pix-card stack"><strong>Recebimento via Pix</strong><img src={result.image} alt="QR Code Pix estático do profissional" style={{width:180,maxWidth:'100%',alignSelf:'center',imageRendering:'pixelated'}}/><label className="field">Chave Pix<input readOnly value={settings.pix_key} onFocus={e=>e.target.select()}/></label><label className="field">Pix Copia e Cola<textarea readOnly rows={3} value={result.payload} onFocus={e=>e.target.select()}/></label><div className="pix-actions"><button type="button" className="btn ghost sm" onClick={()=>void copy(result.payload)}>Copiar código Pix</button><button type="button" className="btn ghost sm" onClick={save}>Salvar QR Code</button></div>{status&&<small role="status">{status}</small>}<small>QR estático sem valor fixo. Confira o destinatário no aplicativo do banco e informe o valor da consulta. O pagamento é conferido pelo profissional.</small></div>
+}
+export default function ProfessionalPixForm({owner,name}:{owner:string;name:string}){
+ const {settings,ready,error,setSettings}=usePixSettings(owner)
+ const [type,setType]=useState<PixType>('random'),[key,setKey]=useState(''),[recipient,setRecipient]=useState(name),[city,setCity]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('')
+ useEffect(()=>{if(!ready)return;setType(settings?.key_type||'random');setKey(settings?.pix_key||'');setRecipient(settings?.recipient_name||name);setCity(settings?.recipient_city||'')},[ready,settings,name])
+ const save=async(e:FormEvent)=>{e.preventDefault();if(!ready||busy)return;const pix_key=normalizePixKey(type,key),recipient_name=normalizePixLabel(recipient,25),recipient_city=normalizePixLabel(city,15);if(!pix_key||!recipient_name||!recipient_city){setMsg('Confira a chave, o nome do recebedor e a cidade.');return}
+ setBusy(true);setMsg('');const next={key_type:type,pix_key,recipient_name,recipient_city};try{const {error}=await supabase.from('professional_pix_settings').upsert({...next,owner_id:owner,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw error;setSettings(next);setMsg('Dados Pix salvos com sucesso.')}catch{setMsg('Não foi possível salvar os dados Pix.')}finally{setBusy(false)}}
+ const remove=async()=>{if(!ready||busy||!window.confirm('Remover os dados Pix?'))return;setBusy(true);try{const {error}=await supabase.from('professional_pix_settings').delete().eq('owner_id',owner);if(error)throw error;setSettings(null);setMsg('Dados Pix removidos.')}catch{setMsg('Não foi possível remover.')}finally{setBusy(false)}}
+ return <div className="stack"><form className="stack" onSubmit={save}><h3>Recebimento via Pix</h3><p className="muted">Cadastre uma chave existente em sua instituição financeira. Ela não será publicada no perfil público. Prefira chave aleatória para evitar divulgar CPF ou telefone pessoal.</p>
+ <fieldset disabled={!ready||busy} className="stack" style={{border:0,padding:0,minWidth:0}}><label className="field">Tipo<select value={type} onChange={e=>{setType(e.target.value as PixType);setKey('')}}><option value="random">Aleatório</option><option value="phone">Número de celular</option><option value="cpf">Número de CPF</option></select></label><label className="field">Chave Pix<input required maxLength={50} value={key} onChange={e=>setKey(e.target.value)}/></label><label className="field">Nome do recebedor no banco<input required maxLength={120} value={recipient} onChange={e=>setRecipient(e.target.value)}/></label><label className="field">Cidade do recebedor<input required maxLength={80} value={city} onChange={e=>setCity(e.target.value)}/></label></fieldset>{(msg||error)&&<p role="status">{msg||error}</p>}<button className="btn gold" disabled={!ready||busy}>{busy?'Salvando…':'Salvar dados Pix e gerar QR Code'}</button>{settings&&<button type="button" className="btn ghost sm" disabled={busy} onClick={()=>void remove()}>Remover dados Pix</button>}</form>{settings&&<PixPreview settings={settings}/>}</div>
+}
