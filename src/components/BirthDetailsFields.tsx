@@ -29,13 +29,17 @@ export default function BirthDetailsFields({value,onChange,birthDate=''}:{value:
  },[code])
  const key=[birthDate,value.time,value.country,value.state,value.city,value.latitude,value.longitude].join('|')
  const manualKey=useRef('')
+ const previousKey=useRef(key)
  const suggestion=useMemo(()=>birthTimezone(birthDate,value.time??'',value.latitude??'',value.longitude??''),[birthDate,value.time,value.latitude,value.longitude])
  useEffect(()=>{
+   const changed=previousKey.current!==key
+   previousKey.current=key
    if(manualKey.current===key)return
    if(suggestion.offset&&value.utcOffset!==suggestion.offset)onChange({...value,utcOffset:suggestion.offset})
+   else if(changed&&!suggestion.offset&&value.utcOffset)onChange({...value,utcOffset:''})
  },[key,suggestion.offset,value.utcOffset])
  const selected=states.find(s=>[s.name,s.native,s.code].some(n=>n&&norm(n)===norm(value.state??'')))
- const field=(key:keyof BirthDetails,label:string,placeholder:string,type='text')=><label className="field" key={key}>{label}<input type={type} maxLength={120} placeholder={placeholder} value={value[key]??''} onChange={e=>onChange({...value,[key]:e.target.value})}/></label>
+ const field=(key:keyof BirthDetails,label:string,placeholder:string,type='text')=><label className="field" key={key}>{label}<input type={type} maxLength={120} placeholder={placeholder} value={value[key]??''} onChange={e=>onChange({...value,...(['country','state','city'].includes(key)?{latitude:'',longitude:'',utcOffset:''}:{}),[key]:e.target.value})}/></label>
  return <div className="stack">
    <div className="kicker">Dados para o mapa astral</div>
    <p className="muted">Escolha o local de nascimento. O fuso histórico é calculado pelas coordenadas, data e horário de nascimento, incluindo horário de verão; confira e ajuste se necessário.</p>
