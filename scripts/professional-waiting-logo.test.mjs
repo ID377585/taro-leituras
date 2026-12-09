@@ -38,3 +38,12 @@ test('waiting indicator and gentle logo halo are limited to the pre-admission vi
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.guest-waiting-halo,\.guest-waiting-orbit::after,\.guest-waiting-spinner\{animation:none\}\}/)
  assert.equal((guest.match(/guest-waiting-spinner/g)||[]).length,1)
 })
+
+test('waiting logo is raised and larger halo stays separated from lower status text',()=>{
+ const css=readFileSync('src/theme.css','utf8')
+ assert.match(css,/\.guest-waiting-orbit\{[^}]*transform:translateY\(-10px\)/)
+ assert.match(css,/\.guest-waiting-halo\{[^}]*inset:-36%/)
+ assert.match(css,/\.guest-waiting-orbit::after\{[^}]*inset:-28%/)
+ assert.match(css,/\.guest-waiting-copy\{[^}]*margin-top:10px/)
+ assert.match(css,/@media\(max-height:480px\) and \(orientation:landscape\)/)
+})
