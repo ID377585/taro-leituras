@@ -1,3 +1,4 @@
+import {cardFields,type ProfessionalCard} from '../components/ProfessionalDirectory'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, cardImageUrl, SUPABASE_URL } from '../lib/supabase'
@@ -21,6 +22,7 @@ export default function SessionDetailPage() {
   const [birthMsg,setBirthMsg]=useState('')
   const [professionalName, setProfessionalName] = useState('')
   const [professionalPhone, setProfessionalPhone] = useState('')
+  const [professionalCard,setProfessionalCard]=useState<ProfessionalCard|null>(null)
   const [professionalReady, setProfessionalReady] = useState(false)
   const [manualContext,setManualContext]=useState<ManualContext>({})
   const [manualConsent,setManualConsent]=useState(false)
@@ -59,14 +61,18 @@ export default function SessionDetailPage() {
   // Read only the session owner's profile, never the client's phone.
   useEffect(() => {
     let active = true
-    setProfessionalName(''); setProfessionalPhone(''); setProfessionalReady(false)
+    setProfessionalName(''); setProfessionalPhone(''); setProfessionalCard(null); setProfessionalReady(false)
     if (!s?.created_by) return
     const owner = s.created_by
     void (async () => {
       try {
-        const { data } = await supabase.from('profiles').select('full_name').eq('id', owner).maybeSingle()
+        const [{data},{data:card,error:cardError}]=await Promise.all([supabase.from('profiles').select('full_name').eq('id',owner).maybeSingle(),supabase.from('professional_public_profiles').select(cardFields).eq('owner_id',owner).maybeSingle()])
+        if(cardError)throw cardError
         if (!active) return
-        setProfessionalName(data?.full_name ?? '')
+        const professional=card as ProfessionalCard|null
+        setProfessionalCard(professional)
+        setProfessionalName(professional?.display_name||data?.full_name||'')
+        setProfessionalPhone(professional?.phone1||'')
       } finally { if (active) setProfessionalReady(true) }
     })().catch(() => { if (active) setProfessionalReady(true) })
     return () => { active = false }
@@ -106,7 +112,7 @@ export default function SessionDetailPage() {
     setPdfBusy(true)
     setPdfError(null)
     try {
-      await exportReportPdf(s, report, reportCards, { name: professionalName, phone: professionalPhone, context: manualContext, consent: manualConsent })
+      await exportReportPdf(s, report, reportCards, { name: professionalName, phone: professionalPhone, phones: [professionalCard?.phone2||'',professionalCard?.phone3||''], email: professionalCard?.public_email, photo: professionalCard?.photo_data, bio: professionalCard?.bio, context: manualContext, consent: manualConsent })
     } catch {
       setPdfError('Não foi possível gerar o PDF. Tente novamente.')
     } finally {
@@ -269,7 +275,7 @@ export default function SessionDetailPage() {
           <label className="field">Nome do tarólogo no PDF<input value={professionalName} maxLength={100} onChange={e=>setProfessionalName(e.target.value)} placeholder="Nome profissional" /></label>
           <label className="field">Telefone profissional no PDF<input type="tel" value={professionalPhone} maxLength={40} onChange={e=>setProfessionalPhone(e.target.value)} placeholder="DDD + número profissional" /></label>
         </div>
-        <p className="muted" style={{fontSize:12}}>Confira os dados de assinatura antes de exportar. O telefone do consulente nunca é utilizado como contato profissional.</p>
+        <p className="muted" style={{fontSize:12}}>Os demais contatos, foto e bio são recuperados do perfil do responsável pela consulta. Confira a assinatura antes de exportar. O telefone do consulente nunca é utilizado como contato profissional.</p>
         <details className="card stack" style={{boxShadow:'none'}}>
           <summary>Personalizar o livro O Universo em Você</summary>
           <p className="muted">Registre somente o que o consulente autorizou incluir no PDF. Estes campos são opcionais e ficam apenas nesta tela até a exportação. Não são enviados ao banco. Não copie observações internas, dados de terceiros ou temas que a pessoa pediu para excluir.</p>
