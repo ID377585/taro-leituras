@@ -79,7 +79,7 @@ export interface Plan {
   sort: number
 }
 
-export type SubscriptionStatus = 'pending' | 'active' | 'canceled' | 'expired'
+export type SubscriptionStatus = 'pending' | 'active' | 'canceled' | 'expired' | 'risk_suspended'
 
 export interface Subscription {
   id: string

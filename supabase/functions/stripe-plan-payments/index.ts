@@ -16,7 +16,7 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return reply({error:'Método inválido.'},405)
  const secret=Deno.env.get('STRIPE_KRATELIS_SECRET_KEY')||''
  const signing=Deno.env.get('STRIPE_KRATELIS_WEBHOOK_SECRET')||''
- const ready=Deno.env.get('STRIPE_KRATELIS_ENABLED')==='true'&&/^rk_live_/.test(secret)&&/^whsec_/.test(signing)
+ const envReady=Deno.env.get('STRIPE_KRATELIS_ENABLED')==='true'&&/^rk_live_/.test(secret)&&/^whsec_/.test(signing)
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
  if(!url||!key)return reply({error:'Serviço indisponível.'},503)
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})
@@ -28,8 +28,22 @@ Deno.serve(async req=>{
    const {data:{user},error}=await db.auth.getUser(auth.slice(7))
    if(error||!user)return reply({error:'Acesso não autorizado.'},401)
    const {data:profile}=await db.from('profiles').select('role,active').eq('id',user.id).maybeSingle()
-   if(!profile?.active||profile.role!=='tarologist')return reply({error:'Acesso profissional necessário.'},403)
+   if(!profile?.active)return reply({error:'Acesso não autorizado.'},403)
    const body=JSON.parse(await bounded(req,2048))
+   if(!body||typeof body!=='object'||Array.isArray(body))return reply({error:'Solicitação inválida.'},400)
+   if(body.action==='monitor'||body.action==='pause'){
+    if(profile.role!=='admin')return reply({error:'Acesso administrativo necessário.'},403)
+    if(body.action==='pause'){
+     const {error}=await db.from('stripe_payment_control').update({paused:true,updated_at:new Date().toISOString()}).eq('singleton',true)
+     if(error)return reply({error:'Não foi possível pausar os pagamentos.'},503)
+    }
+    const {data:health,error}=await db.rpc('stripe_finance_health')
+    if(error||!health)return reply({error:'Não foi possível consultar a saúde financeira.'},503)
+    return reply({health,enabled:envReady&&health.paused===false})
+   }
+   if(profile.role!=='tarologist')return reply({error:'Acesso profissional necessário.'},403)
+   const {data:control,error:controlError}=await db.from('stripe_payment_control').select('paused').eq('singleton',true).maybeSingle()
+   const ready=envReady&&!controlError&&control?.paused===false
    if(body.action==='status')return reply({enabled:ready})
    if(!ready)return reply({error:'Pagamento online ainda não habilitado.'},503)
    if(body.action!=='checkout'||!uuid(body.plan_id))return reply({error:'Plano inválido.'},400)

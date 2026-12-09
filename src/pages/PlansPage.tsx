@@ -1,3 +1,4 @@
+import StripeFinanceHealth from '../components/StripeFinanceHealth'
 import StripeSandboxPanel from '../components/StripeSandboxPanel'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -130,6 +131,7 @@ export default function PlansPage() {
         )}
       </section>
 
+      {isAdmin && profile?.active && <StripeFinanceHealth />}
       {isAdmin && profile?.active && <StripeSandboxPanel plans={plans}/>}
 
       {isAdmin && (
@@ -148,7 +150,7 @@ export default function PlansPage() {
                   <td>{planById.get(sub.plan_id)?.name || '—'}</td>
                   <td>
                     <span className={`badge ${sub.status === 'active' ? 'live' : sub.status === 'pending' ? 'gold' : 'off'}`}>
-                      {sub.status === 'active' ? 'Ativa' : sub.status === 'pending' ? 'Pendente' : sub.status === 'canceled' ? 'Cancelada' : 'Expirada'}
+                      {sub.status === 'active' ? 'Ativa' : sub.status === 'pending' ? 'Pendente' : sub.status === 'canceled' ? 'Cancelada' : sub.status === 'risk_suspended' ? 'Suspensa por risco financeiro' : 'Expirada'}
                     </span>
                   </td>
                   <td className="muted" style={{ fontSize: 13 }}>
@@ -156,7 +158,7 @@ export default function PlansPage() {
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {sub.status === 'pending' && <button className="btn sm" onClick={() => approve(sub)}>✓ Ativar</button>}
-                    {sub.status === 'active' && <button className="btn ghost sm" onClick={() => cancelSub(sub)}>Cancelar</button>}
+                    {(sub.status === 'active' || sub.status === 'risk_suspended') && <button className="btn ghost sm" onClick={() => cancelSub(sub)}>Cancelar</button>}
                   </td>
                 </tr>
               ))}
