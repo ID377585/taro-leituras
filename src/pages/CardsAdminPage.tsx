@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, cardImageUrl } from '../lib/supabase'
-import { reflectionTopics, approvedReflection } from '../services/readingText'
 import type { CardRow } from '../types'
 
 export default function CardsAdminPage() {
@@ -38,7 +37,6 @@ export default function CardsAdminPage() {
       shadow_short: sel.shadow_short, shadow_long: sel.shadow_long,
       area_career: sel.area_career, area_love: sel.area_love, area_spiritual: sel.area_spiritual,
       script_text: sel.script_text, keywords: sel.keywords,
-      extra: { ...sel.extra, reflection_topic: approvedReflection(sel.extra)?.[0] ?? null },
       updated_at: new Date().toISOString(),
     }).eq('id', sel.id).select('*').single()
     if (!error && data) {
@@ -56,7 +54,7 @@ export default function CardsAdminPage() {
           <div className="grow">
             <div className="kicker">Baralho</div>
             <h2>Catálogo — 78 cartas</h2>
-            <p className="muted">Clique numa carta para ajustar o catálogo e escolher uma reflexão complementar da biblioteca revisada.</p>
+            <p className="muted">Clique numa carta para visualizar e editar seus significados.</p>
           </div>
           <Link className="btn gold" to="/treinar-cartas">🎯 Treinar reconhecimento</Link>
         </div>
@@ -111,15 +109,7 @@ export default function CardsAdminPage() {
                 <textarea rows={5} value={sel.area_spiritual} onChange={e => setSel({ ...sel, area_spiritual: e.target.value })} />
               </label>
             </div>
-            <h3>Reflexões e palavras-chave</h3>
-            <label className="field">Biblioteca — reflexão complementar
-              <select value={approvedReflection(sel.extra)?.[0] ?? ''} onChange={e => setSel({ ...sel, extra: { ...sel.extra, reflection_topic: e.target.value || null } })}>
-                <option value="">Somente roteiro padrão</option>
-                {reflectionTopics.map(([label]) => <option key={label} value={label}>{label}</option>)}
-              </select>
-            </label>
-            {approvedReflection(sel.extra) && <p className="muted">{approvedReflection(sel.extra)?.[1]}</p>}
-            <p className="muted">O roteiro automático utiliza perguntas revisadas, sem afirmações sobre terceiros ou promessas de resultados.</p>
+            <h3>Palavras-chave</h3>
             <label className="field">Palavras-chave (separadas por vírgula)
               <input value={sel.keywords.join(', ')} onChange={e => setSel({ ...sel, keywords: e.target.value.split(',').map(k => k.trim()).filter(Boolean) })} />
             </label>

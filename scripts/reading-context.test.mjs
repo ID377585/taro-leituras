@@ -33,10 +33,10 @@ test('card interpretation and reversal remain distinct', () => {
   assert.notEqual(normal,reversed)
   assert.match(engine.openingText(s,''),/Mariana/)
 })
-test('all host paths and report use the configured count',()=>{
+test('all host paths use catalog text while report retains configured count',()=>{
   const host=readFileSync(new URL('../src/pages/HostRoomPage.tsx',import.meta.url),'utf8')
   const report=readFileSync(new URL('../src/services/report.ts',import.meta.url),'utf8')
-  assert.equal((host.match(/cardNarration\([^\n]+card_count/g)||[]).length,3)
+  assert.equal((host.match(/cardTeleprompterText\(/g)||[]).length,3)
   assert.match(report,/cardNarration\([^\n]+card_count/)
 })
 
