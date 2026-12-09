@@ -1,3 +1,4 @@
+import CopyGuestInvite from '../components/CopyGuestInvite'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -61,13 +62,14 @@ export default function HistoryPage() {
             </div>
             <div className="grid cols-4" style={{ marginTop: 12 }}>
               <div className="stat"><div className="l">Sala</div><div style={{ fontWeight: 700 }}>{s.room_code}</div></div>
-              <div className="stat"><div className="l">Guest link</div><div style={{ fontWeight: 700 }}>{s.guest_link_active && s.status === 'live' ? 'Ativo' : 'Encerrado'}</div></div>
+              <div className="stat"><div className="l">Guest link</div><div style={{ fontWeight: 700 }}>{s.guest_link_active && ['live','scheduled'].includes(s.status) ? 'Ativo' : 'Encerrado'}</div></div>
               <div className="stat"><div className="l">Criada em</div><div style={{ fontWeight: 700 }}>{new Date(s.created_at).toLocaleString('pt-BR')}</div></div>
               <div className="stat"><div className="l">Telefone</div><div style={{ fontWeight: 700 }}>{s.client_phone || '—'}</div></div>
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
               <Link className="btn ghost sm" to={`/historico/${s.id}`}>Abrir detalhes</Link>
-              {s.status === 'live' && <Link className="btn sm" to={`/leitura/${s.id}`}>Abrir sala ao vivo</Link>}
+              {['live','scheduled'].includes(s.status) && <Link className="btn sm" to={`/leitura/${s.id}`}>{s.status==='scheduled'?'Preparar sala':'Abrir sala ao vivo'}</Link>}
+              <CopyGuestInvite session={s}/>
               <button className="btn danger sm" onClick={() => removeSession(s)}>🗑 Excluir</button>
             </div>
           </div>

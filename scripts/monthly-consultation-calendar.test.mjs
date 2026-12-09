@@ -40,3 +40,14 @@ test('month navigation, owned data and daily dialog wired in agenda',()=>{
  assert.match(c,/whatsappUrl/)
  assert.match(readFileSync('src/pages/ConsultationsAdminPage.tsx','utf8'),/<ConsultationCalendar/)
 })
+
+test('direct appointment message includes only the private Guest invitation',()=>{
+ const session={id:'123e4567-e12b-12d1-a456-426655440000',guest_token:'a'.repeat(32),room_code:'TEST',client_name:'QA',reading_type_name:'Tarô',duration_minutes:45,price_cents:18000}
+ const m=lib.directConsultationMessage('2026-12-12','16:00',session,'RECEBEDOR TESTE')
+ assert.match(m,/^Olá\. Agendei o horário para a consulta de Tarô \(Vídeo chamada\)\./)
+ assert.ok(m.includes('Segue o Link de acesso para a sua Consulta: '+lib.guestInvite(session)))
+ assert.doesNotMatch(m,/\/reservar/)
+ assert.throws(()=>lib.guestInvite({...session,guest_token:'invalid'}))
+ for(const path of ['src/pages/DashboardPage.tsx','src/pages/HistoryPage.tsx','src/pages/SessionDetailPage.tsx'])assert.match(readFileSync(path,'utf8'),/<CopyGuestInvite/)
+ assert.match(readFileSync('src/pages/ConsultationsAdminPage.tsx','utf8'),/schedule_direct_consultation/)
+})
