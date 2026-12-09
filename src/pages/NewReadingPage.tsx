@@ -96,7 +96,7 @@ export default function NewReadingPage() {
       const {data,error}=await supabase.rpc('create_reading_with_schedule',{
         p_reading_type_id:selType.id,p_starts_at:start?.toISOString()??null,p_client_id:selectedClient||null,
         p_details:{
-          client_name:clientName.trim(),client_birth_date:clientBirth||null,client_birth_details:birthDetails,
+          client_name:clientName.trim(),client_birth_date:clientBirth||null,client_birth_details: birthDetails,
           client_phone:clientPhone.trim(),client_address:clientAddress.trim(),client_sex:clientSex,
           second_person_name:hasSecond?secondName.trim():'',second_person_birth_date:hasSecond&&secondBirth?secondBirth:null,
           second_person_sex:secondSex,interest_names:interests.split(',').map(s=>s.trim()).filter(Boolean),
@@ -235,7 +235,7 @@ export default function NewReadingPage() {
         <section className="card stack" style={{boxShadow:'none'}}>
           <h3>Agendamento da consulta</h3>
           <label className="field">Quando deseja atender?<select value={schedule?'scheduled':'now'} onChange={e=>{setSchedule(e.target.value==='scheduled');setWhen(w=>w.slice(0,10))}}><option value="scheduled">Agendar data e horário</option><option value="now">Iniciar leitura agora</option></select></label>
-          {schedule&&session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={selType} when={when} onChange={setWhen} price={selType&&selType.price_cents>0?(selType.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}/>}
+          {schedule&&session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={selType} when={when} onChange={setWhen} price={selType&&(selType.price_cents||0)>0?((selType.price_cents||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}/>}
           {pix.settings&&<details><summary>Recebimento via Pix</summary><PixPreview settings={pix.settings}/></details>}
         </section>
         {err && <div className="alert err">{err}</div>}
