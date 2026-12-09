@@ -1,3 +1,4 @@
+import {PlatformReviewForm} from '../components/PlatformTestimonials'
 import ProfessionalProfileForm from '../components/ProfessionalProfileForm'
 import { FormEvent, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -66,6 +67,7 @@ export default function AccountSettingsPage(){
       <div><button className="btn gold" disabled={reviewBusy||!reviewReady}>{reviewBusy?'Carregando…':'Salvar link de avaliação'}</button></div>
       {googleReviewUrl(reviewUrl)&&<a className="btn ghost" href={googleReviewUrl(reviewUrl)!} target="_blank" rel="noopener noreferrer">Conferir meu link</a>}
     </form>
+    {profile?.id&&<PlatformReviewForm key={profile.id} ownerId={profile.id} name={profile.full_name||''}/>}
     <form className="card stack" onSubmit={submit}><div><div className="kicker">Segurança</div><h2>Alterar minha senha</h2><p className="muted">Se recebeu uma senha temporária, troque-a no primeiro acesso.</p></div>
       <label className="field">Nova senha<input type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete="new-password"/></label>
       <label className="field">Confirmar nova senha<input type="password" minLength={8} value={confirm} onChange={e=>setConfirm(e.target.value)} autoComplete="new-password"/></label>
