@@ -1,7 +1,8 @@
+import {socialFields,socialUrl,type SocialLinks} from '../services/socialLinks'
 import {useEffect,useState,type FormEvent} from 'react'
 import {supabase} from '../lib/supabase'
 import {cardFields,type ProfessionalCard} from './ProfessionalDirectory'
-const empty=(owner_id:string,display_name:string):ProfessionalCard=>({owner_id,display_name,phone1:'',phone2:'',phone3:'',public_email:'',bio:'',photo_data:'',published:false})
+const empty=(owner_id:string,display_name:string):ProfessionalCard=>({owner_id,display_name,phone1:'',phone2:'',phone3:'',public_email:'',bio:'',photo_data:'',published:false,social_links:{}})
 async function resizePhoto(file:File){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Selecione uma imagem JPG, PNG ou WebP de até 8 MB.')
  const url=URL.createObjectURL(file)
@@ -20,7 +21,7 @@ export default function ProfessionalProfileForm({ownerId,name}:{ownerId:string;n
  const [card,setCard]=useState(()=>empty(ownerId,name)),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[msg,setMsg]=useState('')
  useEffect(()=>{let active=true;setReady(false);void supabase.from('professional_public_profiles').select(cardFields).eq('owner_id',ownerId).maybeSingle().then(({data,error})=>{if(!active)return;if(error){setMsg('Não foi possível carregar os dados profissionais.');return}setCard(data as ProfessionalCard??empty(ownerId,name));setReady(true)});return()=>{active=false}},[ownerId,name])
  const change=(key:keyof ProfessionalCard,value:string|boolean)=>setCard(prev=>({...prev,[key]:value}))
- const save=async(e:FormEvent)=>{e.preventDefault();if(!ready||busy||photoBusy)return;setBusy(true);setMsg('');try{const {error}=await supabase.from('professional_public_profiles').upsert({...card,owner_id:ownerId,display_name:card.display_name.trim(),updated_at:new Date().toISOString()},{onConflict:'owner_id'}).select('owner_id').single();if(error)throw error;setMsg('Dados profissionais salvos com sucesso.')}catch{setMsg('Não foi possível salvar. Confira os dados e tente novamente.')}finally{setBusy(false)}}
+ const save=async(e:FormEvent)=>{e.preventDefault();if(!ready||busy||photoBusy)return;const social_links:SocialLinks={};for(const [key,label] of socialFields){const raw=card.social_links?.[key]?.trim();if(!raw)continue;const url=socialUrl(key,raw);if(!url){setMsg('Informe um link HTTPS válido de '+label+'.');return}social_links[key]=url}setBusy(true);setMsg('');try{const {error}=await supabase.from('professional_public_profiles').upsert({...card,social_links,owner_id:ownerId,display_name:card.display_name.trim(),updated_at:new Date().toISOString()},{onConflict:'owner_id'}).select('owner_id').single();if(error)throw error;setMsg('Dados profissionais salvos com sucesso.')}catch{setMsg('Não foi possível salvar. Confira os dados e tente novamente.')}finally{setBusy(false)}}
  return <form className="stack" onSubmit={save}>
   <h3>Dados de apresentação e contato</h3>
   <p className="muted">Estes dados profissionais serão usados no e-book das suas consultas. A publicação no site é opcional. O e-mail de login não é divulgado automaticamente.</p>
@@ -28,6 +29,8 @@ export default function ProfessionalProfileForm({ownerId,name}:{ownerId:string;n
   <label className="field">Nome de apresentação<input required maxLength={120} value={card.display_name} onChange={e=>change('display_name',e.target.value)}/></label>
   {(['phone1','phone2','phone3'] as const).map((key,i)=><label className="field" key={key}>Telefone {i+1}<input type="tel" maxLength={40} value={card[key]} onChange={e=>change(key,e.target.value)}/></label>)}
   <label className="field">E-mail profissional<input type="email" maxLength={254} value={card.public_email} onChange={e=>change('public_email',e.target.value)}/></label>
+  <h4>Redes sociais</h4>
+  {socialFields.map(([key,label])=><label className="field" key={key}>{label}<input type="url" maxLength={1000} placeholder="https://..." value={card.social_links?.[key]??''} onChange={e=>setCard(prev=>({...prev,social_links:{...prev.social_links,[key]:e.target.value}}))}/></label>)}
   <label className="field">Bio<textarea rows={5} maxLength={1200} value={card.bio} onChange={e=>change('bio',e.target.value)}/></label>
   {card.photo_data&&<img src={card.photo_data} alt="Foto profissional" style={{width:110,height:110,borderRadius:'50%',objectFit:'cover'}}/>}
   <label className="field">Foto do perfil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;setPhotoBusy(true);setMsg('');try{change('photo_data',await resizePhoto(file))}catch(err){setMsg((err as Error).message)}finally{setPhotoBusy(false)}}}/></label>
