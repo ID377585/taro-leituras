@@ -227,7 +227,7 @@ export function closingText(s: SessionRow, config: ScriptConfig = defaultScriptC
 export function cardTeleprompterText(s:SessionRow,card:CardRow,isReversed:boolean):string {
   const name=firstName(s.client_name)
   const title='**'+(name?name+', ':'')+'a carta que temos agora é a carta '+card.name+' ('+(card.arcana==='maior'?'Arcano Maior':'Arcano Menor')+')**'
-  const positive:[string,string][]=[['O lado positivo desta carta é sobre ',card.light_short],['O que indica que ',card.light_long]]
+  const positive:[string,string][]=[['O lado positivo desta carta é que ela indica: ',card.light_short],['',card.light_long]]
   const challenging:[string,string][]=[['O lado desafiador desta carta é que esta carta indica ',card.shadow_short],['',card.shadow_long]]
   const sections=isReversed?[...challenging,...positive]:[...positive,...challenging]
   const parts=[title]
@@ -235,9 +235,26 @@ export function cardTeleprompterText(s:SessionRow,card:CardRow,isReversed:boolea
   for(const [prefix,value] of sections){
     if(typeof value==='string'&&value.trim())parts.push(prefix+applyTemplate(value.trim(),s))
   }
-  const other:[string,string][]=[['Carreira',card.area_career],['Amor',card.area_love],['Espiritualidade',card.area_spiritual],['Texto de apoio',card.script_text]]
+  const other:[string,string][]=[['Na Carreira',card.area_career],['No Amor',card.area_love],['Na Espiritualidade',card.area_spiritual],['Texto de apoio',card.script_text]]
   for(const [label,value] of other){
     if(typeof value==='string'&&value.trim())parts.push('**'+label+'**\n'+applyTemplate(value.trim(),s))
   }
+  return parts.join('\n\n')
+}
+
+
+/** Private summary of declared session data for the professional's teleprompter. */
+export function teleprompterClientSummary(s:SessionRow):string {
+  const birth=(value:string|null|undefined)=>{
+    const sign=zodiacTheme(value)
+    if(!sign||!value)return 'Não informado'
+    const [year,month,day]=value.split('-')
+    return day+'/'+month+'/'+year
+  }
+  const parts=['**Consulente principal**','**Nome:** '+(s.client_name?.trim()||'Não informado')+'\n**Data de nascimento:** '+birth(s.client_birth_date)+'\n**Signo:** '+(zodiacTheme(s.client_birth_date)?.name||'Não informado')]
+  const second=s.second_person_name?.trim()
+  if(second)parts.push('**Pessoa de interesse**','**Nome:** '+second+'\n**Data de nascimento:** '+birth(s.second_person_birth_date)+'\n**Signo:** '+(zodiacTheme(s.second_person_birth_date)?.name||'Não informado'))
+  const interests=(s.interest_names??[]).filter(name=>typeof name==='string'&&name.trim()).map(name=>name.trim())
+  if(interests.length)parts.push('**Demais pessoas de interesse**',interests.join('\n'))
   return parts.join('\n\n')
 }

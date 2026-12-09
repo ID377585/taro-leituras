@@ -4,7 +4,7 @@ import { supabase, cardImageUrl } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
-import { openingText, cardTeleprompterText, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
+import { teleprompterClientSummary, cardTeleprompterText, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
@@ -194,7 +194,7 @@ export default function HostRoomPage() {
 
       // teleprompter inicial: abertura + cartas já reveladas
       const cardMap = new Map(allCards.map(c => [c.id, c]))
-      const init: TpBlock[] = [{ id: 'open', html: mdBold(openingText(sessionRow, readingType?.opening_text || '', readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, sessionConfig)) }]
+      const init: TpBlock[] = [{ id: 'open', html: mdBold(teleprompterClientSummary(sessionRow)) }]
       for (const dc of drawnRows) {
         const card = cardMap.get(dc.card_id)
         if (!card) continue

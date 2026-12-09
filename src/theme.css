@@ -212,6 +212,7 @@ textarea { resize: vertical; min-height: 90px; }
 }
 .tp-scroll p { color: #fdf8e3; font-size: var(--tp-font, 22px); line-height: 1.55; margin-bottom: 0.9em; text-shadow: 0 2px 6px rgba(0,0,0,0.65); font-weight: 500; }
 .tp-scroll p strong { color: var(--dourado); }
+.tp-scroll p { white-space: pre-line; overflow-wrap: anywhere; }
 .tp-scroll .tp-pos { color: var(--teal-400); font-size: 0.72em; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; }
 .tp-toolbar {
   pointer-events: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
