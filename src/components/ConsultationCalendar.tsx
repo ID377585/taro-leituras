@@ -4,7 +4,7 @@ import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase'
-import {dayKey,clockLabel,dateLabel,localInstant,monthGrid,shiftMonth,overlaps,bufferMs,timeOptions,mergeAgenda,statusLabel,proposalMessage,type AgendaItem} from '../services/consultationCalendar'
+import {dayKey,clockLabel,dateLabel,localInstant,monthGrid,shiftMonth,overlaps,bufferMs,timeOptions,mergeAgenda,statusLabel,directConsultationMessage,type DirectConsultation,type AgendaItem} from '../services/consultationCalendar'
 import type {ReadingType} from '../types'
 type Slot={id:string;starts_at:string;ends_at:string;is_active:boolean;is_bookable:boolean;reading_type_id:string|null}
 type Data={items:AgendaItem[];slots:Slot[]}
@@ -12,10 +12,11 @@ async function pages<T>(query:(from:number,to:number)=>PromiseLike<{data:unknown
  const out:T[]=[]
  for(let from=0;;from+=500){const {data,error}=await query(from,from+499);if(error)throw error;const rows=(data??[]) as T[];out.push(...rows);if(rows.length<500)return out;if(from>=19500)throw Error('Calendar range too large')}
 }
-export default function ConsultationCalendar({owner,revision,service,when,onChange,onPublish,busy,price}:{owner:string;revision:number;service:ReadingType|null;when:string;onChange:(s:string)=>void;onPublish:()=>Promise<boolean>;busy:boolean;price:string}){
+export default function ConsultationCalendar({owner,revision,service,when,onChange,onPublish,busy,price}:{owner:string;revision:number;service:ReadingType|null;when:string;onChange:(s:string)=>void;onPublish:(name:string,phone:string,clientId:string)=>Promise<DirectConsultation|null>;busy:boolean;price:string}){
  const today=dayKey(new Date()),[month,setMonth]=useState(today.slice(0,7)),[day,setDay]=useState(today),[modal,setModal]=useState(false),[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[shareStatus,setShareStatus]=useState(''),[phone,setPhone]=useState('')
  const pix=usePixSettings(owner)
- const [delivery,setDelivery]=useState<{target:string;message:string;key:string;payload:string}|null>(null)
+ const [clientName,setClientName]=useState(''),[clientId,setClientId]=useState(''),[clients,setClients]=useState<{id:string;full_name:string;phone:string}[]>([])
+ useEffect(()=>{let live=true;void supabase.from('clients').select('id,full_name,phone').eq('created_by',owner).order('full_name').limit(500).then(({data})=>{if(live)setClients(data??[])});return()=>{live=false}},[owner,revision])
  const publishing=useRef(false)
  const strip=useRef<HTMLDivElement>(null),closeButton=useRef<HTMLButtonElement>(null),previousFocus=useRef<HTMLElement|null>(null)
  useEffect(()=>{
@@ -55,26 +56,25 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
  const chooseTime=(time:string)=>{onChange(day+'T'+time);setShareStatus('')}
  const publish=async(e:FormEvent)=>{
   e.preventDefault();if(publishing.current||busy||!service||selectedState!=='free'||!pix.ready)return
+  if(!clientId&&clientName.trim().length<2){setShareStatus('Informe o nome do cliente.');return}
   const target=phone.trim()?whatsappTarget(phone):null
   if(phone.trim()&&!target){setShareStatus('Confira o WhatsApp do cliente com DDD e código do país.');return}
   if(target&&!pix.settings){setShareStatus('Cadastre sua chave Pix em Minha conta antes de compartilhar.');return}
   const settings=pix.settings
-  let payload=''
-  if(settings){try{payload=pixPayload(settings)}catch{setShareStatus('Confira os dados Pix cadastrados.');return}}
-  const text=proposalMessage(day,selectedTime,service.name,duration,price,true)+(settings?'\n\n*Pagamento via Pix*\nRecebedor: '+settings.recipient_name+'\nEnviarei a chave e o QR Code separadamente. Confira o nome do recebedor no banco. A consulta depende da confirmação do horário e do pagamento.':'')
-  publishing.current=true;setShareStatus('');setDelivery(null)
+  if(settings){try{pixPayload(settings)}catch{setShareStatus('Confira os dados Pix cadastrados.');return}}
+  publishing.current=true;setShareStatus('')
   const tab=target?window.open('about:blank','_blank'):null
   if(tab)tab.opener=null
   try{
-   const ok=await onPublish()
-   if(!ok){tab?.close();return}
-   if(target&&settings){
-    const url=whatsappUrl(target,text)
-    setDelivery({target,message:text,key:settings.pix_key,payload})
+   const result=await onPublish(clientName.trim(),target?'+'+target:'',clientId)
+   if(!result){tab?.close();return}
+   if(target){
+    const url=whatsappUrl(target,directConsultationMessage(day,selectedTime,result,settings?.recipient_name))
     if(tab&&!tab.closed)tab.location.href=url
-    setShareStatus(tab?'Horário publicado. Confirme o envio no WhatsApp e volte para enviar o Pix.':'Horário publicado. Use a etapa de envio abaixo para abrir o WhatsApp.')
-   }else setShareStatus('Horário publicado. Nenhuma mensagem enviada.')
-  }catch{tab?.close();setShareStatus('Não foi possível concluir. Confira se o horário foi registrado antes de tentar novamente.')}
+    else window.location.assign(url)
+   }
+   onChange('');setClientName('');setClientId('');setPhone('')
+  }catch{tab?.close();setShareStatus('Confira a agenda antes de tentar novamente.')}
   finally{publishing.current=false}
  }
  const title=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'))
@@ -91,14 +91,15 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
   <div className="agenda-time-wrap"><button type="button" className="btn ghost sm" aria-label="Horários anteriores" onClick={()=>strip.current?.scrollBy({left:-300,behavior:'smooth'})}>‹</button><div ref={strip} className="agenda-time-strip">{timeOptions.map(t=>{const st=state(t);return <button type="button" key={t} className="agenda-time" data-selected={selectedTime===t} disabled={!['free','published'].includes(st)} aria-pressed={selectedTime===t} onClick={()=>chooseTime(t)}><strong>{t}</strong><small>{({free:'Disponível',published:'Publicado',busy:'Ocupado',past:'Passado',loading:'—'} as Record<string,string>)[st]}</small></button>})}</div><button type="button" className="btn ghost sm" aria-label="Próximos horários" onClick={()=>strip.current?.scrollBy({left:300,behavior:'smooth'})}>›</button></div>
   <p className="muted">Deslize para ver todos os horários. Reserve 45 minutos livres entre os atendimentos, além da duração da modalidade.</p>
  </div>
- <aside className="agenda-summary stack"><div className="kicker">Horário selecionado</div><h3>{dateLabel(day)}</h3><div className="agenda-summary-clock">{selectedTime||'--:--'}</div><p>{service?.name||'Selecione a modalidade'} · {duration} min</p><strong>{price}</strong><p>{selectedState==='published'?'Horário já publicado':selectedState==='free'?'Sugestão disponível — ainda não reservada':'Escolha um horário disponível'}</p>
- <form onSubmit={publish}><button className="btn gold" disabled={busy||selectedState!=='free'||!service||!pix.ready}>Publicar horário</button></form>
+ <aside className="agenda-summary stack"><div className="kicker">Horário selecionado</div><h3>{dateLabel(day)}</h3><div className="agenda-summary-clock">{selectedTime||'--:--'}</div><p>{service?.name||'Selecione a modalidade'} · {duration} min</p><strong>{price}</strong><p>{selectedState==='published'?'Horário já publicado':selectedState==='free'?'Disponível para agendamento':'Escolha um horário disponível'}</p>
  {pix.settings?<PixPreview settings={pix.settings}/>:<p>{pix.error||(!pix.ready?'Carregando Pix…':'Cadastre o Pix em Minha conta para compartilhar o pagamento.')}</p>}
+ <label className="field">Cliente<select value={clientId} onChange={e=>{setClientId(e.target.value);const found=clients.find(c=>c.id===e.target.value);setClientName(found?.full_name||'');setPhone(found?.phone||'')}}><option value="">Novo cliente</option>{clients.map(c=><option key={c.id} value={c.id}>{c.full_name}{c.phone?' · '+c.phone:''}</option>)}</select></label>
+ {!clientId&&<label className="field">Nome do cliente<input maxLength={120} value={clientName} onChange={e=>setClientName(e.target.value)} placeholder="Nome completo"/></label>}
  <label className="field">WhatsApp do cliente (opcional)<input type="tel" maxLength={25} value={phone} placeholder="DDD + telefone" onChange={e=>setPhone(e.target.value)}/></label>
  {shareStatus&&<small role="status">{shareStatus}</small>}
- {delivery&&<div className="pix-card stack"><strong>Envio ao cliente</strong><small>O WhatsApp exige confirmação de cada mensagem. Envie a chave isoladamente para facilitar a cópia.</small><a className="btn ghost sm" href={whatsappUrl(delivery.target,delivery.message)} target="_blank" rel="noreferrer">Abrir mensagem do agendamento</a><a className="btn ghost sm" href={whatsappUrl(delivery.target,delivery.key)} target="_blank" rel="noreferrer">Enviar somente a chave Pix</a><a className="btn ghost sm" href={whatsappUrl(delivery.target,delivery.payload)} target="_blank" rel="noreferrer">Enviar Pix Copia e Cola</a><small>Para enviar a imagem, use Salvar QR Code e anexe o arquivo na mesma conversa.</small></div>}
+ <form onSubmit={publish}><button className="btn gold" disabled={busy||selectedState!=='free'||!service||!pix.ready||(!clientId&&clientName.trim().length<2)}>{busy?'Agendando…':'Publicar horário'}</button></form>
 
  </aside>
- {modal&&createPortal(<div className="modal-back agenda-modal-back" onClick={()=>setModal(false)}><section role="dialog" aria-modal="true" aria-labelledby="agenda-day-title" className="card agenda-modal stack" onClick={e=>e.stopPropagation()}><div className="session-row"><div><div className="kicker">Agenda do dia</div><h2 id="agenda-day-title">{dateLabel(day)}</h2></div><button ref={closeButton} type="button" className="btn ghost sm" onClick={()=>setModal(false)}>Fechar</button></div><div className="agenda-modal-body stack">{!data?<p>{error||'Carregando…'}</p>:!items.length?<p>Nenhuma consulta registrada neste dia.</p>:items.map(item=><article className="stat" key={item.status+':'+item.id}><strong>{clockLabel(item.starts_at)} · {item.name}</strong><div>{item.modality}</div><small>{statusLabel(item.status)}</small>{item.session_id&&<div><Link className="btn ghost sm" to={'/historico/'+item.session_id}>Ficha da leitura</Link></div>}</article>)}{!!daySlots.length&&<><h3>Horários publicados</h3>{daySlots.map(slot=><div key={slot.id} className="stat">{clockLabel(slot.starts_at)} — {clockLabel(slot.ends_at)} · {slot.is_bookable?'Disponível':'Reservado'}</div>)}</>}</div><button type="button" className="btn gold" onClick={()=>setModal(false)}>Selecionar horário neste dia</button></section></div>,document.body)}
+ {modal&&createPortal(<div className="modal-back agenda-modal-back" onClick={()=>setModal(false)}><section role="dialog" aria-modal="true" aria-labelledby="agenda-day-title" className="card agenda-modal stack" onClick={e=>e.stopPropagation()}><div className="session-row"><div><div className="kicker">Agenda do dia</div><h2 id="agenda-day-title">{dateLabel(day)}</h2></div><button ref={closeButton} type="button" className="btn ghost sm" onClick={()=>setModal(false)}>Fechar</button></div><div className="agenda-modal-body stack">{!data?<p>{error||'Carregando…'}</p>:!items.length?<p>Nenhuma consulta registrada neste dia.</p>:items.map(item=><article className="stat" key={item.status+':'+item.id}><strong>{clockLabel(item.starts_at)} · {item.name}</strong><div>{item.modality}</div><small>{statusLabel(item.status)}</small>{item.session_id&&<div><Link className="btn ghost sm" to={'/historico/'+item.session_id}>Ficha da leitura</Link>{['scheduled','confirmed','live'].includes(item.status)&&<Link className="btn sm" to={'/leitura/'+item.session_id}>Entrar na sala</Link>}</div>}</article>)}{!!daySlots.length&&<><h3>Horários publicados</h3>{daySlots.map(slot=><div key={slot.id} className="stat">{clockLabel(slot.starts_at)} — {clockLabel(slot.ends_at)} · {slot.is_bookable?'Disponível':'Reservado'}</div>)}</>}</div><button type="button" className="btn gold" onClick={()=>setModal(false)}>Selecionar horário neste dia</button></section></div>,document.body)}
  </div>
 }
