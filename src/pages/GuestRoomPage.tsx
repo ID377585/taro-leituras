@@ -67,6 +67,9 @@ export default function GuestRoomPage() {
   const [chatOpen, setChatOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState('')
   const chat=usePrivateSessionChat(sessionId,token,'guest',stage==='live',chatOpen)
+  const chatRefreshRef=useRef(chat.refresh)
+  chatRefreshRef.current=chat.refresh
+  const lastChatSignal=useRef(0)
   const [clockStart,setClockStart]=useState<string|null>(null)
   useEffect(()=>{setClockStart(null)},[sessionId,token])
   const localRef = useRef<HTMLVideoElement>(null)
@@ -223,6 +226,7 @@ export default function GuestRoomPage() {
         try { await rtc.replaceLocalStream(stream); setAdmitted(true); rtc.notify('guest-admitted-ack', { at: Date.now() }) }
         catch { setJoinError('Não foi possível ativar o vídeo. Tente reconectar.'); setAdmitted(false) }
       })
+      rtc.onEvent('chat-updated',()=>{if(Date.now()-lastChatSignal.current>=1000){lastChatSignal.current=Date.now();void chatRefreshRef.current()}})
       rtc.onEvent('session-ended', () => {
         stream.getTracks().forEach(t => t.stop())
         void rtc.stop()
@@ -260,7 +264,7 @@ export default function GuestRoomPage() {
   const sendChat = async (file?:File) => {
     if (!admitted) return false
     const ok=await chat.send(chatDraft.trim().slice(0,500),file)
-    if(ok)setChatDraft('')
+    if(ok){setChatDraft('');rtcRef.current?.notify('chat-updated',{})}
     return ok
   }
 
