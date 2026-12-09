@@ -1,3 +1,4 @@
+import {PlatformReviewModeration} from '../components/PlatformTestimonials'
 import { FormEvent, useEffect, useState } from 'react'
 import { supabase, SUPABASE_URL } from '../lib/supabase'
 import type { Profile, Role } from '../types'
@@ -153,6 +154,7 @@ export default function UsersAdminPage() {
           </tbody>
         </table></div>
       </section>
+      <PlatformReviewModeration/>
       {editing&&<div className="modal-back"><form className="card modal stack" onSubmit={saveEdit}>
         <h2>Editar usuário cadastrado</h2>
         <label className="field">Nome completo<input required maxLength={120} value={editName} onChange={e=>setEditName(e.target.value)}/></label>
