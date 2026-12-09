@@ -1,5 +1,5 @@
 export const zone='America/Sao_Paulo'
-export const dayKey=(date:Date|string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(date))
+export const dayKey=(date:Date|string)=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(date)).map(p=>[p.type,p.value]));return parts.year+'-'+parts.month+'-'+parts.day}
 export const clockLabel=(date:string)=>new Intl.DateTimeFormat('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(date))
 export const dateLabel=(day:string)=>new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'full'}).format(new Date(day+'T12:00:00-03:00'))
 export const localInstant=(day:string,time:string)=>new Date(day+'T'+time+':00-03:00')
@@ -14,5 +14,5 @@ export function mergeAgenda(bookings:AgendaItem[],requests:AgendaItem[],sessions
  return [...bookings,...requests.filter(r=>r.status==='requested'&&(!r.booking_id||!ids.has(r.booking_id))),...sessions.filter(s=>!linked.has(s.id)&&(!s.booking_id||!ids.has(s.booking_id)))].filter(x=>x.status!=='canceled').sort((a,b)=>a.starts_at.localeCompare(b.starts_at))
 }
 export function proposalMessage(day:string,time:string,modality:string,duration:number,price:string,published:boolean){
- return 'Olá! '+(published?'Tenho este horário publicado para solicitação de consulta':'Gostaria de sugerir este horário para sua consulta')+' de Tarô.\n\nData: '+dateLabel(day)+'\nHorário: '+time+' (horário de Brasília)\nModalidade: '+modality+'\nDuração: '+duration+' min\nValor: '+price+'\n\n'+(published?'Solicite pelo calendário da plataforma: https://taro-leituras.vercel.app/':'Este horário é uma sugestão, sujeito à disponibilidade e confirmação. Podemos confirmar?')
+ return 'Olá! '+(published?'Tenho este horário publicado para solicitação de consulta':'Gostaria de sugerir este horário para sua consulta')+' de Tarô.\n\nData: '+dateLabel(day)+'\nHorário: '+time+' (horário de Brasília)\nModalidade: '+modality+'\nDuração: '+duration+' min\nValor: '+price+'\n\n'+(published?'Solicite pelo calendário da plataforma: https://taro-leituras.vercel.app/reservar':'Este horário é uma sugestão, sujeito à disponibilidade e confirmação. Podemos confirmar?')
 }
