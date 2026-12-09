@@ -28,22 +28,22 @@ export function consultationClock(startedAt:string|null,now:number){
 }
 export function usePrivateSessionChat(sessionId:string|undefined,token:string|undefined,side:'host'|'guest',enabled:boolean,open:boolean){
  const [data,setData]=useState<ChatData|null>(null),[unread,setUnread]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[clockDelta,setClockDelta]=useState(0)
- const seen=useRef(new Set<string>()),openRef=useRef(open),scope=useRef(''),busyRef=useRef(false)
+ const seen=useRef(new Set<string>()),openRef=useRef(open),scope=useRef(''),busyRef=useRef(false),requestSeq=useRef(0)
  const key=sessionId+'|'+(token??'')+'|'+side
  openRef.current=open
  useEffect(()=>{scope.current=key;seen.current.clear();setData(null);setUnread(0);setBusy(false);busyRef.current=false;setError('');setClockDelta(0);return()=>{scope.current=''}},[key])
  useEffect(()=>{if(open)setUnread(0)},[open])
  const refresh=useCallback(async()=>{
   if(!sessionId||!enabled)return
-  const t0=Date.now()
-  try{const next=await sessionChatApi(sessionId,token,'list') as ChatData;if(scope.current!==key)return
+  const t0=Date.now(),seq=++requestSeq.current
+  try{const next=await sessionChatApi(sessionId,token,'list') as ChatData;if(scope.current!==key||seq!==requestSeq.current)return
    let count=0
    for(const m of next.messages){if(!seen.current.has(m.id)&&m.sender!==side)count++;seen.current.add(m.id)}
    if(count&&!openRef.current)setUnread(v=>v+count)
    setData(next);setClockDelta(next.server_now-(t0+Date.now())/2)
   }catch{ /* retry on next poll; do not erase persisted messages */ }
  },[sessionId,token,side,key,enabled])
- useEffect(()=>{if(!enabled)return;let stopped=false;let timer:number;const poll=async()=>{await refresh();if(!stopped)timer=window.setTimeout(poll,3500)};void poll();return()=>{stopped=true;window.clearTimeout(timer)}},[refresh,enabled])
+ useEffect(()=>{if(!enabled)return;let stopped=false;let timer:number;const poll=async()=>{await refresh();if(!stopped)timer=window.setTimeout(poll,10000)};void poll();return()=>{stopped=true;window.clearTimeout(timer)}},[refresh,enabled])
  const send=async(text:string,file?:File)=>{
   if(!sessionId||busyRef.current)return false
   busyRef.current=true;setBusy(true);setError('')
