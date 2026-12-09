@@ -29,6 +29,7 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
   return()=>{active=false}
  },[owner,month,revision])
  useEffect(()=>{if(!modal)return;previousFocus.current=document.activeElement as HTMLElement;const old=document.body.style.overflow;document.body.style.overflow='hidden';closeButton.current?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setModal(false)};window.addEventListener('keydown',key);return()=>{document.body.style.overflow=old;window.removeEventListener('keydown',key);previousFocus.current?.focus()}},[modal])
+ useEffect(()=>{if(!data||!strip.current)return;const el=strip.current;const idx=Math.max(0,timeOptions.findIndex(t=>localInstant(day,t).getTime()>Date.now()&&t>='08:00'));const target=el.children[idx] as HTMLElement|undefined;if(target)el.scrollLeft=target.offsetLeft-el.offsetLeft},[day,!!data])
  const counts=useMemo(()=>{const map:Record<string,number>={};for(const item of data?.items??[]){const k=dayKey(item.starts_at);map[k]=(map[k]||0)+1}return map},[data])
  const items=(data?.items??[]).filter(i=>dayKey(i.starts_at)===day)
  const daySlots=(data?.slots??[]).filter(i=>dayKey(i.starts_at)===day&&i.is_active)
@@ -39,7 +40,7 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
   const start=localInstant(day,time).getTime(),end=start+duration*60000
   if(start<=Date.now())return 'past'
   if(data.items.some(x=>['confirmed','scheduled','live','completed','done'].includes(x.status)&&overlaps(start,end,Date.parse(x.starts_at),Date.parse(x.ends_at||x.starts_at))))return 'busy'
-  const matches=data.slots.filter(x=>(x.is_active||!x.is_bookable)&&overlaps(start,end,Date.parse(x.starts_at),Date.parse(x.ends_at)))
+  const matches=data.slots.filter(x=>Date.parse(x.starts_at)===start||((x.is_active||!x.is_bookable)&&overlaps(start,end,Date.parse(x.starts_at),Date.parse(x.ends_at))))
   if(matches.length===1&&matches[0].is_active&&matches[0].is_bookable&&matches[0].reading_type_id===service.id&&Date.parse(matches[0].starts_at)===start&&Date.parse(matches[0].ends_at)===end)return 'published'
   return matches.length?'busy':'free'
  }
@@ -50,7 +51,7 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
  const selectDay=(value:string)=>{setDay(value);onChange('');setShareStatus('');setModal(true)}
  const chooseTime=(time:string)=>{onChange(day+'T'+time);setShareStatus('')}
  const copy=async()=>{try{await navigator.clipboard.writeText(text);setShareStatus('Mensagem copiada!')}catch{setShareStatus('Não foi possível copiar. Utilize o botão WhatsApp.')}}
- const whatsapp=()=>{const digits=phone.replace(/\D/g,'');const target=digits.length===10||digits.length===11?'55'+digits:digits;window.open('https://wa.me/'+target+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer')}
+ const whatsapp=()=>{const digits=phone.replace(/\D/g,'');const target=digits.length===10||digits.length===11?'55'+digits:digits;if(phone.trim()&&(target.length<8||target.length>15)){setShareStatus('Confira o telefone com DDD e código do país.');return}window.open('https://wa.me/'+target+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer')}
  const title=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'))
  return <div className="agenda-composer">
  <div className="agenda-main stack">
