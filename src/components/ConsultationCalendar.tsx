@@ -11,7 +11,9 @@ async function pages<T>(query:(from:number,to:number)=>PromiseLike<{data:unknown
  for(let from=0;;from+=500){const {data,error}=await query(from,from+499);if(error)throw error;const rows=(data??[]) as T[];out.push(...rows);if(rows.length<500)return out;if(from>=19500)throw Error('Calendar range too large')}
 }
 export default function ConsultationCalendar({owner,revision=0,service=null,when='',onChange=()=>{},readOnly=false,price=''}:{owner:string;revision?:number;service?:ReadingType|null;when?:string;onChange?:(s:string)=>void;readOnly?:boolean;price?:string}){
- const today=dayKey(new Date()),[month,setMonth]=useState(when.slice(0,7)||today.slice(0,7)),[day,setDay]=useState(when.slice(0,10)||today),[modal,setModal]=useState(false),[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[shareStatus,setShareStatus]=useState('')
+ const [now,setNow]=useState(()=>Date.now())
+ const today=dayKey(new Date(now)),[month,setMonth]=useState(when.slice(0,7)||today.slice(0,7)),[day,setDay]=useState(when.slice(0,10)||today),[modal,setModal]=useState(false),[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[shareStatus,setShareStatus]=useState('')
+ useEffect(()=>{if(readOnly)return;const tick=()=>setNow(Date.now());const timer=window.setInterval(tick,1000);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick)}},[readOnly])
  const strip=useRef<HTMLDivElement>(null),closeButton=useRef<HTMLButtonElement>(null),previousFocus=useRef<HTMLElement|null>(null)
  useEffect(()=>{
   let active=true;setData(null);setError('')
@@ -36,26 +38,27 @@ export default function ConsultationCalendar({owner,revision=0,service=null,when
  const duration=service?.duration_minutes||60
  const selectedTime=when.startsWith(day+'T')?when.slice(11,16):''
  const state=(time:string)=>{
-  if(!data||!service)return 'loading'
   const start=localInstant(day,time).getTime(),end=start+duration*60000
-  if(start<=Date.now())return 'past'
+  if(start<=now)return 'past'
+  if(!data||!service)return 'loading'
   if(data.items.some(x=>['requested','confirmed','scheduled','live','completed','done'].includes(x.status)&&overlaps(start,end,Date.parse(x.starts_at)-bufferMs,Date.parse(x.ends_at||x.starts_at)+bufferMs)))return 'busy'
-  const matches=data.slots.filter(x=>Date.parse(x.starts_at)===start||((x.is_active||!x.is_bookable)&&overlaps(start,end,Date.parse(x.starts_at)-bufferMs,Date.parse(x.ends_at)+bufferMs)))
+  const matches=data.slots.filter(x=>(x.is_active||!x.is_bookable)&&overlaps(start,end,Date.parse(x.starts_at)-bufferMs,Date.parse(x.ends_at)+bufferMs))
   if(matches.length===1&&matches[0].is_active&&matches[0].is_bookable&&matches[0].reading_type_id===service.id&&Date.parse(matches[0].starts_at)===start&&Date.parse(matches[0].ends_at)===end)return 'published'
   return matches.length?'busy':'free'
  }
  const selectedState=selectedTime?state(selectedTime):''
+ useEffect(()=>{if(!readOnly&&selectedTime&&localInstant(day,selectedTime).getTime()<=now)onChange(day)},[readOnly,selectedTime,day,now,onChange])
  const changeMonth=(step:number)=>{const next=shiftMonth(month,step);setMonth(next);setDay(next===today.slice(0,7)?today:next+'-01');onChange('');setShareStatus('')}
  const selectDay=(value:string)=>{setDay(value);onChange('');setShareStatus('');setModal(readOnly)}
- const chooseTime=(time:string)=>{onChange(day+'T'+time);setShareStatus('')}
+ const chooseTime=(time:string)=>{if(state(time)!=='free'||localInstant(day,time).getTime()<=Date.now())return;onChange(day+'T'+time);setShareStatus('')}
  const copyInvite=async(id:string)=>{try{const {data,error}=await supabase.from('sessions').select('id,guest_token,guest_link_active,status').eq('id',id).eq('created_by',owner).single();if(error||!data?.guest_link_active||!['scheduled','live'].includes(data.status))throw Error('inactive');await navigator.clipboard.writeText(guestInvite(data));setShareStatus('Link copiado!')}catch{setShareStatus('Não foi possível copiar o convite. Abra a ficha da leitura.')}} 
  const title=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'))
  return <div className={readOnly?"agenda-readonly":"agenda-composer"}>
  <div className="agenda-main stack">
   <div className="agenda-section-heading"><strong>{readOnly?'Calendário de consultas':'01 · Escolha a data'}</strong><span>Horário de Brasília</span></div>
   <div className="agenda-month">
-   <div className="agenda-month-nav"><button type="button" className="btn ghost sm" aria-label="Mês anterior" onClick={()=>changeMonth(-1)}>‹</button><h3>{title}</h3><button type="button" className="btn ghost sm" aria-label="Próximo mês" onClick={()=>changeMonth(1)}>›</button></div>
-   <div className="agenda-grid">{['DOM','SEG','TER','QUA','QUI','SEX','SÁB'].map(d=><span className="agenda-weekday" key={d}>{d}</span>)}{monthGrid(month).map((d,i)=>d?<button type="button" key={d} className="agenda-day" data-selected={day===d} data-today={today===d} aria-label={dateLabel(d)+', '+(data?(counts[d]||0)+' consultas':'carregando consultas')} aria-pressed={day===d} onClick={()=>selectDay(d)}><strong>{Number(d.slice(-2))}</strong>{!!counts[d]&&<span className="agenda-count">{counts[d]}</span>}</button>:<span key={'blank'+i}/>)}</div>
+   <div className="agenda-month-nav"><button type="button" className="btn ghost sm" aria-label="Mês anterior" disabled={!readOnly&&month<=today.slice(0,7)} onClick={()=>changeMonth(-1)}>‹</button><h3>{title}</h3><button type="button" className="btn ghost sm" aria-label="Próximo mês" onClick={()=>changeMonth(1)}>›</button></div>
+   <div className="agenda-grid">{['DOM','SEG','TER','QUA','QUI','SEX','SÁB'].map(d=><span className="agenda-weekday" key={d}>{d}</span>)}{monthGrid(month).map((d,i)=>d?<button type="button" key={d} className="agenda-day" data-selected={day===d} data-today={today===d} disabled={!readOnly&&d<today} aria-label={dateLabel(d)+', '+(data?(counts[d]||0)+' consultas':'carregando consultas')} aria-pressed={day===d} onClick={()=>selectDay(d)}><strong>{Number(d.slice(-2))}</strong>{!!counts[d]&&<span className="agenda-count">{counts[d]}</span>}</button>:<span key={'blank'+i}/>)}</div>
    <p className="muted" style={{margin:'8px 0 0'}}>{dateLabel(day)} selecionado · {data?(counts[day]||0)+' consulta(s)':'Carregando agenda…'}</p>
    {error&&<p role="alert">{error}</p>}
   </div>

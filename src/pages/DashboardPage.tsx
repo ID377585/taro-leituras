@@ -1,6 +1,6 @@
 import CopyGuestInvite from '../components/CopyGuestInvite'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { SessionRow } from '../types'
 
@@ -13,27 +13,17 @@ export default function DashboardPage() {
   const [sessions,setSessions]=useState<SessionRow[]>([])
   const [direct,setDirect]=useState<SessionRow[]>([])
   const [upcoming,setUpcoming]=useState<UpcomingBooking[]>([])
-  const [counts,setCounts]=useState({total:0,live:0,month:0,pending:0,confirmed:0})
-  const nav=useNavigate()
-
   useEffect(()=>{
-    const monthStart=new Date();monthStart.setDate(1);monthStart.setHours(0,0,0,0)
     const now=new Date().toISOString()
     Promise.all([
       supabase.from('sessions').select('*').order('created_at',{ascending:false}).limit(6),
-      supabase.from('sessions').select('id',{count:'exact',head:true}),
-      supabase.from('sessions').select('id',{count:'exact',head:true}).eq('status','live'),
-      supabase.from('sessions').select('id',{count:'exact',head:true}).gte('created_at',monthStart.toISOString()),
-      supabase.from('consultation_bookings').select('id',{count:'exact',head:true}).eq('status','requested'),
-      supabase.from('consultation_bookings').select('id',{count:'exact',head:true}).eq('status','confirmed'),
       supabase.from('consultation_bookings')
         .select('id,client_name,status,session_id,consultation_slots!inner(starts_at),reading_types(name)')
         .in('status',['requested','confirmed']).gte('consultation_slots.starts_at',now)
         .order('starts_at',{foreignTable:'consultation_slots',ascending:true}).limit(8),
       supabase.from('sessions').select('*').is('booking_id',null).eq('status','scheduled').gte('scheduled_at',now).order('scheduled_at').limit(20),
-    ]).then(([list,total,live,month,pending,confirmed,next,directList])=>{
+    ]).then(([list,next,directList])=>{
       setSessions((list.data as SessionRow[])??[])
-      setCounts({total:total.count??0,live:live.count??0,month:month.count??0,pending:pending.count??0,confirmed:confirmed.count??0})
       setUpcoming((next.data??[]) as unknown as UpcomingBooking[])
       setDirect((directList.data??[]) as SessionRow[])
     })
@@ -44,24 +34,6 @@ export default function DashboardPage() {
   }).format(new Date(d))
 
   return <div className="stack">
-    <section className="card">
-      <div className="session-row">
-        <div className="grow">
-          <div className="kicker">Central do tarólogo</div>
-          <h2>Visão geral do atendimento</h2>
-          <p className="muted">Acompanhe agenda, salas preparadas, consultas pendentes e histórico em um único fluxo.</p>
-        </div>
-        <button className="btn gold" onClick={()=>nav('/consultas')}>Abrir central de consultas</button>
-      </div>
-      <div className="grid cols-5" style={{marginTop:18}}>
-        <div className="stat"><div className="v">{counts.pending}</div><div className="l">Aguardando decisão</div></div>
-        <div className="stat"><div className="v">{counts.confirmed}</div><div className="l">Confirmadas</div></div>
-        <div className="stat"><div className="v">{counts.live}</div><div className="l">Ao vivo agora</div></div>
-        <div className="stat"><div className="v">{counts.month}</div><div className="l">Leituras no mês</div></div>
-        <div className="stat"><div className="v">{counts.total}</div><div className="l">Total registrado</div></div>
-      </div>
-    </section>
-
     <section className="card stack">
       <div className="session-row">
         <div className="grow"><div className="kicker">Agenda</div><h2>Próximos atendimentos</h2></div>
