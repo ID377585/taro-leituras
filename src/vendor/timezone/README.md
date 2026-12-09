@@ -1,0 +1,1 @@
+Vendored @photostructure/tz-lookup 11.8.0, CC0-1.0, source https://github.com/photostructure/tz-lookup, tz.js blob 6fedfc7ae0442130abcac9c7bad32044ae488588. Only export adapted to ESM. Geographic zone lookup is approximate near borders. Historical offsets use runtime IANA data via Intl.
