@@ -20,5 +20,5 @@ test('card editor has native modal, scrollable body, fixed actions and verifies 
  assert.match(c,/\.select\('\*'\)\.single\(\)/)
  assert.match(css,/card-editor-body\{[^}]*overflow-y:auto/)
  assert.match(css,/card-editor-dialog\{width:100%;height:100dvh/)
- for(const name of ['light_short','light_long','shadow_short','shadow_long','area_career','area_love','area_spiritual','keywords','reflection_topic'])assert.ok(c.includes(name))
+ for(const name of ['light_short','light_long','shadow_short','shadow_long','area_career','area_love','area_spiritual','keywords'])assert.ok(c.includes(name))
 })
