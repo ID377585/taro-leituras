@@ -332,7 +332,7 @@ export default function GuestRoomPage() {
       </div>
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
-        <p className="muted" style={{fontSize:12}}>O navegador solicitará as permissões de câmera, microfone e localização, quando necessárias. A localização de entrada é opcional e fica no histórico privado da consulta. Permissões já concedidas podem ser reutilizadas; você pode entrar sem compartilhar a localização.</p>
+        <p className="muted" style={{fontSize:12}}>O navegador solicitará as permissões de câmera, microfone e localização, quando necessárias. A localização de entrada é opcional e fica no histórico privado da consulta. Permissões já concedidas podem ser reutilizadas. Se não quiser compartilhar a localização, recuse a solicitação do navegador; sua consulta continuará normalmente.</p>
         <button className="btn gold" onClick={() => void testDevices(true)} disabled={preflight === 'checking' || joining}>
           {preflight === 'checking' ? 'Preparando sua consulta…' : 'Iniciar minha Consulta'}
         </button>
@@ -345,7 +345,6 @@ export default function GuestRoomPage() {
         {preflight === 'ready' && <video ref={previewRef} autoPlay playsInline muted style={{width:'100%',maxHeight:240,objectFit:'cover',borderRadius:12,background:'#123'}} />}
         {joining && <p role="status">Entrando na sala de espera…</p>}
         <p className="muted" style={{fontSize:12}}>Ao clicar no botão acima você entrará automaticamente na sala de espera. A consulta de Tarot só iniciará quando seu áudio e vídeo forem aceitos para o uso na Video Chamada.</p>
-        <button type="button" className="btn ghost sm" disabled={preflight === 'checking' || joining} onClick={()=>void testDevices(false)}>Entrar sem compartilhar localização</button>
       </div>
     </div></div>
   }
@@ -371,7 +370,14 @@ export default function GuestRoomPage() {
       <video ref={remoteRef} className="remote" autoPlay playsInline muted={!admitted} style={!admitted ? {visibility:'hidden'} : undefined}/>
       {locationStatus&&<small className="guest-location-status" role="status">{locationStatus}</small>}
       {!admitted ? <div className="waiting">
-        {validWaitingLogo(info?.waiting_logo)&&!logoError?<img className="guest-waiting-logo" src={info.waiting_logo} alt={'Logomarca de '+(info.practitioner_name||'seu profissional')} onError={()=>setLogoError(true)}/>:<div className="guest-waiting-brand" aria-hidden="true">✦</div>}<div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
+        <div className="guest-waiting-content">
+          <div className="guest-waiting-orbit">
+            <span className="guest-waiting-halo" aria-hidden="true"/>
+            {validWaitingLogo(info?.waiting_logo)&&!logoError?<img className="guest-waiting-logo" src={info.waiting_logo} alt={'Logomarca de '+(info.practitioner_name||'seu profissional')} onError={()=>setLogoError(true)}/>:<div className="guest-waiting-brand" aria-hidden="true">✦</div>}
+          </div>
+          <span className="guest-waiting-spinner" aria-hidden="true"/>
+          <div className="guest-waiting-copy"><strong>Entrada solicitada</strong><span>Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</span></div>
+        </div>
       </div> : (!peerHere || !remoteStream) && <div className="waiting">
         <div style={{fontSize:34}}>🔮</div><div>{peerHere ? 'Reconectando o vídeo do profissional…' : 'Aguardando o profissional voltar à sala…'}</div>
       </div>}
