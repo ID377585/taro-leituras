@@ -18,3 +18,13 @@ export function mergeAgenda(bookings:AgendaItem[],requests:AgendaItem[],sessions
 export function proposalMessage(day:string,time:string,modality:string,duration:number,price:string,published:boolean){
  return 'Olá! '+(published?'Tenho este horário publicado para solicitação de consulta':'Gostaria de sugerir este horário para sua consulta')+' de Tarô.\n\nData: '+dateLabel(day)+'\nHorário: '+time+' (horário de Brasília)\nModalidade: '+modality+'\nDuração: '+duration+' min\nValor: '+price+'\n\n'+(published?'Solicite pelo calendário da plataforma: https://taro-leituras.vercel.app/reservar':'Este horário é uma sugestão, sujeito à disponibilidade e confirmação. Podemos confirmar?')
 }
+
+export type DirectConsultation={id:string;guest_token:string;room_code:string;client_name:string;reading_type_name:string;duration_minutes:number;price_cents:number}
+export function guestInvite(session:{id:string;guest_token:string}){
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session.id)||!/^[0-9a-f]{32}$/i.test(session.guest_token))throw Error('Convite inválido')
+ return 'https://taro-leituras.vercel.app/sala/'+session.id+'?t='+session.guest_token
+}
+export function directConsultationMessage(day:string,time:string,session:DirectConsultation,recipient?:string){
+ const price=session.price_cents>0?(session.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'
+ return 'Olá. Agendei o horário para a consulta de Tarô (Vídeo chamada).\n\nData: '+dateLabel(day)+'\nHorário: '+time+' (horário de Brasília)\nModalidade: '+session.reading_type_name+'\nDuração: '+session.duration_minutes+' min\nValor: '+price+'\n\nSegue o Link de acesso para a sua Consulta: '+guestInvite(session)+(recipient?'\n\n*Pagamento via Pix*\nRecebedor: '+recipient+'\nEnviarei a chave e o QR Code separadamente. Confira o nome do recebedor no banco. A consulta depende da confirmação do horário e do pagamento.':'')
+}
