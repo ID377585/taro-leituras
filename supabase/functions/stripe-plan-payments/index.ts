@@ -61,6 +61,23 @@ Deno.serve(async req=>{
   let event:Stripe.Event
   try{event=await stripe.webhooks.constructEventAsync(await bounded(req,256000),signature,signing,undefined,Stripe.createSubtleCryptoProvider())}catch{return reply({error:'Assinatura inválida.'},400)}
   if(!event.livemode||(event.account&&event.account!==account))return reply({error:'Evento não autorizado.'},400)
+  const riskKind=['refund.created','refund.updated','refund.failed'].includes(event.type)?'refund':['charge.dispute.created','charge.dispute.updated','charge.dispute.closed'].includes(event.type)?'dispute':null
+  if(riskKind){
+   const object=event.data.object as Stripe.Refund|Stripe.Dispute
+   const intent=typeof object.payment_intent==='string'?object.payment_intent:object.payment_intent?.id
+   if(!intent)return reply({received:true})
+   const merchant=await stripe.accounts.retrieve()
+   if(merchant.id!==account)return reply({error:'Conta divergente.'},503)
+   const matches=await stripe.checkout.sessions.list({payment_intent:intent,limit:10})
+   const owned=matches.data.filter(s=>uuid(s.metadata?.taro_order_id))
+   if(!owned.length)return reply({received:true})
+   if(owned.length!==1||matches.has_more)return reply({error:'Pagamento ambíguo.'},503)
+   const session=owned[0],orderId=session.metadata?.taro_order_id
+   if(!session.livemode||!uuid(orderId)||session.client_reference_id!==orderId||session.currency!=='brl'||session.mode!=='payment'||object.currency!=='brl'||typeof session.amount_total!=='number'||!object.status)return reply({error:'Evento divergente.'},400)
+   const {error}=await db.rpc('apply_stripe_plan_risk',{p_order:orderId,p_session:session.id,p_amount:session.amount_total,p_event:event.id,p_object:object.id,p_kind:riskKind,p_status:object.status,p_risk_amount:object.amount,p_created:event.created})
+   if(error)return reply({error:'Falha de conciliação de risco.'},503)
+   return reply({received:true})
+  }
   if(!['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired'].includes(event.type))return reply({received:true})
   const object=event.data.object as Stripe.Checkout.Session
   if(!uuid(object.metadata?.taro_order_id))return reply({received:true})
