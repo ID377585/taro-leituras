@@ -29,7 +29,7 @@ test('Pode propor dia e horario mesmo sem slots publicados', () => {
 test('Um profissional pode aprovar pedido e vincular reserva sem service role no navegador',()=>{
   const admin=read('src/pages/ConsultationsAdminPage.tsx')
   assert.match(admin,/confirm_calendar_request/)
-  assert.match(admin,/Datas e horários sugeridos/)
+  assert.match(admin,/Solicitações do site/)
   assert.match(admin,/\.update\(\{status:'declined'\}\)/)
   assert.match(admin,/consultation_date_requests/)
   assert.doesNotMatch(admin,/SUPABASE_SERVICE_ROLE_KEY/)
