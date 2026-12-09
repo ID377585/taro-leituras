@@ -1,10 +1,8 @@
-import {PixPreview,usePixSettings} from './ProfessionalPixForm'
-import {pixPayload,whatsappTarget,whatsappUrl} from '../services/pix'
-import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase'
-import {dayKey,clockLabel,dateLabel,localInstant,monthGrid,shiftMonth,overlaps,bufferMs,timeOptions,mergeAgenda,statusLabel,guestInvite,directConsultationMessage,type DirectConsultation,type AgendaItem} from '../services/consultationCalendar'
+import {dayKey,clockLabel,dateLabel,localInstant,monthGrid,shiftMonth,overlaps,bufferMs,timeOptions,mergeAgenda,statusLabel,guestInvite,type AgendaItem} from '../services/consultationCalendar'
 import type {ReadingType} from '../types'
 type Slot={id:string;starts_at:string;ends_at:string;is_active:boolean;is_bookable:boolean;reading_type_id:string|null}
 type Data={items:AgendaItem[];slots:Slot[]}
@@ -12,12 +10,8 @@ async function pages<T>(query:(from:number,to:number)=>PromiseLike<{data:unknown
  const out:T[]=[]
  for(let from=0;;from+=500){const {data,error}=await query(from,from+499);if(error)throw error;const rows=(data??[]) as T[];out.push(...rows);if(rows.length<500)return out;if(from>=19500)throw Error('Calendar range too large')}
 }
-export default function ConsultationCalendar({owner,revision,service,when,onChange,onPublish,busy,price}:{owner:string;revision:number;service:ReadingType|null;when:string;onChange:(s:string)=>void;onPublish:(name:string,phone:string,clientId:string)=>Promise<DirectConsultation|null>;busy:boolean;price:string}){
- const today=dayKey(new Date()),[month,setMonth]=useState(today.slice(0,7)),[day,setDay]=useState(today),[modal,setModal]=useState(false),[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[shareStatus,setShareStatus]=useState(''),[phone,setPhone]=useState('')
- const pix=usePixSettings(owner)
- const [clientName,setClientName]=useState(''),[clientId,setClientId]=useState(''),[clients,setClients]=useState<{id:string;full_name:string;phone:string}[]>([])
- useEffect(()=>{let live=true;void supabase.from('clients').select('id,full_name,phone').eq('created_by',owner).order('full_name').limit(500).then(({data})=>{if(live)setClients(data??[])});return()=>{live=false}},[owner,revision])
- const publishing=useRef(false)
+export default function ConsultationCalendar({owner,revision=0,service=null,when='',onChange=()=>{},readOnly=false,price=''}:{owner:string;revision?:number;service?:ReadingType|null;when?:string;onChange?:(s:string)=>void;readOnly?:boolean;price?:string}){
+ const today=dayKey(new Date()),[month,setMonth]=useState(when.slice(0,7)||today.slice(0,7)),[day,setDay]=useState(when.slice(0,10)||today),[modal,setModal]=useState(false),[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[shareStatus,setShareStatus]=useState('')
  const strip=useRef<HTMLDivElement>(null),closeButton=useRef<HTMLButtonElement>(null),previousFocus=useRef<HTMLElement|null>(null)
  useEffect(()=>{
   let active=true;setData(null);setError('')
@@ -52,55 +46,24 @@ export default function ConsultationCalendar({owner,revision,service,when,onChan
  }
  const selectedState=selectedTime?state(selectedTime):''
  const changeMonth=(step:number)=>{const next=shiftMonth(month,step);setMonth(next);setDay(next===today.slice(0,7)?today:next+'-01');onChange('');setShareStatus('')}
- const selectDay=(value:string)=>{setDay(value);onChange('');setShareStatus('');setModal(true)}
+ const selectDay=(value:string)=>{setDay(value);onChange('');setShareStatus('');setModal(readOnly)}
  const chooseTime=(time:string)=>{onChange(day+'T'+time);setShareStatus('')}
- const publish=async(e:FormEvent)=>{
-  e.preventDefault();if(publishing.current||busy||!service||selectedState!=='free'||!pix.ready)return
-  if(!clientId&&clientName.trim().length<2){setShareStatus('Informe o nome do cliente.');return}
-  const target=phone.trim()?whatsappTarget(phone):null
-  if(phone.trim()&&!target){setShareStatus('Confira o WhatsApp do cliente com DDD e código do país.');return}
-  if(target&&!pix.settings){setShareStatus('Cadastre sua chave Pix em Minha conta antes de compartilhar.');return}
-  const settings=pix.settings
-  if(settings){try{pixPayload(settings)}catch{setShareStatus('Confira os dados Pix cadastrados.');return}}
-  publishing.current=true;setShareStatus('')
-  const tab=target?window.open('about:blank','_blank'):null
-  if(tab)tab.opener=null
-  try{
-   const result=await onPublish(clientName.trim(),target?'+'+target:'',clientId)
-   if(!result){tab?.close();return}
-   if(target){
-    const url=whatsappUrl(target,directConsultationMessage(day,selectedTime,result,settings?.recipient_name))
-    if(tab&&!tab.closed)tab.location.href=url
-    else window.location.assign(url)
-   }
-   onChange('');setClientName('');setClientId('');setPhone('')
-  }catch{tab?.close();setShareStatus('Confira a agenda antes de tentar novamente.')}
-  finally{publishing.current=false}
- }
  const copyInvite=async(id:string)=>{try{const {data,error}=await supabase.from('sessions').select('id,guest_token,guest_link_active,status').eq('id',id).eq('created_by',owner).single();if(error||!data?.guest_link_active||!['scheduled','live'].includes(data.status))throw Error('inactive');await navigator.clipboard.writeText(guestInvite(data));setShareStatus('Link copiado!')}catch{setShareStatus('Não foi possível copiar o convite. Abra a ficha da leitura.')}} 
  const title=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'))
- return <div className="agenda-composer">
+ return <div className={readOnly?"agenda-readonly":"agenda-composer"}>
  <div className="agenda-main stack">
-  <div className="agenda-section-heading"><strong>01 · Escolha a data</strong><span>Horário de Brasília</span></div>
+  <div className="agenda-section-heading"><strong>{readOnly?'Calendário de consultas':'01 · Escolha a data'}</strong><span>Horário de Brasília</span></div>
   <div className="agenda-month">
    <div className="agenda-month-nav"><button type="button" className="btn ghost sm" aria-label="Mês anterior" onClick={()=>changeMonth(-1)}>‹</button><h3>{title}</h3><button type="button" className="btn ghost sm" aria-label="Próximo mês" onClick={()=>changeMonth(1)}>›</button></div>
    <div className="agenda-grid">{['DOM','SEG','TER','QUA','QUI','SEX','SÁB'].map(d=><span className="agenda-weekday" key={d}>{d}</span>)}{monthGrid(month).map((d,i)=>d?<button type="button" key={d} className="agenda-day" data-selected={day===d} data-today={today===d} aria-label={dateLabel(d)+', '+(data?(counts[d]||0)+' consultas':'carregando consultas')} aria-pressed={day===d} onClick={()=>selectDay(d)}><strong>{Number(d.slice(-2))}</strong>{!!counts[d]&&<span className="agenda-count">{counts[d]}</span>}</button>:<span key={'blank'+i}/>)}</div>
    <p className="muted" style={{margin:'8px 0 0'}}>{dateLabel(day)} selecionado · {data?(counts[day]||0)+' consulta(s)':'Carregando agenda…'}</p>
    {error&&<p role="alert">{error}</p>}
   </div>
-  <div className="agenda-section-heading"><strong>02 · Qual horário?</strong><span>Horários a cada 15 min · pausa de 45 min</span></div>
-  <div className="agenda-time-wrap"><button type="button" className="btn ghost sm" aria-label="Horários anteriores" onClick={()=>strip.current?.scrollBy({left:-300,behavior:'smooth'})}>‹</button><div ref={strip} className="agenda-time-strip">{timeOptions.map(t=>{const st=state(t);return <button type="button" key={t} className="agenda-time" data-selected={selectedTime===t} disabled={!['free','published'].includes(st)} aria-pressed={selectedTime===t} onClick={()=>chooseTime(t)}><strong>{t}</strong><small>{({free:'Disponível',published:'Publicado',busy:'Ocupado',past:'Passado',loading:'—'} as Record<string,string>)[st]}</small></button>})}</div><button type="button" className="btn ghost sm" aria-label="Próximos horários" onClick={()=>strip.current?.scrollBy({left:300,behavior:'smooth'})}>›</button></div>
-  <p className="muted">Deslize para ver todos os horários. Reserve 45 minutos livres entre os atendimentos, além da duração da modalidade.</p>
+  {!readOnly&&<><div className="agenda-section-heading"><strong>02 · Qual horário?</strong><span>Horários a cada 15 min · pausa de 45 min</span></div>
+  <div className="agenda-time-wrap"><button type="button" className="btn ghost sm" aria-label="Horários anteriores" onClick={()=>strip.current?.scrollBy({left:-300,behavior:'smooth'})}>‹</button><div ref={strip} className="agenda-time-strip">{timeOptions.map(t=>{const st=state(t);return <button type="button" key={t} className="agenda-time" data-selected={selectedTime===t} disabled={st!=='free'} aria-pressed={selectedTime===t} onClick={()=>chooseTime(t)}><strong>{t}</strong><small>{({free:'Disponível',published:'Publicado',busy:'Ocupado',past:'Passado',loading:'—'} as Record<string,string>)[st]}</small></button>})}</div><button type="button" className="btn ghost sm" aria-label="Próximos horários" onClick={()=>strip.current?.scrollBy({left:300,behavior:'smooth'})}>›</button></div>
+  <p className="muted">Deslize para ver todos os horários. Reserve 45 minutos livres entre os atendimentos, além da duração da modalidade.</p></>}
  </div>
- <aside className="agenda-summary stack"><div className="kicker">Horário selecionado</div><h3>{dateLabel(day)}</h3><div className="agenda-summary-clock">{selectedTime||'--:--'}</div><p>{service?.name||'Selecione a modalidade'} · {duration} min</p><strong>{price}</strong><p>{selectedState==='published'?'Horário já publicado':selectedState==='free'?'Disponível para agendamento':'Escolha um horário disponível'}</p>
- {pix.settings?<PixPreview settings={pix.settings}/>:<p>{pix.error||(!pix.ready?'Carregando Pix…':'Cadastre o Pix em Minha conta para compartilhar o pagamento.')}</p>}
- <label className="field">Cliente<select value={clientId} onChange={e=>{setClientId(e.target.value);const found=clients.find(c=>c.id===e.target.value);setClientName(found?.full_name||'');setPhone(found?.phone||'')}}><option value="">Novo cliente</option>{clients.map(c=><option key={c.id} value={c.id}>{c.full_name}{c.phone?' · '+c.phone:''}</option>)}</select></label>
- {!clientId&&<label className="field">Nome do cliente<input maxLength={120} value={clientName} onChange={e=>setClientName(e.target.value)} placeholder="Nome completo"/></label>}
- <label className="field">WhatsApp do cliente (opcional)<input type="tel" maxLength={25} value={phone} placeholder="DDD + telefone" onChange={e=>setPhone(e.target.value)}/></label>
- {shareStatus&&<small role="status">{shareStatus}</small>}
- <form onSubmit={publish}><button className="btn gold" disabled={busy||selectedState!=='free'||!service||!pix.ready||(!clientId&&clientName.trim().length<2)}>{busy?'Agendando…':'Publicar horário'}</button></form>
-
- </aside>
- {modal&&createPortal(<div className="modal-back agenda-modal-back" onClick={()=>setModal(false)}><section role="dialog" aria-modal="true" aria-labelledby="agenda-day-title" className="card agenda-modal stack" onClick={e=>e.stopPropagation()}><div className="session-row"><div><div className="kicker">Agenda do dia</div><h2 id="agenda-day-title">{dateLabel(day)}</h2></div><button ref={closeButton} type="button" className="btn ghost sm" onClick={()=>setModal(false)}>Fechar</button></div><div className="agenda-modal-body stack">{!data?<p>{error||'Carregando…'}</p>:!items.length?<p>Nenhuma consulta registrada neste dia.</p>:items.map(item=><article className="stat" key={item.status+':'+item.id}><strong>{clockLabel(item.starts_at)} · {item.name}</strong><div>{item.modality}</div><small>{statusLabel(item.status)}</small>{item.session_id&&<div><Link className="btn ghost sm" to={'/historico/'+item.session_id}>Ficha da leitura</Link>{['scheduled','confirmed','live'].includes(item.status)&&<Link className="btn sm" to={'/leitura/'+item.session_id}>Entrar na sala</Link>}{['scheduled','confirmed','live'].includes(item.status)&&<button type="button" className="btn ghost sm" onClick={()=>void copyInvite(item.session_id!)}>Copiar link Guest</button>}</div>}</article>)}{!!daySlots.length&&<><h3>Horários publicados</h3>{daySlots.map(slot=><div key={slot.id} className="stat">{clockLabel(slot.starts_at)} — {clockLabel(slot.ends_at)} · {slot.is_bookable?'Disponível':'Reservado'}</div>)}</>}</div>{shareStatus&&<small role="status">{shareStatus}</small>}<button type="button" className="btn gold" onClick={()=>setModal(false)}>Selecionar horário neste dia</button></section></div>,document.body)}
+ {!readOnly&&<aside className="agenda-summary stack"><div className="kicker">Horário selecionado</div><h3>{dateLabel(day)}</h3><div className="agenda-summary-clock">{selectedTime||'--:--'}</div><p>{service?.name||'Selecione a modalidade'} · {duration} min</p><strong>{price}</strong><p>{selectedState==='free'?'Disponível para agendamento':'Escolha um horário disponível'}</p></aside>}
+ {modal&&createPortal(<div className="modal-back agenda-modal-back" onClick={()=>setModal(false)}><section role="dialog" aria-modal="true" aria-labelledby="agenda-day-title" className="card agenda-modal stack" onClick={e=>e.stopPropagation()}><div className="session-row"><div><div className="kicker">Agenda do dia</div><h2 id="agenda-day-title">{dateLabel(day)}</h2></div><button ref={closeButton} type="button" className="btn ghost sm" onClick={()=>setModal(false)}>Fechar</button></div><div className="agenda-modal-body stack">{!data?<p>{error||'Carregando…'}</p>:!items.length?<p>Nenhuma consulta registrada neste dia.</p>:items.map(item=><article className="stat" key={item.status+':'+item.id}><strong>{clockLabel(item.starts_at)} · {item.name}</strong><div>{item.modality}</div><small>{statusLabel(item.status)}</small>{item.session_id&&<div><Link className="btn ghost sm" to={'/historico/'+item.session_id}>Ficha da leitura</Link>{['scheduled','confirmed','live'].includes(item.status)&&<Link className="btn sm" to={'/leitura/'+item.session_id}>Entrar na sala</Link>}{['scheduled','confirmed','live'].includes(item.status)&&<button type="button" className="btn ghost sm" onClick={()=>void copyInvite(item.session_id!)}>Copiar link Guest</button>}</div>}</article>)}{!!daySlots.length&&<><h3>Horários publicados</h3>{daySlots.map(slot=><div key={slot.id} className="stat">{clockLabel(slot.starts_at)} — {clockLabel(slot.ends_at)} · {slot.is_bookable?'Disponível':'Reservado'}</div>)}</>}</div>{shareStatus&&<small role="status">{shareStatus}</small>}{readOnly?<Link className="btn gold" to={"/nova-leitura?data="+day}>Agendar consulta neste dia</Link>:<button type="button" className="btn gold" onClick={()=>setModal(false)}>Selecionar horário neste dia</button>}</section></div>,document.body)}
  </div>
 }
