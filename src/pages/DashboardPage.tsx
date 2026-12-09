@@ -1,3 +1,4 @@
+import CopyGuestInvite from '../components/CopyGuestInvite'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -10,6 +11,7 @@ type UpcomingBooking = {
 
 export default function DashboardPage() {
   const [sessions,setSessions]=useState<SessionRow[]>([])
+  const [direct,setDirect]=useState<SessionRow[]>([])
   const [upcoming,setUpcoming]=useState<UpcomingBooking[]>([])
   const [counts,setCounts]=useState({total:0,live:0,month:0,pending:0,confirmed:0})
   const nav=useNavigate()
@@ -28,10 +30,12 @@ export default function DashboardPage() {
         .select('id,client_name,status,session_id,consultation_slots!inner(starts_at),reading_types(name)')
         .in('status',['requested','confirmed']).gte('consultation_slots.starts_at',now)
         .order('starts_at',{foreignTable:'consultation_slots',ascending:true}).limit(8),
-    ]).then(([list,total,live,month,pending,confirmed,next])=>{
+      supabase.from('sessions').select('*').is('booking_id',null).eq('status','scheduled').gte('scheduled_at',now).order('scheduled_at').limit(20),
+    ]).then(([list,total,live,month,pending,confirmed,next,directList])=>{
       setSessions((list.data as SessionRow[])??[])
       setCounts({total:total.count??0,live:live.count??0,month:month.count??0,pending:pending.count??0,confirmed:confirmed.count??0})
       setUpcoming((next.data??[]) as unknown as UpcomingBooking[])
+      setDirect((directList.data??[]) as SessionRow[])
     })
   },[])
 
@@ -63,7 +67,8 @@ export default function DashboardPage() {
         <div className="grow"><div className="kicker">Agenda</div><h2>Próximos atendimentos</h2></div>
         <Link className="btn ghost sm" to="/consultas">Gerenciar agenda</Link>
       </div>
-      {upcoming.length===0&&<p className="muted">Nenhuma consulta futura confirmada ou aguardando aprovação.</p>}
+      {upcoming.length===0&&direct.length===0&&<p className="muted">Nenhuma consulta futura confirmada ou aguardando aprovação.</p>}
+      {direct.map(s=><div key={s.id} className="pos-chip filled"><div style={{flex:1}}><strong>{s.reading_type_name} · {s.client_name}</strong><div className="muted">{s.scheduled_at?fmt(s.scheduled_at):''} · Sala {s.room_code}</div></div><CopyGuestInvite session={s}/><Link className="btn sm" to={'/leitura/'+s.id}>Preparar sala</Link></div>)}
       {upcoming.map(item=><div key={item.id} className="pos-chip filled">
         <div style={{flex:1}}>
           <strong>{item.reading_types?.name||'Leitura'} · {item.client_name}</strong>
@@ -87,6 +92,7 @@ export default function DashboardPage() {
             <strong>{s.reading_type_name||'Leitura'}</strong>
             <div className="muted" style={{fontSize:12.5}}>{s.client_name}{s.scheduled_at?' · '+fmt(s.scheduled_at):''} — sala {s.room_code}</div>
           </div>
+          <CopyGuestInvite session={s}/>
           <span className={'badge '+(s.status==='live'?'live':s.status==='scheduled'?'gold':'done')}>{s.status==='live'?'LIVE':s.status==='scheduled'?'Agendada':s.status==='done'?'Concluída':'Cancelada'}</span>
           {(s.status==='live'||s.status==='scheduled')
             ?<Link className="btn sm" to={'/leitura/'+s.id}>{s.status==='scheduled'?'Preparar sala':'Entrar na sala'}</Link>
