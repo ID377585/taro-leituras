@@ -14,6 +14,8 @@ export default function PlansPage() {
   const [allSubs, setAllSubs] = useState<Subscription[]>([])
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [msg, setMsg] = useState('')
+  const [stripeReady,setStripeReady]=useState(false)
+  const [checkoutBusy,setCheckoutBusy]=useState(false)
   const [editPlan, setEditPlan] = useState<Plan | null>(null)
 
   const load = async () => {
@@ -32,6 +34,9 @@ export default function PlansPage() {
     }
   }
   useEffect(() => { if (profile?.id) void load() }, [profile?.id])
+  useEffect(()=>{let active=true;setStripeReady(false);if(profile?.active&&profile.role==='tarologist')void supabase.functions.invoke('stripe-plan-payments',{body:{action:'status'}}).then(({data,error})=>{if(active)setStripeReady(!error&&data?.enabled===true)});return()=>{active=false}},[profile?.id,profile?.active,profile?.role])
+  const checkout=async(plan:Plan)=>{if(!stripeReady||checkoutBusy||!profile?.active||profile.role!=='tarologist')return;setCheckoutBusy(true);setMsg('');try{const {data,error}=await supabase.functions.invoke('stripe-plan-payments',{body:{action:'checkout',plan_id:plan.id}});if(error||typeof data?.url!=='string')throw Error('checkout');const target=new URL(data.url);if(target.protocol!=='https:'||target.hostname!=='checkout.stripe.com'||target.username||target.password)throw Error('url');window.location.assign(target.href)}catch{setMsg('Não foi possível abrir o pagamento online. Confira se há uma assinatura pendente ou tente novamente.');void load()}finally{setCheckoutBusy(false)}}
+  useEffect(()=>{const result=new URLSearchParams(window.location.search).get('checkout');if(result==='retorno')setMsg('Pagamento enviado. A liberação depende da confirmação pelo Stripe; atualize esta página para acompanhar.');else if(result==='cancelado')setMsg('Checkout interrompido. Você pode retomar o pagamento do mesmo plano.')},[])
 
   const planById = useMemo(() => new Map(plans.map(p => [p.id, p])), [plans])
   const profileById = useMemo(() => new Map(profiles.map(p => [p.id, p])), [profiles])
@@ -111,15 +116,15 @@ export default function PlansPage() {
               <p className="muted" style={{ fontSize: 13 }}>{p.description}</p>
               {isAdmin
                 ? <button className="btn ghost sm" onClick={() => setEditPlan({ ...p })}>Editar plano</button>
-                : <button className="btn gold" disabled={Boolean(activeSub) || Boolean(pendingSub)} onClick={() => subscribe(p)}>
-                    {activeSub ? 'Plano ativo' : pendingSub ? 'Aguardando ativação' : 'Assinar este plano'}
+                : <button className="btn gold" disabled={checkoutBusy || Boolean(activeSub) || Boolean(pendingSub)} onClick={() => stripeReady?void checkout(p):void subscribe(p)}>
+                    {activeSub ? 'Plano ativo' : pendingSub ? 'Aguardando ativação' : stripeReady?'Pagar com Stripe':'Solicitar assinatura'}
                   </button>}
             </div>
           ))}
         </div>
         {!isAdmin && (
           <p className="muted" style={{ fontSize: 12.5 }}>
-            💳 Pagamento: combine com o administrador (PIX/transferência) e envie o comprovante. Assim que confirmado, seu acesso é liberado nesta página.
+            {stripeReady?'Pagamento online via Stripe (Kratelis). A vigência será liberada após a confirmação do pagamento, sem renovação automática.':'Pagamento online em configuração. Por enquanto, solicite a assinatura e combine o pagamento com o administrador (Pix/transferência).'}
           </p>
         )}
       </section>
