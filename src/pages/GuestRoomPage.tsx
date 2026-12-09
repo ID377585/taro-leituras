@@ -1,3 +1,4 @@
+import GuestLocationCapture from '../components/GuestLocationCapture'
 import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -316,6 +317,7 @@ export default function GuestRoomPage() {
         <strong>{info?.reading_type}</strong>
         {scheduledAt && <><br/>{formatDate(scheduledAt)}{remaining !== null && remaining > 0 ? ` · começa em ${formatRemaining(remaining)}` : ''}</>}
       </div>
+      {sessionId&&<GuestLocationCapture key={sessionId} sessionId={sessionId} token={token}/>}
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
         <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking' || joining}>
