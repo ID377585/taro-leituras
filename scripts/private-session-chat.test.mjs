@@ -52,3 +52,18 @@ test('guest location is opt-in and historical data is kept private',()=>{
  const v=JSON.parse(read('vercel.json'))
  assert.match(v.headers.find(h=>h.source==='/sala/(.*)').headers.find(h=>h.key==='Permissions-Policy').value,/geolocation=\(self\)/)
 })
+
+test('native location denial never sends coordinates; successful permission saves only once per call',async()=>{
+ const source=read('src/components/GuestLocationCapture.tsx').replace("import {sessionChatApi} from '../services/privateSessionChat'","")
+ const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace('export async function','async function')
+ const calls=[]
+ const run=new Function('navigator','sessionChatApi',js+'\nreturn captureGuestLocation')
+ const api=async(...args)=>{calls.push(args)}
+ const denied=run({geolocation:{getCurrentPosition:(_ok,fail)=>fail({code:1})}},api)
+ assert.match(await denied('session','token'),/não compartilhada/)
+ assert.equal(calls.length,0)
+ const granted=run({geolocation:{getCurrentPosition:ok=>ok({coords:{latitude:1,longitude:2,accuracy:10}})}},api)
+ assert.match(await granted('session','token'),/registrada/)
+ assert.equal(calls.length,1)
+ assert.deepEqual(calls[0][3],{consent:true,latitude:1,longitude:2,accuracy_m:10,address:'',house_number:'',postal_code:''})
+})
