@@ -48,7 +48,7 @@ test('guest presence survives professional reload and event listeners precede su
 test('one-click guest entry keeps media behind admission and professional can retry',()=>{
  const guest=readFileSync('src/pages/GuestRoomPage.tsx','utf8')
  const host=readFileSync('src/pages/HostRoomPage.tsx','utf8')
- assert.match(guest,/setPreflight\('ready'\)\s+await join\(stream\)/)
+ assert.match(guest,/setPreflight\('ready'\)\s+await join\(stream,shareLocation\)/)
  assert.doesNotMatch(guest,/Solicitar entrada na consulta/)
  assert.ok(guest.indexOf("rtc.onEvent('admitted'")<guest.indexOf('await rtc.start(new MediaStream())'))
  assert.match(guest,/onPeerLeft: \(\) => \{ setPeerHere\(false\); setAdmitted\(false\)/)

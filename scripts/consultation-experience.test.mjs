@@ -12,7 +12,9 @@ test('sala de espera mostra horario profissional e contagem regressiva',()=>{
   assert.match(guest,/formatRemaining/)
 })
 test('preflight verifica camera microfone som e conexao',()=>{
-  assert.match(guest,/Testar câmera, microfone, som e conexão/)
+  assert.match(guest,/Iniciar minha Consulta/)
+  assert.match(guest,/Ao clicar no botão acima você entrará automaticamente na sala de espera\. A consulta de Tarot só iniciará quando seu áudio e vídeo forem aceitos para o uso na Video Chamada\./)
+  assert.match(guest,/await getCamera\(\)/)
   assert.match(guest,/AudioContext/)
   assert.match(guest,/fetch\('\/index\.html\?preflight='/)
 })
