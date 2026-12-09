@@ -33,16 +33,17 @@ export default function CardsAdminPage() {
     if (!sel || saving.current) return
     saving.current=true;setBusy(true);setSaved(false);setSaveError('')
     try {
-    const { error } = await supabase.from('cards').update({
+    const { data, error } = await supabase.from('cards').update({
       light_short: sel.light_short, light_long: sel.light_long,
       shadow_short: sel.shadow_short, shadow_long: sel.shadow_long,
       area_career: sel.area_career, area_love: sel.area_love, area_spiritual: sel.area_spiritual,
       script_text: sel.script_text, keywords: sel.keywords,
       extra: { ...sel.extra, reflection_topic: approvedReflection(sel.extra)?.[0] ?? null },
       updated_at: new Date().toISOString(),
-    }).eq('id', sel.id)
-    if (!error) {
-      setCards(prev => prev.map(c => (c.id === sel.id ? sel : c)))
+    }).eq('id', sel.id).select('*').single()
+    if (!error && data) {
+      setCards(prev => prev.map(c => (c.id === sel.id ? data as CardRow : c)))
+      setSel(data as CardRow)
       setSaved(true);window.clearTimeout(savedTimer.current);savedTimer.current=window.setTimeout(()=>setSaved(false),2000)
     } else { setSaveError('Não foi possível salvar a carta.') }
     } catch {setSaveError('Não foi possível salvar a carta. Confira a conexão.')} finally {saving.current=false;setBusy(false)}
@@ -104,10 +105,10 @@ export default function CardsAdminPage() {
                 <textarea rows={5} value={sel.area_career} onChange={e => setSel({ ...sel, area_career: e.target.value })} />
               </label>
               <label className="field">Amor
-                <textarea value={sel.area_love} onChange={e => setSel({ ...sel, area_love: e.target.value })} />
+                <textarea rows={5} value={sel.area_love} onChange={e => setSel({ ...sel, area_love: e.target.value })} />
               </label>
               <label className="field">Espiritual
-                <textarea value={sel.area_spiritual} onChange={e => setSel({ ...sel, area_spiritual: e.target.value })} />
+                <textarea rows={5} value={sel.area_spiritual} onChange={e => setSel({ ...sel, area_spiritual: e.target.value })} />
               </label>
             </div>
             <h3>Reflexões e palavras-chave</h3>
