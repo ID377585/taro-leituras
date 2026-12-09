@@ -56,6 +56,10 @@ Deno.serve(async req => {
     if (!limit.allowed) return reply({ok:false,reason:'rate_limited',retry_after:limit.retry_after})
     const {data,error} = await db.rpc('get_guest_session',{p_session_id:sessionId,p_token:token})
     if (error || !data) return reply({ok:false,reason:'unavailable'},503)
+    if (data.ok === true) {
+      const {data:logo,error:logoError}=await db.rpc('guest_waiting_logo',{p_session_id:sessionId,p_token:token})
+      if(!logoError&&typeof logo==='string'&&logo.length<=240000)data.waiting_logo=logo
+    }
     return reply(data)
   } catch {
     return reply({ok:false,reason:'unavailable'},503)
