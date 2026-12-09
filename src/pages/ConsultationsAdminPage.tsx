@@ -1,6 +1,5 @@
 import ConsultationCalendar from '../components/ConsultationCalendar'
-import {localInstant,type DirectConsultation} from '../services/consultationCalendar'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -38,8 +37,6 @@ export default function ConsultationsAdminPage(){
  const [bookings,setBookings]=useState<Booking[]>([])
  const [calendarRequests,setCalendarRequests]=useState<CalendarRequest[]>([])
  const [feedback,setFeedback]=useState<Feedback[]>([])
- const [when,setWhen]=useState('')
- const [readingTypeId,setReadingTypeId]=useState('')
  const [requestPrices,setRequestPrices]=useState<Record<string,string>>({})
  const [message,setMessage]=useState('')
  const [busy,setBusy]=useState(false)
@@ -63,7 +60,6 @@ export default function ConsultationsAdminPage(){
   }
   const list=(t.data??[]) as ReadingType[]
   setTypes(list)
-  if(!readingTypeId&&list.length)setReadingTypeId(list[0].id)
   setSlots((a.data??[]) as Slot[])
   setBookings((b.data??[]) as unknown as Booking[])
   setCalendarRequests((c.data??[]) as unknown as CalendarRequest[])
@@ -82,25 +78,7 @@ export default function ConsultationsAdminPage(){
   return()=>{void supabase.removeChannel(channel)}
  },[])
 
- const service=useMemo(()=>types.find(t=>t.id===readingTypeId)??null,[types,readingTypeId])
  const pendingCalendarRequests=calendarRequests.filter(r=>r.status==='requested')
- const pendingBookings=bookings.filter(b=>b.status==='requested')
- const confirmedBookings=bookings.filter(b=>b.status==='confirmed')
- const paidCount=bookings.filter(b=>b.payment_status==='paid').length
- const avgRating=feedback.length?feedback.reduce((sum,item)=>sum+item.rating,0)/feedback.length:0
-
- const createSlot=async(clientName:string,phone:string,clientId:string):Promise<DirectConsultation|null>=>{
-  if(busy||!session?.user||!when||!service)return null
-  const start=localInstant(when.slice(0,10),when.slice(11,16))
-  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return null}
-  setBusy(true);setMessage('')
-  try{
-   const {data,error}=await supabase.rpc('schedule_direct_consultation',{p_reading_type_id:service.id,p_starts_at:start.toISOString(),p_client_name:clientName,p_phone:phone,p_client_id:clientId||null})
-   if(error||!data){setMessage(error?.message.includes('Horarios sobrepostos')?'É necessário um intervalo livre de 45 minutos entre os atendimentos.':'Não foi possível agendar a consulta. Confira a modalidade, o cadastro e o plano.');setRevision(v=>v+1);return null}
-   setMessage('Consulta agendada.');void load();return data as DirectConsultation
-  }catch{setMessage('Não foi possível concluir. Confira a agenda antes de tentar novamente.');return null}
-  finally{setBusy(false)}
- }
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
   setBusy(true);setMessage('')
@@ -148,29 +126,17 @@ export default function ConsultationsAdminPage(){
    <div className="session-row">
     <div className="grow">
      <div className="kicker">Central de atendimento</div>
-     <h2>Agenda, aprovações e próximas consultas</h2>
-     <p className="muted">Modalidade, preço, cliente, pergunta e sala agora permanecem vinculados no mesmo fluxo.</p>
+     <h2>Agenda de consultas</h2>
+     <p className="muted">Clique em uma data para consultar os atendimentos. Para agendar, use Nova leitura.</p>
     </div>
     <Link className="btn ghost sm" to="/tipos-de-leitura">Configurar modalidades</Link>
    </div>
    {message&&<div className="alert info" role="status">{message}</div>}
-   <label className="field">Modalidade da consulta
-    <select value={readingTypeId} onChange={e=>{setReadingTypeId(e.target.value);setWhen('')}}>{types.map(type=><option value={type.id} key={type.id}>{type.name}</option>)}</select>
-   </label>
-   {session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={service} when={when} onChange={setWhen} onPublish={createSlot} busy={busy} price={service?money(service.price_cents||0):'Valor a confirmar'}/>}
-
+   {session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} readOnly/>}
+   <Link className="btn gold" to="/nova-leitura">Agendar nova consulta</Link>
   </section>
 
-  <section className="grid cols-4">
-   <div className="stat"><div className="v">{pendingBookings.length+pendingCalendarRequests.length}</div><div className="l">Aguardando decisão</div></div>
-   <div className="stat"><div className="v">{confirmedBookings.length}</div><div className="l">Confirmadas</div></div>
-   <div className="stat"><div className="v">{paidCount}</div><div className="l">Pagamentos confirmados</div></div>
-   <div className="stat"><div className="v">{feedback.length?avgRating.toFixed(1):'—'}</div><div className="l">Avaliação média</div></div>
-  </section>
-
-  <section className="card stack">
-   <div><div className="kicker">Calendário do consulente</div><h2>Datas e horários sugeridos</h2></div>
-   {pendingCalendarRequests.length===0&&<p className="muted">Nenhuma sugestão aguardando resposta.</p>}
+  {pendingCalendarRequests.length>0&&<details className="card stack"><summary>Solicitações do site ({pendingCalendarRequests.length})</summary>
    {pendingCalendarRequests.map(request=><article className="consultation-row pf-admin-request" key={request.id}>
     <div className="stack" style={{gap:5}}>
      <strong>{request.client_name}</strong>
@@ -191,11 +157,9 @@ export default function ConsultationsAdminPage(){
      </div>
     </div>
    </article>)}
-  </section>
+  </details>}
 
-  <section className="card stack">
-   <div><div className="kicker">Reservas</div><h2>Atendimentos</h2></div>
-   {bookings.length===0&&<p className="muted">Nenhuma consulta registrada ainda.</p>}
+  {bookings.length>0&&<details className="card stack"><summary>Gerenciar reservas do site ({bookings.length})</summary>
    {bookings.map(b=><article className="consultation-row" key={b.id}>
     <div className="stack" style={{gap:4}}>
      <div><strong>{b.client_name}</strong> <span className={'badge '+(b.status==='confirmed'?'live':b.status==='completed'?'done':'gold')}>{b.status}</span></div>
@@ -213,7 +177,7 @@ export default function ConsultationsAdminPage(){
      {b.status!=='canceled'&&b.status!=='completed'&&<button className="btn ghost sm" disabled={busy} onClick={()=>void updateStatus(b,'canceled')}>Cancelar</button>}
     </div>
    </article>)}
-  </section>
+  </details>}
 
   <section className="card stack">
    <div><div className="kicker">Horários publicados</div><h2>Disponibilidade do calendário</h2></div>
