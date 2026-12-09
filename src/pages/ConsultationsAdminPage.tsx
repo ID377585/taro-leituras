@@ -1,5 +1,5 @@
 import ConsultationCalendar from '../components/ConsultationCalendar'
-import {localInstant} from '../services/consultationCalendar'
+import {localInstant,type DirectConsultation} from '../services/consultationCalendar'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -47,7 +47,7 @@ export default function ConsultationsAdminPage(){
 
  const load=async()=>{
   const [t,a,b,c,f]=await Promise.all([
-   supabase.from('reading_types').select('*').eq('active',true).order('sort'),
+   supabase.from('reading_types').select('*').eq('active',true).eq('practitioner_id',session?.user.id??'').order('sort'),
    supabase.from('consultation_slots').select('*').order('starts_at',{ascending:true}).limit(150),
    supabase.from('consultation_bookings')
     .select('id,slot_id,client_name,client_email,client_phone,status,payment_status,reading_type_id,client_question,client_context,session_id,shared_at,consultation_slots(starts_at),reading_types(name)')
@@ -89,24 +89,17 @@ export default function ConsultationsAdminPage(){
  const paidCount=bookings.filter(b=>b.payment_status==='paid').length
  const avgRating=feedback.length?feedback.reduce((sum,item)=>sum+item.rating,0)/feedback.length:0
 
- const createSlot=async()=>{
-  if(busy||!session?.user||!when||!service)return false
+ const createSlot=async(clientName:string,phone:string,clientId:string):Promise<DirectConsultation|null>=>{
+  if(busy||!session?.user||!when||!service)return null
   const start=localInstant(when.slice(0,10),when.slice(11,16))
-  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return false}
+  if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return null}
   setBusy(true);setMessage('')
-  const end=new Date(start.getTime()+(service.duration_minutes||60)*60000)
-  const {data:conflicts,error:checkError}=await supabase.from('consultation_slots').select('id').eq('practitioner_id',session.user.id).lt('starts_at',new Date(end.getTime()+45*60000).toISOString()).gt('ends_at',new Date(start.getTime()-45*60000).toISOString()).or('is_active.eq.true,is_bookable.eq.false').limit(1)
-  if(checkError||conflicts?.length){setBusy(false);setMessage(checkError?'Não foi possível verificar a disponibilidade.':'É necessário um intervalo livre de 45 minutos entre os atendimentos.');setRevision(v=>v+1);return false}
-  const {error}=await supabase.from('consultation_slots').insert({
-   practitioner_id:session.user.id,
-   starts_at:start.toISOString(),
-   ends_at:end.toISOString(),
-   price_cents:service.price_cents||0,
-   reading_type_id:service.id,
-  })
-  setBusy(false)
-  if(error){setMessage(error.code==='23505'?'Já existe um horário iniciando nesse momento.':error.message.includes('Horarios sobrepostos')?'É necessário um intervalo livre de 45 minutos entre os atendimentos.':'Não foi possível publicar o horário.');setRevision(v=>v+1);return false}
-  setMessage('Horário publicado no calendário público.');void load();return true
+  try{
+   const {data,error}=await supabase.rpc('schedule_direct_consultation',{p_reading_type_id:service.id,p_starts_at:start.toISOString(),p_client_name:clientName,p_phone:phone,p_client_id:clientId||null})
+   if(error||!data){setMessage(error?.message.includes('Horarios sobrepostos')?'É necessário um intervalo livre de 45 minutos entre os atendimentos.':'Não foi possível agendar a consulta. Confira a modalidade, o cadastro e o plano.');setRevision(v=>v+1);return null}
+   setMessage('Consulta agendada.');void load();return data as DirectConsultation
+  }catch{setMessage('Não foi possível concluir. Confira a agenda antes de tentar novamente.');return null}
+  finally{setBusy(false)}
  }
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
