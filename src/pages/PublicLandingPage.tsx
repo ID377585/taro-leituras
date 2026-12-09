@@ -13,12 +13,106 @@ const steps = [
 ]
 
 const features = [
-  ['Agenda profissional', 'Publique horários, receba solicitações e confirme consultas com regras de duração e disponibilidade.'],
-  ['Gestão de clientes', 'Organize cadastros, histórico de atendimentos e informações essenciais de cada consulente.'],
-  ['Sala de atendimento', 'Realize consultas online com vídeo, consentimentos e recursos próprios para conduzir leituras.'],
-  ['Modalidades de leitura', 'Configure tipos de atendimento, duração, preços e estruturas de tiragem.'],
-  ['Histórico e pós-consulta', 'Registre sessões, compartilhe resumos quando desejar e acompanhe avaliações dos clientes.'],
-  ['Ambiente profissional', 'Cada profissional acessa sua área central para administrar a própria operação e seus atendimentos.'],
+  [
+    "Agenda profissional",
+    "Organize sua disponibilidade e horários de consulta."
+  ],
+  [
+    "Calendário de consultas",
+    "Visualize compromissos para planejar sua rotina."
+  ],
+  [
+    "Solicitações online",
+    "Receba solicitações de agendamento no ambiente próprio."
+  ],
+  [
+    "Confirmação de horários",
+    "Confirme consultas e organize a duração de cada atendimento."
+  ],
+  [
+    "Catálogo de modalidades",
+    "Apresente tipos de leitura, duração, preços e descrições formatadas."
+  ],
+  [
+    "Página pública profissional",
+    "Divulgue seu perfil, bio e canais de contato autorizados."
+  ],
+  [
+    "Redes sociais",
+    "Reúna seus links de Instagram, Facebook, TikTok, Pinterest, YouTube e WhatsApp."
+  ],
+  [
+    "Agendador de publicações",
+    "Planeje conteúdo com data e hora; publicação automática depende da conexão e das permissões da rede."
+  ],
+  [
+    "Apoio para conteúdo no TikTok",
+    "Prepare legendas e acesse o fluxo de postagem assistida."
+  ],
+  [
+    "Menos dependência de aplicativos externos",
+    "Organize sua atividade em uma plataforma própria, mesmo quando um canal de mensagens estiver indisponível."
+  ],
+  [
+    "Sala de vídeo online",
+    "Conduza consultas diretamente na plataforma."
+  ],
+  [
+    "Convite individual",
+    "Compartilhe um link de acesso específico para cada sessão."
+  ],
+  [
+    "Sala de espera",
+    "Admita o consulente antes de iniciar o atendimento."
+  ],
+  [
+    "Teste de equipamentos",
+    "Confira câmera, microfone, som e conexão antes da consulta."
+  ],
+  [
+    "Chat durante a consulta",
+    "Converse com o consulente na própria sala, com acesso vinculado à sessão."
+  ],
+  [
+    "Cartas reveladas",
+    "Apresente visualmente as cartas ao consulente durante a leitura."
+  ],
+  [
+    "Biblioteca de roteiros",
+    "Organize materiais de apoio à condução das leituras."
+  ],
+  [
+    "Cadastro de clientes",
+    "Mantenha as fichas dos consulentes em um ambiente profissional."
+  ],
+  [
+    "Fotos privadas",
+    "Associe fotos autorizadas à ficha, com acesso controlado."
+  ],
+  [
+    "Histórico de consultas",
+    "Consulte sessões anteriores vinculadas ao cliente."
+  ],
+  [
+    "Pós-venda",
+    "Registre interesses, contatos e acompanhamentos combinados."
+  ],
+  [
+    "Aniversários",
+    "Receba destaques de aniversários próximos e prepare mensagens personalizadas."
+  ],
+  [
+    "Manual de Autoconhecimento",
+    "Exporte um e-book personalizado após a leitura."
+  ],
+  [
+    "Avaliações de atendimento",
+    "Configure seu link de avaliação para compartilhar após a consulta."
+  ],
+  [
+    "Gestão individual",
+    "Mantenha sua operação e os dados de clientes separados conforme as permissões do perfil."
+  ]
 ]
 
 export default function PublicLandingPage() {
@@ -42,7 +136,7 @@ export default function PublicLandingPage() {
             <Link className="pf-btn pf-btn-primary" to="/login">
               Entrar na área profissional <span className="pf-btn-arrow" aria-hidden="true">↗</span>
             </Link>
-            <a className="pf-btn pf-btn-outline" href="#recursos">Conhecer recursos</a>
+            <a className="pf-btn pf-btn-outline" href="#recursos">Conhecer recursos</a><a className="pf-btn pf-btn-outline" href="#profissionais">Conhecer profissionais</a>
           </div>
           <div className="pf-hero-note" data-reveal data-delay="3">
             <span aria-hidden="true">✧</span>
@@ -125,7 +219,7 @@ export default function PublicLandingPage() {
           <div>
             <span className="pf-overline">RECURSOS DA PLATAFORMA</span>
             <h2 className="pf-section-title">Estrutura para trabalhar com mais organização.</h2>
-            <p className="pf-section-lead">O foco público é a plataforma e o trabalho profissional. Recursos técnicos específicos usados dentro do modo profissional não são apresentados como produtos no site.</p>
+            <p className="pf-section-lead">25 recursos e benefícios para estruturar sua presença profissional, organizar atendimentos e reduzir a dependência de um único canal. A disponibilidade depende das configurações e do plano contratado.</p>
           </div>
         </div>
         <div className="pf-services-grid">
@@ -133,7 +227,7 @@ export default function PublicLandingPage() {
             <span className="pf-service-card-icon" aria-hidden="true">✧</span>
             <h3>{title}</h3>
             <p>{description}</p>
-            <div className="pf-service-meta"><span>Incluído no ambiente profissional</span></div>
+            <div className="pf-service-meta"><span>Recurso do ambiente profissional</span></div>
           </article>)}
         </div>
       </div>
