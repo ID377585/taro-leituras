@@ -1,4 +1,4 @@
-import GuestLocationCapture from '../components/GuestLocationCapture'
+import GuestLocationCapture,{captureGuestLocation,emptyLocationPermission} from '../components/GuestLocationCapture'
 import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -52,6 +52,10 @@ export default function GuestRoomPage() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const [locationPermission,setLocationPermission]=useState(emptyLocationPermission)
+  const [locationStatus,setLocationStatus]=useState('')
+  const locationAttempt=useRef(false)
+  useEffect(()=>{setLocationPermission(emptyLocationPermission);setLocationStatus('');locationAttempt.current=false},[sessionId,token])
   const joiningRef = useRef(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
   const [preflightDetails, setPreflightDetails] = useState<{camera:boolean;microphone:boolean;speaker:boolean;network:boolean;latency:number|null}>({
@@ -235,6 +239,7 @@ export default function GuestRoomPage() {
       await rtc.start(new MediaStream())
       rtc.notify('guest-ready', { at: Date.now() })
       setStage('live')
+      if(sessionId&&locationPermission.consent&&!locationAttempt.current){locationAttempt.current=true;void captureGuestLocation(sessionId,token,locationPermission).then(setLocationStatus)}
     } catch {
       await rtcRef.current?.stop().catch(()=>{})
       rtcRef.current = null
@@ -317,7 +322,7 @@ export default function GuestRoomPage() {
         <strong>{info?.reading_type}</strong>
         {scheduledAt && <><br/>{formatDate(scheduledAt)}{remaining !== null && remaining > 0 ? ` · começa em ${formatRemaining(remaining)}` : ''}</>}
       </div>
-      {sessionId&&<GuestLocationCapture key={sessionId} sessionId={sessionId} token={token}/>}
+      {sessionId&&<GuestLocationCapture value={locationPermission} onChange={setLocationPermission}/>}
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
         <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking' || joining}>
@@ -355,6 +360,7 @@ export default function GuestRoomPage() {
     <div className="video-stage" style={{flex:1}} ref={stageRef}>
           {admitted&&<ConsultationTimer startedAt={chat.data?.started_at||clockStart} delta={chat.clockDelta}/ >}
       <video ref={remoteRef} className="remote" autoPlay playsInline muted={!admitted} style={!admitted ? {visibility:'hidden'} : undefined}/>
+      {locationStatus&&<small className="guest-location-status" role="status">{locationStatus}</small>}
       {!admitted ? <div className="waiting">
         <div style={{fontSize:34}}>🕯️</div><div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
       </div> : (!peerHere || !remoteStream) && <div className="waiting">
