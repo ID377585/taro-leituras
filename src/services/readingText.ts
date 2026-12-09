@@ -225,16 +225,19 @@ export function closingText(s: SessionRow, config: ScriptConfig = defaultScriptC
 /** Private card reference for the live teleprompter, not an automatic prediction or a report.
  * Preserve catalog content, including both orientations, without injecting library questions. */
 export function cardTeleprompterText(s:SessionRow,card:CardRow,isReversed:boolean):string {
-  const title='**'+card.name+' ('+(card.arcana==='maior'?'Arcano Maior':'Arcano Menor')+')**'
-  const sections:[string,string][] = isReversed
-    ? [['Em sombra',card.shadow_short],['Texto invertido',card.shadow_long],['Em luz',card.light_short],['Texto em luz',card.light_long]]
-    : [['Em luz',card.light_short],['Texto em luz',card.light_long],['Em sombra',card.shadow_short],['Texto invertido',card.shadow_long]]
-  sections.push(['Carreira',card.area_career],['Amor',card.area_love],['Espiritualidade',card.area_spiritual],['Texto de apoio',card.script_text])
-  const parts=[title,'Orientação: '+(isReversed?'invertida':'normal')+'. Significados simbólicos cadastrados na carta, para referência do profissional.']
-  for(const [label,value] of sections){
+  const name=firstName(s.client_name)
+  const title='**'+(name?name+', ':'')+'a carta que temos agora é a carta '+card.name+' ('+(card.arcana==='maior'?'Arcano Maior':'Arcano Menor')+')**'
+  const positive:[string,string][]=[['O lado positivo desta carta é sobre ',card.light_short],['O que indica que ',card.light_long]]
+  const challenging:[string,string][]=[['O lado desafiador desta carta é que esta carta indica ',card.shadow_short],['',card.shadow_long]]
+  const sections=isReversed?[...challenging,...positive]:[...positive,...challenging]
+  const parts=[title]
+  if(isReversed)parts.push('Orientação: invertida.')
+  for(const [prefix,value] of sections){
+    if(typeof value==='string'&&value.trim())parts.push(prefix+applyTemplate(value.trim(),s))
+  }
+  const other:[string,string][]=[['Carreira',card.area_career],['Amor',card.area_love],['Espiritualidade',card.area_spiritual],['Texto de apoio',card.script_text]]
+  for(const [label,value] of other){
     if(typeof value==='string'&&value.trim())parts.push('**'+label+'**\n'+applyTemplate(value.trim(),s))
   }
-  const keywords=(card.keywords??[]).filter(k=>typeof k==='string'&&k.trim())
-  if(keywords.length)parts.push('**Palavras-chave**\n'+keywords.join(', '))
   return parts.join('\n\n')
 }
