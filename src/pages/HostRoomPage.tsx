@@ -198,7 +198,6 @@ export default function HostRoomPage() {
       for (const dc of drawnRows) {
         const card = cardMap.get(dc.card_id)
         if (!card) continue
-        const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
         init.push({ id: dc.id, position: dc.position, html: mdBold(cardTeleprompterText(sessionRow, card, dc.is_reversed)) })
       }
       setBlocks(init)
