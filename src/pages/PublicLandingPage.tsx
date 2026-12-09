@@ -1,3 +1,4 @@
+import PublicPlans from '../components/PublicPlans'
 import {PlatformTestimonials} from '../components/PlatformTestimonials'
 import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import { Link } from 'react-router-dom'
@@ -212,6 +213,8 @@ export default function PublicLandingPage() {
         </div>
       </div>
     </section>
+
+    <PublicPlans/>
 
     <section className="pf-section">
       <div className="pf-container">
