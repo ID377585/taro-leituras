@@ -1,3 +1,4 @@
+import RichDescriptionEditor, {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { ReadingPosition, ReadingType } from '../types'
@@ -122,9 +123,7 @@ export default function ReadingTypesAdminPage() {
         <label className="field">Nome
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Consulta completa" />
         </label>
-        <label className="field">Descrição pública
-          <textarea value={desc} onChange={e => setDesc(e.target.value)} />
-        </label>
+        <div className="field">Descrição pública<RichDescriptionEditor value={desc} onChange={setDesc}/></div>
         <div className="grid cols-2">
           <label className="field">Duração em minutos
             <input type="number" min={15} max={240} step={15} value={duration} onChange={e => setDuration(e.target.value)} />
@@ -158,7 +157,7 @@ export default function ReadingTypesAdminPage() {
               <span className="n">{t.card_count}</span>
               <div style={{ flex: 1 }}>
                 <strong>{t.name}</strong>
-                <div className="muted" style={{ fontSize: 12 }}>{t.description}</div>
+                <PublicDescription className="muted" style={{fontSize:12}} value={t.description}/>
                 <div className="muted" style={{ fontSize: 11.5, marginTop: 5 }}>
                   {t.card_count} cartas · {t.duration_minutes || 60} min · {money(t.price_cents || 0)}
                 </div>
@@ -186,9 +185,7 @@ export default function ReadingTypesAdminPage() {
           <label className="field">Nome
             <input value={editName} onChange={e => setEditName(e.target.value)} />
           </label>
-          <label className="field">Descrição pública
-            <textarea value={editDesc} onChange={e => setEditDesc(e.target.value)} />
-          </label>
+          <div className="field">Descrição pública<RichDescriptionEditor value={editDesc} onChange={setEditDesc}/></div>
           <div className="grid cols-2">
             <label className="field">Duração
               <input type="number" min={15} max={240} step={15} value={editDuration} onChange={e => setEditDuration(e.target.value)} />

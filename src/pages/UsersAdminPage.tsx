@@ -2,9 +2,9 @@ import { FormEvent, useEffect, useState } from 'react'
 import { supabase, SUPABASE_URL } from '../lib/supabase'
 import type { Profile, Role } from '../types'
 
-async function callAdminUsers(body: Record<string, unknown>) {
+async function callAdminUsers(body: Record<string, unknown>, endpoint='admin-users') {
   const { data: { session } } = await supabase.auth.getSession()
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/${endpoint}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -30,6 +30,14 @@ export default function UsersAdminPage() {
   const [password, setPassword] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editing,setEditing]=useState<Profile|null>(null)
+  const [editName,setEditName]=useState('')
+  const [editEmail,setEditEmail]=useState('')
+  const [originalEmail,setOriginalEmail]=useState('')
+  const [editBusy,setEditBusy]=useState(false)
+  const [editReady,setEditReady]=useState(false)
+  const [editConfirm,setEditConfirm]=useState(false)
+  const [editMsg,setEditMsg]=useState('')
 
   const load = () => supabase.from('profiles').select('*').order('created_at')
     .then(({ data }) => setProfiles((data as Profile[]) ?? []))
@@ -74,6 +82,19 @@ export default function UsersAdminPage() {
     void load()
   }
 
+  const openEdit=async(p:Profile)=>{
+    setEditing(p);setEditName(p.full_name);setEditEmail('');setOriginalEmail('');setEditConfirm(false);setEditReady(false);setEditMsg('');setEditBusy(true)
+    try{const data=await callAdminUsers({action:'get',user_id:p.id},'admin-edit-user');setEditEmail(data.email);setOriginalEmail(data.email);setEditReady(true)}
+    catch{setEditMsg('Não foi possível carregar o cadastro. Feche e tente novamente.')}
+    finally{setEditBusy(false)}
+  }
+  const saveEdit=async(e:FormEvent)=>{
+    e.preventDefault();if(!editing||!editReady||editBusy)return
+    setEditBusy(true);setEditMsg('')
+    try{await callAdminUsers({action:'edit',user_id:editing.id,full_name:editName,email:editEmail,confirm_email_change:editConfirm},'admin-edit-user');setEditing(null);setMsg('Cadastro atualizado.');await load()}
+    catch(err){setEditMsg((err as Error).message)}
+    finally{setEditBusy(false)}
+  }
   return (
     <div className="stack">
       <form className="card stack" onSubmit={create}>
@@ -117,7 +138,7 @@ export default function UsersAdminPage() {
             {profiles.map(p => (
               <tr key={p.id}>
                 <td>{p.full_name || '—'}</td>
-                <td><span className={`badge ${p.role === 'admin' ? 'gold' : 'done'}`}>{p.role === 'admin' ? 'ADMIN' : 'TARÓLOGO'}</span></td>
+                <td><span className={`badge ${p.role === 'admin' ? 'gold' : 'done'}`}>{p.role === 'admin' ? 'ADMIN' : p.role==='client'?'CONSULENTE':'TARÓLOGO'}</span></td>
                 <td>{p.active ? 'Ativo' : 'Desativado'}</td>
                 <td>{loadingKits ? 'Consultando…' : kitError ? 'Indisponível' : kits.filter(k => k.owner_id === p.id).length === 0 ? 'Sem kit vinculado' : kits.filter(k => k.owner_id === p.id).map(k => (
                   <div key={k.id} style={{ marginBottom: 8 }}>
@@ -126,12 +147,21 @@ export default function UsersAdminPage() {
                     <a href="/kits">Gerenciar kit</a>
                   </div>
                 ))}</td>
-                <td><button className="btn ghost sm" onClick={() => toggleActive(p)}>{p.active ? 'Desativar' : 'Reativar'}</button></td>
+                <td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="btn sm" onClick={()=>void openEdit(p)} disabled={editBusy}>Editar</button><button className="btn ghost sm" onClick={() => toggleActive(p)}>{p.active ? 'Desativar' : 'Reativar'}</button></div></td>
               </tr>
             ))}
           </tbody>
         </table></div>
       </section>
+      {editing&&<div className="modal-back"><form className="card modal stack" onSubmit={saveEdit}>
+        <h2>Editar usuário cadastrado</h2>
+        <label className="field">Nome completo<input required maxLength={120} value={editName} onChange={e=>setEditName(e.target.value)}/></label>
+        <label className="field">E-mail de login<input required type="email" maxLength={254} disabled={!editReady} value={editEmail} onChange={e=>{setEditEmail(e.target.value);setEditConfirm(false)}}/></label>
+        <p className="muted">Papel e senha permanecem inalterados.</p>
+        {editEmail.trim().toLowerCase()!==originalEmail.toLowerCase()&&editReady&&<label className="field" style={{flexDirection:'row',alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={editConfirm} onChange={e=>setEditConfirm(e.target.checked)}/>Confirmo a troca do e-mail de login desta conta.</label>}
+        {editMsg&&<p role="alert" className="alert err">{editMsg}</p>}
+        <div style={{display:'flex',gap:8}}><button className="btn gold" disabled={editBusy||!editReady||(editEmail.trim().toLowerCase()!==originalEmail.toLowerCase()&&!editConfirm)}>Salvar alterações</button><button type="button" className="btn ghost" disabled={editBusy} onClick={()=>setEditing(null)}>Cancelar</button></div>
+      </form></div>}
     </div>
   )
 }

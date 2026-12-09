@@ -1,3 +1,4 @@
+import ProfessionalProfileForm from '../components/ProfessionalProfileForm'
 import { FormEvent, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { googleReviewUrl } from '../services/googleReviewUrl'
@@ -57,6 +58,7 @@ export default function AccountSettingsPage(){
       <div className="stat"><div className="l">Nome</div><strong>{profile?.full_name||'—'}</strong></div>
       <div className="stat"><div className="l">Perfil</div><strong>{profile?.role==='admin'?'Administrador':'Profissional'}</strong></div>
       <p className="muted">Seu login identifica você na plataforma. O ESP32 usa uma credencial própria do kit e nunca recebe sua senha pessoal.</p>
+      {profile?.id&&<ProfessionalProfileForm key={profile.id} ownerId={profile.id} name={profile.full_name||''}/>}
     </section>
     <form className="card stack" onSubmit={saveReview}><div><div className="kicker">Avaliações</div><h2>Google Maps</h2><p className="muted">Cadastre o link público de avaliação do seu próprio perfil profissional. Ao encerrar a leitura, o consulente poderá avaliar o atendimento ou cancelar o redirecionamento automático de 10 segundos. Deixe em branco para desativar.</p></div>
       <label className="field">Link do Google Maps ou de avaliação<input type="url" placeholder="https://maps.app.goo.gl/..." value={reviewUrl} maxLength={2048} disabled={reviewBusy||!reviewReady} onChange={e=>setReviewUrl(e.target.value)}/></label>

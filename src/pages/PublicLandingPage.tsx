@@ -1,3 +1,4 @@
+import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import { Link } from 'react-router-dom'
 import {
   brandAssets, PublicBrandFooter, PublicBrandHeader, ScrollCue,
@@ -149,6 +150,7 @@ export default function PublicLandingPage() {
       </div>
     </section>
 
+    <ProfessionalDirectory/>
     <PublicBrandFooter/>
   </main>
 }

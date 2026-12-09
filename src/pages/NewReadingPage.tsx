@@ -1,3 +1,4 @@
+import {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -159,7 +160,7 @@ export default function NewReadingPage() {
       <section className="card stack">
         <div>
           <div className="kicker">Nova leitura</div>
-          <h2>Criar sessão com guest link seguro</h2>
+          <h2>Criar Nova Consulta de Tarot</h2>
           <p className="muted">O cliente nunca recebe dados internos. O token do link é exclusivo desta sessão.</p>
         </div>
 
@@ -168,7 +169,7 @@ export default function NewReadingPage() {
             {types.map(t => <option key={t.id} value={t.id}>{t.name} — {t.card_count} carta{t.card_count > 1 ? 's' : ''}</option>)}
           </select>
         </label>
-        {selType && <p className="muted">{selType.description}</p>}
+        {selType && <PublicDescription className="muted" value={selType.description}/>}
 
         <div className="grid cols-2">
           <div className="card stack" style={{ boxShadow: 'none' }}>

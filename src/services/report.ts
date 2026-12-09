@@ -283,6 +283,10 @@ const journalPrompts=[
 export interface ReportProfessional {
   name?: string
   phone?: string
+  phones?: string[]
+  email?: string
+  photo?: string
+  bio?: string
   context?: ManualContext
   consent?: boolean
 }
@@ -452,7 +456,9 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   const first=clean(context?.preferredName).slice(0,80)||s.client_name?.trim().split(/\s+/)[0]||'Consulente'
   const dateLabel=fmtDate(s.started_at)
   const contactName=professional.name?.trim() || 'Tarólogo não informado'
-  const contactPhone=professional.phone?.trim() || 'Contato não informado'
+  const contactPhones=[professional.phone,...(professional.phones??[])].map(v=>v?.trim().slice(0,40)||'').filter(Boolean).slice(0,3)
+  const contactPhone=contactPhones[0]||'Contato não informado'
+  const contactEmail=professional.email?.trim().slice(0,254)||''
   const clip=(value:string,width:number)=>{
     let v=value.replace(/[\r\n]+/g,' ').trim()
     while(v.length>1 && doc.getTextWidth(v)>width) v=v.slice(0,-2)+'…'
@@ -499,7 +505,7 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   doc.setFont('times','bold');doc.setFontSize(31)
   doc.setFontSize(20);doc.text('Manual de Autoconhecimento',W/2,144,{align:'center'})
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(226,204,153)
-  doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA / HORÓSCOPO',W/2,155,{align:'center'})
+  doc.text('TARÔ  /  NUMEROLOGIA  /  ASTROLOGIA   /  HORÓSCOPO',W/2,155,{align:'center'})
   doc.setDrawColor(...gold);doc.line(35,162,W-35,162)
   star(doc,W/2,162,2.4)
   doc.setFont('times','bold');doc.setFontSize(24);doc.setTextColor(255,255,255)
@@ -645,6 +651,16 @@ export async function exportReportPdf(s: SessionRow, reportText: string, cards: 
   flow.heading('Mensagem de encerramento',23)
   flow.paragraph(clean(context?.message)||first+', que você possa revisitar estas páginas com liberdade, curiosidade e respeito à sua própria história. O que importa é aquilo que faz sentido em sua experiência, não o que um símbolo determina.')
   flow.paragraph(contactName,true)
+  if(contactPhones.length||contactEmail||professional.bio||professional.photo){
+    flow.heading('Conheça seu tarólogo',35)
+    if(professional.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(professional.photo)&&professional.photo.length<=160000){
+      try{const props=doc.getImageProperties(professional.photo);const scale=30/Math.max(props.width,props.height);flow.ensure(37);doc.addImage(professional.photo,'JPEG',margin,flow.y,props.width*scale,props.height*scale);flow.y+=34}catch{/* invalid picture does not interrupt the report */}
+    }
+    flow.paragraph(contactName,true,14)
+    contactPhones.forEach((phone,i)=>flow.paragraph('Telefone '+(i+1)+': '+phone))
+    if(contactEmail)flow.paragraph('E-mail profissional: '+contactEmail)
+    if(professional.bio)flow.paragraph(professional.bio.slice(0,1200))
+  }
   flow.heading('Referências e metodologia',23)
   flow.paragraph('Astronomy Engine v2.1.19 (MIT): posições astronômicas; zodíaco tropical, casas iguais e aspectos descritos na seção de mapa. Numerologia pitagórica: convenções e fórmulas explicitadas nesta edição. Tarô: leitura simbólica das cartas registradas.')
   flow.paragraph('Leituras complementares e referências editoriais: Saffi Crawford e Geraldine Sullivan, The Power of Birthdays, Stars & Numbers; Astrodienst, Astrowiki. O texto e a arte desta edição são originais e não reproduzem essas obras.')
