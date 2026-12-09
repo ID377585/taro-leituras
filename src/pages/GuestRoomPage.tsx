@@ -1,3 +1,4 @@
+import {validWaitingLogo} from '../services/waitingLogo'
 import {captureGuestLocation} from '../components/GuestLocationCapture'
 import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -17,6 +18,7 @@ type GuestInfo = {
   scheduled_at?: string | null
   practitioner_name?: string | null
   review_url?: string | null
+  waiting_logo?: string | null
 }
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', {
@@ -44,6 +46,8 @@ export default function GuestRoomPage() {
   const [accessMessage, setAccessMessage] = useState('')
   const [scheduledAt, setScheduledAt] = useState<string | null>(null)
   const [info, setInfo] = useState<GuestInfo | null>(null)
+  const [logoError,setLogoError]=useState(false)
+  useEffect(()=>{setLogoError(false)},[info?.waiting_logo,sessionId,token])
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
   const [peerHere, setPeerHere] = useState(false)
@@ -100,6 +104,7 @@ export default function GuestRoomPage() {
     if (!sessionId || !token) { setStage('invalid'); return }
     let active = true
     setStage('checking')
+    setInfo(null)
     setAccessMessage('')
     supabase.functions.invoke('guest-access', { body: { session_id: sessionId, token } }).then(({ data, error }) => {
       if (!active) return
@@ -366,7 +371,7 @@ export default function GuestRoomPage() {
       <video ref={remoteRef} className="remote" autoPlay playsInline muted={!admitted} style={!admitted ? {visibility:'hidden'} : undefined}/>
       {locationStatus&&<small className="guest-location-status" role="status">{locationStatus}</small>}
       {!admitted ? <div className="waiting">
-        <div style={{fontSize:34}}>🕯️</div><div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
+        {validWaitingLogo(info?.waiting_logo)&&!logoError?<img className="guest-waiting-logo" src={info.waiting_logo} alt={'Logomarca de '+(info.practitioner_name||'seu profissional')} onError={()=>setLogoError(true)}/>:<div className="guest-waiting-brand" aria-hidden="true">✦</div>}<div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
       </div> : (!peerHere || !remoteStream) && <div className="waiting">
         <div style={{fontSize:34}}>🔮</div><div>{peerHere ? 'Reconectando o vídeo do profissional…' : 'Aguardando o profissional voltar à sala…'}</div>
       </div>}
