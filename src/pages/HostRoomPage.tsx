@@ -4,7 +4,7 @@ import { supabase, cardImageUrl } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { downloadBlob, startSessionRecording, RecorderHandles } from '../services/recorder'
 import { HybridRecognizer, RecognitionResult } from '../vision/recognition'
-import { openingText, cardNarration, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
+import { openingText, cardTeleprompterText, defaultScriptConfig, normalizeScriptConfig, type ScriptConfig } from '../services/readingText'
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
@@ -199,7 +199,7 @@ export default function HostRoomPage() {
         const card = cardMap.get(dc.card_id)
         if (!card) continue
         const pos = (readingType?.positions ?? []).find(p => p.index === dc.position) ?? null
-        init.push({ id: dc.id, position: dc.position, html: mdBold(cardNarration(sessionRow, card, dc.is_reversed, pos, readingType?.card_count ?? 1, readingType?.duration_minutes ?? 50, sessionConfig)) })
+        init.push({ id: dc.id, position: dc.position, html: mdBold(cardTeleprompterText(sessionRow, card, dc.is_reversed)) })
       }
       setBlocks(init)
       setLoadedSessionId(sessionRow.id)
@@ -299,7 +299,7 @@ export default function HostRoomPage() {
         : [...prev, {
           id: row.id,
           position: row.position,
-          html: mdBold(cardNarration(s, card, row.is_reversed, positions.find(p => p.index === row.position) ?? null, rt?.card_count ?? 1, rt?.duration_minutes ?? 50, scriptConfig)),
+          html: mdBold(cardTeleprompterText(s, card, row.is_reversed)),
         }])
       setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — NFC`)
     }
@@ -440,7 +440,7 @@ export default function HostRoomPage() {
     setBlocks(prev => [...prev, {
       id: row.id,
       position: row.position,
-      html: mdBold(cardNarration(s, card, row.is_reversed, nextPosition, rt?.card_count ?? 1, rt?.duration_minutes ?? 50, scriptConfig)),
+      html: mdBold(cardTeleprompterText(s, card, row.is_reversed)),
     }])
     setScanMsg(`✓ ${card.name}${row.is_reversed ? ' (invertida)' : ''} — posição ${nextPosition.index}`)
   }, [s, nextPosition, rt, scriptConfig])
@@ -733,9 +733,6 @@ export default function HostRoomPage() {
               <div className="tp-scroll" ref={tpScrollRef} style={{ ['--tp-font' as any]: `${tpFont}px` }}>
                 {blocks.map(b => (
                   <div key={b.id}>
-                    {typeof b.position === 'number' && (
-                      <p className="tp-pos">— Posição {b.position} —</p>
-                    )}
                     {b.html.split('\n\n').map((par, i) => (
                       <p key={i} dangerouslySetInnerHTML={{ __html: par }} />
                     ))}
