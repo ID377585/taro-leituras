@@ -1,6 +1,10 @@
+import ConsultationCalendar from '../components/ConsultationCalendar'
+import {PixPreview,usePixSettings} from '../components/ProfessionalPixForm'
+import {whatsappTarget,whatsappUrl} from '../services/pix'
+import {localInstant,dayKey,clockLabel,directConsultationMessage,type DirectConsultation} from '../services/consultationCalendar'
 import {PublicDescription} from '../components/RichDescriptionEditor'
-import { FormEvent, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { zodiacSign } from '../lib/zodiac'
 import { useAuth } from '../auth/AuthContext'
@@ -12,6 +16,15 @@ import type { ReadingType, SessionRow, Sex, ClientRow } from '../types'
 export default function NewReadingPage() {
   const { session, profile } = useAuth()
   const nav = useNavigate()
+  const [params]=useSearchParams()
+  const initialDate=params.get('data')||''
+  const [when,setWhen]=useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDate)&&Number.isFinite(Date.parse(initialDate))?initialDate:'')
+  const [schedule,setSchedule]=useState(true)
+  const [revision,setRevision]=useState(0)
+  const submitting=useRef(false)
+  const pix=usePixSettings(session?.user.id||'')
+  const [inviteText,setInviteText]=useState('')
+  const [inviteTarget,setInviteTarget]=useState('')
   const [types, setTypes] = useState<ReadingType[]>([])
   const [typeId, setTypeId] = useState('')
   const [clientName, setClientName] = useState('')
@@ -55,13 +68,13 @@ export default function NewReadingPage() {
   }, [profile?.id, profile?.role])
 
   useEffect(() => {
-    supabase.from('reading_types').select('*').eq('active', true).order('sort')
+    supabase.from('reading_types').select('*').eq('active', true).eq('practitioner_id',session?.user.id||'').order('sort')
       .then(({ data }) => {
         const list = (data as ReadingType[]) ?? []
         setTypes(list)
         if (list.length && !typeId) setTypeId(list[0].id)
       })
-  }, [])
+  }, [session?.user.id])
 
   const selType = useMemo(() => types.find(t => t.id === typeId) ?? null, [types, typeId])
 
@@ -69,76 +82,53 @@ export default function NewReadingPage() {
     ? `${window.location.origin}/sala/${created.id}?t=${created.guest_token}`
     : ''
 
-  /** Cadastra/atualiza o cliente automaticamente (CRM de pós-venda). */
-  const upsertClient = async (userId: string): Promise<string | null> => {
-    const name = clientName.trim()
-    const phone = clientPhone.trim()
-    const interestList = interests.split(',').map(s => s.trim()).filter(Boolean)
-    let existing: { id: string; interest_names: string[]; address: string; birth_details?:BirthDetails; birth_date?:string|null } | null = null
-    if(selectedClient){const {data}=await supabase.from('clients').select('id,interest_names,address,birth_details,birth_date').eq('created_by',userId).eq('id',selectedClient).maybeSingle();existing=data}
-    const payload = {
-      full_name: name,
-      birth_date: clientBirth || existing?.birth_date || null,
-      birth_details: {...(existing?.birth_details??{}),...birthDetails},
-      phone,
-      address: clientAddress.trim() || existing?.address || '',
-      sex: clientSex,
-      interest_names: Array.from(new Map([...(existing?.interest_names ?? []), ...interestList].map(name=>[name.trim().toLocaleLowerCase('pt-BR'),name])).values()),
-      updated_at: new Date().toISOString(),
-    }
-    if (existing) {
-      const {error}=await supabase.from('clients').update(payload).eq('id', existing.id).eq('created_by',userId)
-      if(error)throw error
-      return existing.id
-    }
-    const { data,error } = await supabase.from('clients').insert({ ...payload, created_by: userId }).select('id').single()
-    if(error)throw error
-    return data?.id ?? null
-  }
-
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!session?.user || !selType) return
-    setBusy(true); setErr('')
-    const clientId = await upsertClient(session.user.id).catch(() => null)
-    const { data, error } = await supabase.from('sessions').insert({
-      created_by: session.user.id,
-      client_id: clientId,
-      reading_type_id: selType.id,
-      reading_type_name: selType.name,
-      client_name: clientName.trim(),
-      client_birth_date: clientBirth || null,
-      client_birth_details: birthDetails,
-      client_phone: clientPhone.trim(),
-      client_address: clientAddress.trim(),
-      client_sex: clientSex,
-      second_person_name: hasSecond ? secondName.trim() : '',
-      second_person_birth_date: hasSecond && secondBirth ? secondBirth : null,
-      second_person_sex: secondSex,
-      interest_names: interests.split(',').map(s => s.trim()).filter(Boolean),
-      question: question.trim(),
-      internal_notes: notes.trim(),
-    }).select().single()
-    setBusy(false)
-    if (error || !data) { setErr('Não foi possível criar a leitura. Tente novamente.'); return }
-    setCreated(data as SessionRow)
+    if (submitting.current||busy||!session?.user||!selType||hasPlan!==true)return
+    const start=schedule?localInstant(when.slice(0,10),when.slice(11,16)):null
+    if(schedule&&(!start||!Number.isFinite(start.getTime())||start<=new Date())){setErr('Escolha uma data e horário futuros.');return}
+    const target=clientPhone.trim()?whatsappTarget(clientPhone):null
+    if(schedule&&clientPhone.trim()&&!target){setErr('Confira o WhatsApp do cliente com DDD.');return}
+    submitting.current=true;setBusy(true);setErr('')
+    const tab=schedule&&target?window.open('about:blank','_blank'):null
+    if(tab)tab.opener=null
+    try{
+      const {data,error}=await supabase.rpc('create_reading_with_schedule',{
+        p_reading_type_id:selType.id,p_starts_at:start?.toISOString()??null,p_client_id:selectedClient||null,
+        p_details:{
+          client_name:clientName.trim(),client_birth_date:clientBirth||null,client_birth_details:birthDetails,
+          client_phone:clientPhone.trim(),client_address:clientAddress.trim(),client_sex:clientSex,
+          second_person_name:hasSecond?secondName.trim():'',second_person_birth_date:hasSecond&&secondBirth?secondBirth:null,
+          second_person_sex:secondSex,interest_names:interests.split(',').map(s=>s.trim()).filter(Boolean),
+          question:question.trim(),internal_notes:notes.trim()
+        }
+      })
+      if(error||!data){tab?.close();setErr(error?.message.includes('Horarios sobrepostos')?'Horário indisponível: respeite a pausa de 45 minutos.':'Não foi possível criar a consulta. Confira os dados e tente novamente.');setRevision(v=>v+1);return}
+      setCreated(data as SessionRow)
+      const message=start?directConsultationMessage(dayKey(start),clockLabel(start.toISOString()),data as DirectConsultation,pix.settings?.recipient_name):'Olá! Sua sala de leitura está pronta. Entre pelo link seguro: '+window.location.origin+'/sala/'+data.id+'?t='+data.guest_token
+      setInviteText(message);setInviteTarget(target||'')
+      if(tab&&!tab.closed&&target)tab.location.href=whatsappUrl(target,message)
+    }catch{tab?.close();setErr('Confira o histórico antes de tentar novamente.')}
+    finally{submitting.current=false;setBusy(false)}
   }
 
   if (created) {
     return (
       <div className="card stack" style={{ maxWidth: 720, margin: '0 auto' }}>
         <div>
-          <div className="kicker">Leitura criada</div>
+          <div className="kicker">{created.scheduled_at?"Consulta agendada":"Leitura criada"}</div>
           <h2>Sala {created.room_code} pronta ✨</h2>
           <p className="muted">Envie o link seguro abaixo para {created.client_name.split(' ')[0] || 'o consulente'} entrar na videochamada. O link não expõe nenhum dado interno.</p>
         </div>
+        {created.scheduled_at&&<p>{new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(created.scheduled_at))}</p>}
         <div className="alert info" style={{ wordBreak: 'break-all', fontFamily: 'monospace', fontSize: 13 }}>{guestLink}</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn gold" onClick={async () => { setCopied(await copyToClipboard(guestLink)) }}>
             {copied ? '✓ Link copiado!' : 'Copiar guest link'}
           </button>
-          <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(`Olá! Sua sala de leitura está pronta. Entre pelo link seguro: ${guestLink}`)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
-          <button className="btn" onClick={() => nav(`/leitura/${created.id}`)}>Entrar na sala agora →</button>
+          <a className="btn ghost" href={whatsappUrl(inviteTarget,inviteText||guestLink)} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
+          <button className="btn" onClick={() => nav(`/leitura/${created.id}`)}>{created.scheduled_at?"Preparar sala":"Entrar na sala agora"} →</button>
+          <Link className="btn ghost" to="/consultas">Ver agenda</Link>
         </div>
       </div>
     )
@@ -165,7 +155,7 @@ export default function NewReadingPage() {
         </div>
 
         <label className="field">Tipo de leitura
-          <select value={typeId} onChange={e => setTypeId(e.target.value)}>
+          <select value={typeId} onChange={e => {setTypeId(e.target.value);setWhen(w=>w.slice(0,10))}}>
             {types.map(t => <option key={t.id} value={t.id}>{t.name} — {t.card_count} carta{t.card_count > 1 ? 's' : ''}</option>)}
           </select>
         </label>
@@ -196,8 +186,8 @@ export default function NewReadingPage() {
               </label>
             </div>
             <BirthDetailsFields birthDate={clientBirth} value={birthDetails} onChange={setBirthDetails}/>
-            <label className="field">Telefone
-              <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(11) 99999-9999" />
+            <label className="field">Telefone / WhatsApp do cliente (opcional)
+              <input type="tel" maxLength={25} value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(11) 99999-9999" />
             </label>
             <label className="field">Endereço (opcional)
               <input value={clientAddress} onChange={e => setClientAddress(e.target.value)} placeholder="Cidade / endereço" />
@@ -242,10 +232,16 @@ export default function NewReadingPage() {
           <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Anotações privadas — o cliente nunca vê" />
         </label>
 
+        <section className="card stack" style={{boxShadow:'none'}}>
+          <h3>Agendamento da consulta</h3>
+          <label className="field">Quando deseja atender?<select value={schedule?'scheduled':'now'} onChange={e=>{setSchedule(e.target.value==='scheduled');setWhen(w=>w.slice(0,10))}}><option value="scheduled">Agendar data e horário</option><option value="now">Iniciar leitura agora</option></select></label>
+          {schedule&&session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={selType} when={when} onChange={setWhen} price={selType&&selType.price_cents>0?(selType.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a confirmar'}/>}
+          {pix.settings&&<details><summary>Recebimento via Pix</summary><PixPreview settings={pix.settings}/></details>}
+        </section>
         {err && <div className="alert err">{err}</div>}
         <div>
-          <button className="btn gold" disabled={busy || !clientName.trim() || !typeId}>
-            {busy ? 'Criando…' : 'Criar leitura e gerar link'}
+          <button className="btn gold" disabled={busy || hasPlan!==true || !clientName.trim() || !typeId || (schedule&&!when.includes('T'))}>
+            {busy ? 'Criando…' : schedule?'Agendar consulta e gerar link':'Criar leitura e gerar link'}
           </button>
         </div>
       </section>
