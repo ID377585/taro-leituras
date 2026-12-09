@@ -735,6 +735,7 @@ export default function HostRoomPage() {
                     {b.html.split('\n\n').map((par, i) => (
                       <p key={i} dangerouslySetInnerHTML={{ __html: par }} />
                     ))}
+                    {typeof b.position === 'number' && <p className="tp-next-card">Tirar a Próxima Carta</p>}
                   </div>
                 ))}
               </div>
