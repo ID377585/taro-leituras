@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {daysUntilBirthday,birthdayMessage} from '../services/birthdays'
 import {useAuth} from '../auth/AuthContext'
 import { useEffect, useMemo, useState } from 'react'
@@ -61,6 +62,7 @@ export default function ClientsPage() {
   useEffect(()=>{if(!birthdayClient)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setBirthdayClient(null)};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[birthdayClient])
   const openBirthday=(c:ClientDetail)=>{setBirthdayClient(c);setGreeting(birthdayMessage(c.full_name,profile?.full_name||''));setCopyStatus('')}
   const copyGreeting=async()=>{try{await navigator.clipboard.writeText(greeting);setCopyStatus('Mensagem Copiada!')}catch{setCopyStatus('Não foi possível copiar automaticamente. Selecione e copie o texto.')}}
+  const [avatars,setAvatars]=useState<Record<string,string>>({})
   const [clients, setClients] = useState<ClientDetail[]>([])
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<ClientDetail | null>(null)
@@ -99,6 +101,25 @@ export default function ClientsPage() {
     setCounts(totals)
   }
   useEffect(() => { void load() }, [])
+  useEffect(()=>{
+    let active=true;setAvatars({})
+    const ids=clients.map(c=>c.id)
+    void (async()=>{for(let i=0;i<ids.length;i+=20){
+      const {data,error}=await supabase.from('client_photos').select('client_id,image_data').eq('slot',1).in('client_id',ids.slice(i,i+20))
+      if(!active)return
+      if(error)continue
+      setAvatars(prev=>({...prev,...Object.fromEntries((data??[]).filter(p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.image_data)).map(p=>[p.client_id,p.image_data]))}))
+    }})()
+    return()=>{active=false}
+  },[clients])
+  useEffect(()=>{
+    if(!sel)return
+    const previous=document.body.style.overflow
+    document.body.style.overflow='hidden'
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy){setSel(null);setCreating(false)}}
+    window.addEventListener('keydown',close)
+    return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',close)}
+  },[!!sel,busy])
 
   useEffect(() => {
     let ignore = false
@@ -188,6 +209,7 @@ export default function ClientsPage() {
       const {data,error}=await supabase.from('client_photos').insert({client_id:sel.id,slot,image_data}).select('id,slot,image_data').single()
       if(error || !data) throw error ?? new Error('Não foi possível salvar a foto.')
       setPhotos(previous=>[...previous,data as ClientPhoto])
+      if(slot===1)setAvatars(prev=>({...prev,[sel.id]:image_data}))
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar a foto.') } finally {setBusy(false)}
   }
   const removePhoto = async (photo: ClientPhoto) => {
@@ -197,6 +219,7 @@ export default function ClientsPage() {
       const {data,error}=await supabase.from('client_photos').delete().eq('id',photo.id).eq('client_id',sel.id).select('id').single()
       if(error || !data) throw error ?? new Error('Foto indisponível.')
       setPhotos(previous=>previous.filter(p=>p.id!==photo.id))
+      if(photo.slot===1)setAvatars(prev=>{const next={...prev};delete next[sel.id];return next})
     } catch {setError('Não foi possível excluir a foto.')} finally {setBusy(false)}
   }
 
@@ -215,10 +238,11 @@ export default function ClientsPage() {
       {saved && <div className="alert ok">Cliente salvo!</div>}
       {filtered.length === 0 && <p className="muted">Nenhum cliente ainda — eles entram aqui automaticamente ao criar leituras.</p>}
       <div style={{overflowX:'auto'}}><table className="tbl">
-        <thead><tr><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
+        <thead><tr><th>Foto</th><th>Nome</th><th>Telefone</th><th>Nascimento</th><th>Signo</th><th>Interesses</th><th>Consultas concluídas</th><th /></tr></thead>
         <tbody>
           {filtered.map(c => {const days=daysUntilBirthday(c.birth_date,birthdayNow);const highlight=days!==null&&days<=7;return (
             <tr key={c.id} className={highlight?'client-birthday-row':''} data-birthday-today={days===0}>
+              <td><div className="client-list-avatar">{avatars[c.id]?<img src={avatars[c.id]} alt="" loading="lazy"/>:<span aria-label="Sem foto">{c.full_name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()||'?'}</span>}</div></td>
               <td><strong>{highlight&&<span aria-label="Aniversário próximo">🎂 </span>}{c.full_name}</strong>{highlight&&<div className="client-birthday-label">{days===0?'Aniversário hoje!':days===1?'Aniversário amanhã':'Aniversário em '+days+' dias'}</div>}{c.email ? <div className="muted" style={{ fontSize: 12 }}>{c.email}</div> : null}{c.city && <div className="muted" style={{fontSize:12}}>{c.city}</div>}</td>
               <td>{c.phone || '—'}{c.phone_secondary && <div className="muted">{c.phone_secondary}</div>}</td>
               <td>{fmt(c.birth_date)}</td>
@@ -248,16 +272,18 @@ export default function ClientsPage() {
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="btn gold" onClick={()=>void copyGreeting()}>Copiar mensagem</button><button type="button" className="btn ghost" onClick={()=>setBirthdayClient(null)}>Fechar</button></div>
         </div>
       </div>}
-      {sel && (
-        <div className="modal-back" style={{position:'fixed',inset:0,zIndex:1000,overflowY:'auto'}} onClick={() => { if(!busy) { setSel(null); setCreating(false) } }}>
-          <div className="card modal stack" style={{maxHeight:'90dvh',overflowY:'auto'}} onClick={e => e.stopPropagation()}>
-            <div className="session-row">
+      {sel && createPortal(
+        <div className="modal-back client-sheet-back" onClick={() => { if(!busy) { setSel(null); setCreating(false) } }}>
+          <div className="card modal client-sheet" role="dialog" aria-modal="true" aria-labelledby="client-sheet-title" onClick={e => e.stopPropagation()}>
+            <div className="session-row client-sheet-header">
               <div className="grow">
                 <div className="kicker">{creating ? 'Novo cliente' : 'Ficha do cliente'}</div>
-                <h2>{creating ? 'Cadastrar cliente' : sel.full_name}</h2>
+                <h2 id="client-sheet-title">{creating ? 'Cadastrar cliente' : sel.full_name}</h2>
               </div>
               <button className="btn ghost sm" disabled={busy} onClick={() => { setSel(null); setCreating(false) }}>Fechar</button>
             </div>
+            <div className="client-sheet-body stack">
+            <div className="client-profile-photo"><div className="client-list-avatar large">{photos.find(p=>p.slot===1)?<img src={photos.find(p=>p.slot===1)!.image_data} alt="Foto principal do cliente"/>:<span>{sel.full_name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()||'?'}</span>}</div><div><strong>Foto do cliente</strong><p className="muted">A primeira foto (posição 1) aparece na lista. Uso privado.</p>{creating?<small>Salve a ficha antes de enviar a foto.</small>:!photos.some(p=>p.slot===1)&&<><label style={{display:'flex',gap:6,alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={photoConsent} onChange={e=>setPhotoConsent(e.target.checked)}/> Tenho autorização para armazenar a foto.</label><input aria-label="Foto principal do cliente" type="file" accept="image/jpeg,image/png,image/webp" disabled={!photoConsent||!photoReady||busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void addPhoto(file)}}/></>}<button type="button" className="btn ghost sm" onClick={()=>document.getElementById('client-photos-section')?.scrollIntoView({block:'start'})}>Gerenciar fotos</button></div></div>
             <div className="grid cols-2">
               <label className="field">Nome completo *
                 <input value={sel.full_name} onChange={e => setSel({ ...sel, full_name: e.target.value })} />
@@ -328,14 +354,14 @@ export default function ClientsPage() {
                 placeholder="Preferências, retornos combinados, histórico de conversas…" />
             </label>
 
-            <div className="stack">
+            <div className="stack" id="client-photos-section">
               <h3>Fotos pessoais ({photos.length}/8)</h3>
               <p className="muted">Fotos privadas para uso na leitura. Anexe somente imagens autorizadas pelo cliente.</p>
               {creating ? <p className="muted">Salve a ficha antes de anexar fotos.</p> : <>
                 <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={photoConsent} onChange={e=>setPhotoConsent(e.target.checked)}/> Confirmo que tenho autorização para armazenar estas imagens.</label>
                 <input aria-label="Adicionar foto" type="file" accept="image/jpeg,image/png,image/webp" disabled={!photoConsent||!photoReady||busy||photos.length>=8} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void addPhoto(file)}} />
                 <div className="grid cols-2">{photos.map(photo=><div key={photo.id} className="stack">
-                  <img src={photo.image_data} alt="Foto pessoal anexada à ficha" style={{width:'100%',maxHeight:220,objectFit:'contain',borderRadius:8}} />
+                  {photo.slot===1&&<strong>Foto principal</strong>}<img src={photo.image_data} alt="Foto pessoal anexada à ficha" style={{width:'100%',maxHeight:220,objectFit:'contain',borderRadius:8}} />
                   <button className="btn ghost sm" disabled={busy} onClick={()=>void removePhoto(photo)}>Excluir foto</button>
                 </div>)}</div>
               </>}
@@ -357,9 +383,10 @@ export default function ClientsPage() {
               </div>
             )}
 
-            <div><button className="btn gold" onClick={save} disabled={busy||!sel.full_name.trim()}>Salvar cliente</button></div>
+            </div>
+            <div className="client-sheet-footer"><button className="btn gold" onClick={save} disabled={busy||!sel.full_name.trim()}>Salvar cliente</button><button className="btn ghost" disabled={busy} onClick={()=>{setSel(null);setCreating(false)}}>Fechar</button></div>
           </div>
-        </div>
+        </div>,document.body
       )}
     </section>
   )
