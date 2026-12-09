@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {supabase} from '../lib/supabase'
-export const validWaitingLogo=(v:unknown):v is string=>typeof v==='string'&&v.length<=240000&&/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)
+import {validWaitingLogo} from '../services/waitingLogo'
 async function prepareLogo(file:File){
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024||!file.size)throw Error('Selecione uma imagem PNG, JPG ou WebP de até 8 MB.')
  const url=URL.createObjectURL(file)
