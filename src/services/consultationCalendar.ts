@@ -6,7 +6,9 @@ export const localInstant=(day:string,time:string)=>new Date(day+'T'+time+':00-0
 export function shiftMonth(month:string,step:number){const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+step,1)).toISOString().slice(0,7)}
 export function monthGrid(month:string){const [y,m]=month.split('-').map(Number);const first=new Date(Date.UTC(y,m-1,1)).getUTCDay();const count=new Date(Date.UTC(y,m,0)).getUTCDate();return Array.from({length:Math.ceil((first+count)/7)*7},(_,i)=>i<first||i>=first+count?null:month+'-'+String(i-first+1).padStart(2,'0'))}
 export const overlaps=(a:number,b:number,c:number,d:number)=>a<d&&c<b
-export const timeOptions=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'))
+export const bufferMs=45*60000
+export const separated=(a:number,b:number,c:number,d:number)=>!overlaps(a,b,c-bufferMs,d+bufferMs)
+export const timeOptions=Array.from({length:96},(_,i)=>String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0'))
 export type AgendaItem={id:string;starts_at:string;ends_at?:string;name:string;modality:string;status:string;session_id?:string|null;booking_id?:string|null}
 export const statusLabel=(s:string)=>({requested:'Aguardando aprovação',confirmed:'Confirmada',completed:'Concluída',scheduled:'Agendada',live:'Em atendimento',done:'Concluída',canceled:'Cancelada'} as Record<string,string>)[s]||s
 export function mergeAgenda(bookings:AgendaItem[],requests:AgendaItem[],sessions:AgendaItem[]){
