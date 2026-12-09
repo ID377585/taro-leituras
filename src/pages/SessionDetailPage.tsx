@@ -1,3 +1,4 @@
+import CopyGuestInvite from '../components/CopyGuestInvite'
 import ConsultationHistory from '../components/ConsultationHistory'
 import {cardFields,type ProfessionalCard} from '../components/ProfessionalDirectory'
 import { useEffect, useMemo, useState } from 'react'
@@ -181,7 +182,8 @@ export default function SessionDetailPage() {
             <p className="muted">{new Date(s.started_at).toLocaleString('pt-BR')}{s.ended_at ? ` → ${new Date(s.ended_at).toLocaleString('pt-BR')}` : ''}</p>
           </div>
           <span className={`badge ${s.status === 'live' ? 'live' : s.status === 'done' ? 'done' : 'off'}`}>{s.status === 'live' ? 'LIVE' : s.status === 'done' ? 'Concluída' : s.status === 'scheduled' ? 'Agendada' : 'Interrompida / cancelada'}</span>
-          {s.status === 'live' && <Link className="btn sm" to={`/leitura/${s.id}`}>Abrir sala</Link>}
+          {['live','scheduled'].includes(s.status) && <Link className="btn sm" to={`/leitura/${s.id}`}>Abrir sala</Link>}
+          <CopyGuestInvite session={s}/>
         </div>
         <div className="grid cols-2" style={{ marginTop: 16 }}>
           <div className="stat">
