@@ -1,3 +1,4 @@
+import {PlatformTestimonials} from '../components/PlatformTestimonials'
 import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import { Link } from 'react-router-dom'
 import {
@@ -151,6 +152,7 @@ export default function PublicLandingPage() {
     </section>
 
     <ProfessionalDirectory/>
+    <PlatformTestimonials/>
     <PublicBrandFooter/>
   </main>
 }
