@@ -37,6 +37,6 @@ test('month navigation, owned data and daily dialog wired in agenda',()=>{
  assert.match(c,/eq\('created_by',owner\)/)
  assert.match(c,/createPortal/)
  assert.match(c,/scrollBy/)
- assert.match(c,/wa.me/)
+ assert.match(c,/whatsappUrl/)
  assert.match(readFileSync('src/pages/ConsultationsAdminPage.tsx','utf8'),/<ConsultationCalendar/)
 })
