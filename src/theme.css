@@ -605,3 +605,13 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
 .client-sheet-body{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:20px;scroll-padding:12px;-webkit-overflow-scrolling:touch}
 .client-sheet-footer{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px max(12px,env(safe-area-inset-bottom));border-top:1px solid #ded5e7;flex:none}
 @media(max-width:620px){.client-sheet-back{padding:0}.client-sheet{width:100%;height:100dvh;max-height:100dvh;border-radius:0}.client-sheet-header{padding:12px}.client-sheet-body{padding:12px}.client-sheet-footer{padding:12px}.client-sheet-footer .btn{flex:1}.client-profile-photo{align-items:flex-start}}
+
+.consultation-timer{position:absolute;top:12px;left:12px;z-index:8;background:rgba(18,22,30,.45);color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;padding:5px 9px;border-radius:6px;pointer-events:none}
+.consultation-timer.countdown{font-size:20px;min-width:36px;text-align:center}
+.consultation-timer.reached{background:#167344;color:#fff;opacity:1;font-weight:800}
+.chat-unread{position:absolute;right:-4px;top:-5px;min-width:19px;height:19px;padding:0 3px;display:grid;place-items:center;font:700 10px/1 sans-serif;color:#fff;background:#c62838;border:1px solid white;border-radius:99px}
+.session-chat-file{position:relative;display:grid;place-items:center;min-width:32px;cursor:pointer}
+.session-chat-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.session-chat-attachment{display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere;padding:8px;font-size:12px}
+.session-chat-note,.session-chat-error{padding:4px 8px;font-size:11px}.session-chat-error{color:#ffb4b4}
+.session-chat-msg button{white-space:normal;overflow-wrap:anywhere;text-align:left}

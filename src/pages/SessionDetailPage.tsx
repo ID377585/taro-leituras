@@ -1,3 +1,4 @@
+import ConsultationHistory from '../components/ConsultationHistory'
 import {cardFields,type ProfessionalCard} from '../components/ProfessionalDirectory'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -203,6 +204,7 @@ export default function SessionDetailPage() {
         {s.internal_notes && <p className="muted" style={{ marginTop: 6 }}><strong>Notas internas:</strong> {s.internal_notes}</p>}
       </section>
 
+      {s.id===sessionId&&<ConsultationHistory key={s.id} sessionId={s.id}/>}
       <section className="card stack"><div><div className="kicker">Complementos do PDF</div><h2>Numerologia e mapa astral</h2><p className="muted">Complete os dados desta consulta, inclusive de leituras antigas. Salve antes de exportar. Não altera o cadastro geral do cliente.</p></div>
         <label className="field">Data de nascimento<input type="date" value={birthDate} onChange={e=>setBirthDate(e.target.value)}/></label>
         <BirthDetailsFields birthDate={birthDate} value={birthDetails} onChange={setBirthDetails}/>

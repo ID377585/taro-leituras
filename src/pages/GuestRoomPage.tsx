@@ -1,3 +1,4 @@
+import GuestLocationCapture,{captureGuestLocation,emptyLocationPermission} from '../components/GuestLocationCapture'
 import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -5,7 +6,8 @@ import { supabase } from '../lib/supabase'
 import { attachStream, getCamera, RtcSession } from '../services/webrtc'
 import { googleReviewUrl } from '../services/googleReviewUrl'
 import { useFullscreen } from '../hooks/useFullscreen'
-import SessionChat, { type SessionChatMessage } from '../components/SessionChat'
+import SessionChat, {ConsultationTimer} from '../components/SessionChat'
+import {usePrivateSessionChat,sessionChatApi} from '../services/privateSessionChat'
 
 type Stage = 'checking' | 'unavailable' | 'invalid' | 'early' | 'lobby' | 'live' | 'ended'
 type GuestInfo = {
@@ -50,6 +52,10 @@ export default function GuestRoomPage() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const [locationPermission,setLocationPermission]=useState(emptyLocationPermission)
+  const [locationStatus,setLocationStatus]=useState('')
+  const locationAttempt=useRef(false)
+  useEffect(()=>{setLocationPermission(emptyLocationPermission);setLocationStatus('');locationAttempt.current=false},[sessionId,token])
   const joiningRef = useRef(false)
   const [preflight, setPreflight] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle')
   const [preflightDetails, setPreflightDetails] = useState<{camera:boolean;microphone:boolean;speaker:boolean;network:boolean;latency:number|null}>({
@@ -60,7 +66,12 @@ export default function GuestRoomPage() {
   const [now, setNow] = useState(Date.now())
   const [chatOpen, setChatOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState('')
-  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([])
+  const chat=usePrivateSessionChat(sessionId,token,'guest',stage==='live',chatOpen)
+  const chatRefreshRef=useRef(chat.refresh)
+  chatRefreshRef.current=chat.refresh
+  const lastChatSignal=useRef(0)
+  const [clockStart,setClockStart]=useState<string|null>(null)
+  useEffect(()=>{setClockStart(null)},[sessionId,token])
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const rtcRef = useRef<RtcSession | null>(null)
@@ -188,17 +199,6 @@ export default function GuestRoomPage() {
     }
   }
 
-  const appendRemoteChat = (payload: any) => {
-    if (payload?.from !== 'host' || typeof payload?.text !== 'string') return
-    const text = payload.text.trim().slice(0, 500)
-    if (!text) return
-    setChatMessages(prev => [...prev.slice(-49), {
-      id: String(payload.id || crypto.randomUUID()),
-      from: 'host', text, at: Number(payload.at) || Date.now(),
-    }])
-    setChatOpen(true)
-  }
-
   const join = async (testedStream?: MediaStream) => {
     if (joiningRef.current) return
     joiningRef.current = true
@@ -221,10 +221,12 @@ export default function GuestRoomPage() {
         onState: state => setRtcState(state),
       })
       rtcRef.current = rtc
-      rtc.onEvent('admitted', async () => {
+      rtc.onEvent('admitted', async (payload) => {
+        if(typeof payload?.started_at==='string')setClockStart(payload.started_at)
         try { await rtc.replaceLocalStream(stream); setAdmitted(true); rtc.notify('guest-admitted-ack', { at: Date.now() }) }
         catch { setJoinError('Não foi possível ativar o vídeo. Tente reconectar.'); setAdmitted(false) }
       })
+      rtc.onEvent('chat-updated',()=>{if(Date.now()-lastChatSignal.current>=1000){lastChatSignal.current=Date.now();void chatRefreshRef.current()}})
       rtc.onEvent('session-ended', () => {
         stream.getTracks().forEach(t => t.stop())
         void rtc.stop()
@@ -238,10 +240,10 @@ export default function GuestRoomPage() {
           && typeof card.position === 'number' && typeof card.imageUrl === 'string'
         ).slice(0, 15))
       })
-      rtc.onEvent('chat-message', appendRemoteChat)
       await rtc.start(new MediaStream())
       rtc.notify('guest-ready', { at: Date.now() })
       setStage('live')
+      if(sessionId&&locationPermission.consent&&!locationAttempt.current){locationAttempt.current=true;void captureGuestLocation(sessionId,token,locationPermission).then(setLocationStatus)}
     } catch {
       await rtcRef.current?.stop().catch(()=>{})
       rtcRef.current = null
@@ -259,13 +261,11 @@ export default function GuestRoomPage() {
     if (kind === 'audio') setMicOn(v => !v); else setCamOn(v => !v)
   }
 
-  const sendChat = () => {
-    const text = chatDraft.trim().slice(0, 500)
-    if (!text || !admitted) return
-    const message: SessionChatMessage = { id: crypto.randomUUID(), from: 'guest', text, at: Date.now() }
-    setChatMessages(prev => [...prev.slice(-49), message])
-    rtcRef.current?.notify('chat-message', { ...message })
-    setChatDraft('')
+  const sendChat = async (file?:File) => {
+    if (!admitted) return false
+    const ok=await chat.send(chatDraft.trim().slice(0,500),file)
+    if(ok){setChatDraft('');rtcRef.current?.notify('chat-updated',{})}
+    return ok
   }
 
   if (stage === 'checking') return <div className="login-wrap"><div className="muted">Verificando seu convite…</div></div>
@@ -326,6 +326,7 @@ export default function GuestRoomPage() {
         <strong>{info?.reading_type}</strong>
         {scheduledAt && <><br/>{formatDate(scheduledAt)}{remaining !== null && remaining > 0 ? ` · começa em ${formatRemaining(remaining)}` : ''}</>}
       </div>
+      {sessionId&&<GuestLocationCapture value={locationPermission} onChange={setLocationPermission}/>}
       {joinError && <div className="alert err" role="alert">{joinError}</div>}
       <div className="stack" style={{gap:10}}>
         <button className="btn ghost" onClick={() => void testDevices()} disabled={preflight === 'checking' || joining}>
@@ -361,7 +362,9 @@ export default function GuestRoomPage() {
       <button className="btn ghost sm" onClick={() => void join()} disabled={joining}>Reconectar videochamada</button>
     </div>}
     <div className="video-stage" style={{flex:1}} ref={stageRef}>
+          {admitted&&<ConsultationTimer startedAt={chat.data?.started_at||clockStart} delta={chat.clockDelta}/ >}
       <video ref={remoteRef} className="remote" autoPlay playsInline muted={!admitted} style={!admitted ? {visibility:'hidden'} : undefined}/>
+      {locationStatus&&<small className="guest-location-status" role="status">{locationStatus}</small>}
       {!admitted ? <div className="waiting">
         <div style={{fontSize:34}}>🕯️</div><div>Entrada solicitada. Aguarde {info?.practitioner_name || 'o profissional'} admitir você.</div>
       </div> : (!peerHere || !remoteStream) && <div className="waiting">
@@ -372,10 +375,10 @@ export default function GuestRoomPage() {
       <div className="controls-bar">
         <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
         <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
-        <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat de suporte">💬</button>
+        <button className={`ctrl ${chatOpen ? 'on-gold' : ''}`} onClick={() => setChatOpen(v => !v)} title="Chat da consulta" aria-label={"Chat da consulta, "+chat.unread+" não lidas"} style={{position:"relative"}}>💬{chat.unread>0&&<span className="chat-unread">{chat.unread>99?"99+":chat.unread}</span>}</button>
         <button className="ctrl" onClick={toggleFull} title={isFull ? 'Sair da tela cheia' : 'Tela cheia'}>{isFull ? '🗗' : '⛶'}</button>
       </div>
-      <SessionChat open={chatOpen} side="guest" messages={chatMessages} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!admitted}/>
+      <SessionChat open={chatOpen} side="guest" messages={chat.data?.messages??[]} busy={chat.busy} error={chat.error} onDownload={id=>void chat.download(id)} draft={chatDraft} setDraft={setChatDraft} onSend={sendChat} onClose={() => setChatOpen(false)} disabled={!admitted}/>
     </div>
   </div>
 }

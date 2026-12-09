@@ -19,12 +19,12 @@ test('preflight verifica camera microfone som e conexao',()=>{
 test('entrada do consulente exige admissao do profissional',()=>{
   assert.match(guest,/guest-ready/)
   assert.match(guest,/onEvent\('admitted'/)
-  assert.match(host,/Admitir consulente/)
+  assert.match(host,/Iniciar Consulta/)
   assert.match(host,/notify\('admitted'/)
 })
 test('chat de suporte existe nos dois lados',()=>{
-  assert.match(guest,/chat-message/)
-  assert.match(host,/chat-message/)
+  assert.match(guest,/usePrivateSessionChat/)
+  assert.match(host,/usePrivateSessionChat/)
   assert.match(guest,/SessionChat/)
   assert.match(host,/SessionChat/)
 })
