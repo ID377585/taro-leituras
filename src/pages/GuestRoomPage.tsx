@@ -1,3 +1,4 @@
+import GuestCardDrawer from '../components/GuestCardDrawer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -367,13 +368,7 @@ export default function GuestRoomPage() {
         <div style={{fontSize:34}}>🔮</div><div>{peerHere ? 'Reconectando o vídeo do profissional…' : 'Aguardando o profissional voltar à sala…'}</div>
       </div>}
       <video ref={localRef} className="local" autoPlay playsInline muted />
-      {admitted && revealedCards.length > 0 && <div className="guest-card-reveals" aria-live="polite">
-        <div className="guest-card-reveal-title">Cartas reveladas · {revealedCards.length}</div>
-        <div className="guest-card-reveal-row">{revealedCards.slice(-3).map(card => <figure key={card.id} className="guest-card-reveal">
-          <img src={card.imageUrl} alt={card.name} style={card.isReversed ? {transform:'rotate(180deg)'} : undefined}/>
-          <figcaption>{card.position}. {card.name}{card.isReversed ? ' · invertida' : ''}</figcaption>
-        </figure>)}</div>
-      </div>}
+      {admitted && <GuestCardDrawer key={sessionId} cards={revealedCards}/>}
       <div className="controls-bar">
         <button className={`ctrl ${micOn ? '' : 'off'}`} onClick={() => toggle('audio')} title="Microfone">{micOn ? '🎙️' : '🔇'}</button>
         <button className={`ctrl ${camOn ? '' : 'off'}`} onClick={() => toggle('video')} title="Câmera">{camOn ? '📷' : '🚫'}</button>
