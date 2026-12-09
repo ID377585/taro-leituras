@@ -15,7 +15,8 @@ test('portal registra timeline e oferece cancelamento controlado',()=>{
 
 test('painel profissional inclui confirmacao, conclusao e resumo',()=>{
  const page=read('src/pages/ConsultationsAdminPage.tsx')
- assert.match(page,/Aguardando decisão/)
+ assert.match(page,/Solicitações do site/)
+ assert.match(page,/Gerenciar reservas do site/)
  assert.match(page,/Copiar confirmação/)
  assert.match(page,/updateStatus\(b,'completed'\)/)
 })
