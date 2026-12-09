@@ -8,14 +8,11 @@ import { openingText, cardNarration, defaultScriptConfig, normalizeScriptConfig,
 import { relationshipContext, bookmarkKey, readBookmark, saveBookmark, clearBookmark } from '../services/readingContext'
 import { getActiveScript } from '../services/scriptLibrary'
 import { buildSessionReport, copyToClipboard } from '../services/report'
-import { createVirtualBackgroundStream } from '../services/virtualBackground'
 import CardPicker from '../components/CardPicker'
 import AmbientPlayer from '../components/AmbientPlayer'
 import SessionChat, {ConsultationTimer} from '../components/SessionChat'
 import {usePrivateSessionChat,sessionChatApi} from '../services/privateSessionChat'
 import { useFullscreen } from '../hooks/useFullscreen'
-import { virtualBackgrounds } from '../data/virtualBackgrounds'
-import type { VirtualBackgroundHandle } from '../services/virtualBackground'
 import type { CardRow, ReadingType, SessionCardRow, SessionRow } from '../types'
 
 interface TpBlock { id: string; position?: number; html: string }
@@ -123,9 +120,6 @@ export default function HostRoomPage() {
   const [recordingAllowed, setRecordingAllowed] = useState(true)
   const [recPreparing, setRecPreparing] = useState(false)
   const [rawLocalStream, setRawLocalStream] = useState<MediaStream | null>(null)
-  const [backgroundId, setBackgroundId] = useState('')
-  const [backgroundBusy, setBackgroundBusy] = useState(false)
-  const [backgroundMsg, setBackgroundMsg] = useState('')
   const [cameraFacing, setCameraFacing] = useState<'user' | 'environment'>('user')
   const [cameraSwitching, setCameraSwitching] = useState(false)
   const recRef = useRef<RecorderHandles | null>(null)
@@ -139,7 +133,6 @@ export default function HostRoomPage() {
   const rtcRef = useRef<RtcSession | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rawStreamRef = useRef<MediaStream | null>(null)
-  const virtualBackgroundRef = useRef<VirtualBackgroundHandle | null>(null)
   const recogRef = useRef<HybridRecognizer | null>(null)
   const scanTimerRef = useRef<number | null>(null)
   const scrollRaf = useRef<number | null>(null)
@@ -262,7 +255,6 @@ export default function HostRoomPage() {
     return () => {
       disposed = true
       if (recRef.current) { void recRef.current.stop(); recRef.current = null }
-      virtualBackgroundRef.current?.stop()
       rtcRef.current?.stop()
       rawStreamRef.current?.getTracks().forEach(t => t.stop())
       stageRef.current?.classList.remove('fs-fake')
@@ -341,51 +333,6 @@ export default function HostRoomPage() {
       void supabase.removeChannel(channel)
     }
   }, [s, cardById, positions, rt, scriptConfig, loadedSessionId])
-
-  useEffect(() => {
-    const raw = rawStreamRef.current
-    if (!raw) return
-    let cancel = false
-
-    const applyBackground = async () => {
-      setBackgroundMsg('')
-      virtualBackgroundRef.current?.stop()
-      virtualBackgroundRef.current = null
-
-      if (!backgroundId) {
-        streamRef.current = raw
-        setLocalStream(raw)
-        await rtcRef.current?.replaceLocalStream(raw)
-        return
-      }
-
-      const bg = virtualBackgrounds.find(b => b.id === backgroundId)
-      if (!bg) return
-      setBackgroundBusy(true)
-      setBackgroundMsg('Preparando recorte de fundo…')
-      try {
-        const handle = await createVirtualBackgroundStream(raw, bg.src, bg.type)
-        if (cancel) { handle.stop(); return }
-        virtualBackgroundRef.current = handle
-        streamRef.current = handle.stream
-        setLocalStream(handle.stream)
-        await rtcRef.current?.replaceLocalStream(handle.stream)
-        setBackgroundMsg(`Fundo ativo: ${bg.name}`)
-      } catch (err) {
-        if (cancel) return
-        streamRef.current = raw
-        setLocalStream(raw)
-        await rtcRef.current?.replaceLocalStream(raw)
-        const detail = err instanceof Error ? err.message : 'erro desconhecido'
-        setBackgroundMsg(`Não foi possível ativar o fundo virtual: ${detail}`)
-      } finally {
-        if (!cancel) setBackgroundBusy(false)
-      }
-    }
-
-    void applyBackground()
-    return () => { cancel = true }
-  }, [backgroundId, rawLocalStream])
 
   // ---------- gravação da consulta (somente tarólogo) ----------
   const stopRecording = useCallback(async (autoDownload = true) => {
@@ -630,7 +577,6 @@ export default function HostRoomPage() {
     if (!st) return
     const tracks = kind === 'audio' ? st.getAudioTracks() : st.getVideoTracks()
     tracks.forEach(t => { t.enabled = !t.enabled })
-    if (kind === 'video') rawStreamRef.current?.getVideoTracks().forEach(t => { t.enabled = !t.enabled })
     if (kind === 'audio') setMicOn(v => !v); else setCamOn(v => !v)
   }
 
@@ -653,9 +599,11 @@ export default function HostRoomPage() {
         ...currentRaw.getAudioTracks(),
       ])
       rawStreamRef.current = nextRaw
+      streamRef.current = nextRaw
       setRawLocalStream(nextRaw)
+      setLocalStream(nextRaw)
+      await rtcRef.current?.replaceLocalStream(nextRaw)
       setCameraFacing(nextFacing)
-      setBackgroundMsg(backgroundId ? 'Reaplicando fundo na nova câmera…' : '')
     } catch {
       setStageError('Não foi possível alternar a câmera neste dispositivo.')
     } finally {
@@ -716,7 +664,7 @@ export default function HostRoomPage() {
     return ok
   }
 
-  if (loadError) return <div className="login-wrap"><div className="card stack" role="alert"><h2>Não foi possível abrir a sala</h2><p>Confira sua conexão e tente novamente.</p><button className="btn gold" onClick={()=>setLoadAttempt(v=>v+1)}>Tentar novamente</button><button className="btn ghost" onClick={()=>nav('/')}>Voltar ao painel</button></div></div>
+  if (loadError) return <div className="login-wrap"><div className="card stack" role="alert"><h2>Não foi possível abrir a sala</h2><p>Confira sua conexão e tente novamente.</p><button className="btn gold" onClick={()=>setLoadAttempt(v=>v+1)}>Tentar novamente</button><button className="btn ghost" onClick={()=>nav('/painel')}>Voltar ao painel</button></div></div>
   if (!s) return <div className="login-wrap"><div className="muted">Abrindo sala…</div></div>
 
   const guestLink = `${window.location.origin}/sala/${s.id}?t=${s.guest_token}`
@@ -737,7 +685,7 @@ export default function HostRoomPage() {
         <button className="btn ghost sm" onClick={async () => { setLinkCopied(await copyToClipboard(guestLink)); setTimeout(() => setLinkCopied(false), 2000) }}>
           {linkCopied ? '✓ Copiado' : 'Copiar guest link'}
         </button>
-        <button className="btn ghost sm" onClick={() => nav('/')}>← Painel</button>
+        <button className="btn ghost sm" onClick={() => nav('/painel')}>← Painel</button>
       </header>
 
       <div className="room-shell">
@@ -905,40 +853,6 @@ export default function HostRoomPage() {
               ))}
             </section>
           )}
-          <div className="card stack" style={{ padding: 18 }}>
-            <div>
-              <div className="kicker">Filtro de fundo</div>
-              <h2 style={{ fontSize: 20 }}>Fundo virtual</h2>
-            </div>
-            <div className="bg-picker">
-              <button
-                className={`bg-option ${!backgroundId ? 'sel' : ''}`}
-                onClick={() => setBackgroundId('')}
-                disabled={backgroundBusy}
-              >
-                <span className="bg-none">Sem filtro</span>
-                <strong>Original</strong>
-              </button>
-              {virtualBackgrounds.map(bg => (
-                <button
-                  key={bg.id}
-                  className={`bg-option ${backgroundId === bg.id ? 'sel' : ''}`}
-                  onClick={() => setBackgroundId(bg.id)}
-                  disabled={backgroundBusy}
-                >
-                  {bg.type === 'video'
-                    ? <video src={bg.src} muted playsInline loop autoPlay preload="metadata" />
-                    : <img src={bg.src} alt="" />}
-                  <strong>{bg.name}</strong>
-                </button>
-              ))}
-            </div>
-            <p className="muted" style={{ fontSize: 12 }}>
-              O recorte preserva o tarólogo e troca apenas o fundo. Se for usar reconhecimento de cartas, o sistema continua lendo a câmera original.
-            </p>
-            {backgroundMsg && <div className={`detect-status ${backgroundBusy ? 'scanning' : ''}`}>{backgroundMsg}</div>}
-          </div>
-
           <div className="card stack" style={{ padding: 18 }}>
             <div className="session-row">
               <div className="grow">
