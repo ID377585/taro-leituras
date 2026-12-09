@@ -1,3 +1,4 @@
+import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -299,6 +300,6 @@ export default function BookingPage() {
         </div>}
       </div>
     </section>
-    <PublicBrandFooter/>
+    <ProfessionalDirectory/><PublicBrandFooter/>
   </main>
 }
