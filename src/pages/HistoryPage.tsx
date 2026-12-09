@@ -17,12 +17,16 @@ export default function HistoryPage() {
 
   const removeSession = async (s: SessionRow) => {
     const ok = window.confirm(
-      `Excluir a leitura "${s.reading_type_name}" de ${s.client_name}?\n\nIsso apaga a sessão, as cartas reveladas e o relatório. Esta ação não pode ser desfeita.`,
+      `Excluir a leitura "${s.reading_type_name}" de ${s.client_name}?\n\nIsso encerra a sala e apaga a sessão, cartas, chat, localização e anexos. A ficha do cliente e registros financeiros permanecem separados. Leituras vinculadas a agendamentos exigem análise LGPD. Esta ação não pode ser desfeita.`,
     )
     if (!ok) return
     setDeleteError(null)
-    const { error } = await supabase.from('sessions').delete().eq('id', s.id)
-    if (error) { setDeleteError('Não foi possível excluir. Tente novamente.'); return }
+    const { data, error } = await supabase.functions.invoke('privacy-erase-reading',{body:{session_id:s.id,confirm_delete:true}})
+    if(error||data?.deleted!==true){
+      let message='Não foi possível confirmar a exclusão. Tente novamente ou contate o suporte.'
+      try{const detail=await error?.context?.json();if(typeof detail?.error==='string')message=detail.error}catch{/* no response */}
+      setDeleteError(message);return
+    }
     setSessions(prev => prev.filter(x => x.id !== s.id))
   }
 

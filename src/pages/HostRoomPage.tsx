@@ -1,3 +1,4 @@
+import {validWaitingLogo} from '../services/waitingLogo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase, cardImageUrl } from '../lib/supabase'
@@ -77,6 +78,20 @@ export default function HostRoomPage() {
   const [loadedSessionId, setLoadedSessionId] = useState<string | null>(null)
   const [declaredRelationships, setDeclaredRelationships] = useState<ReturnType<typeof relationshipContext>>([])
   const finishedBookmarkRef = useRef<string | null>(null)
+  const [hostLogo,setHostLogo]=useState<{ownerId:string;data:string}|null>(null)
+  const [hostLogoError,setHostLogoError]=useState(false)
+  const ownerId=s?.created_by
+  useEffect(()=>{
+    let canceled=false
+    setHostLogo(null);setHostLogoError(false)
+    if(ownerId)void supabase.from('professional_waiting_logos').select('logo_data').eq('owner_id',ownerId).maybeSingle().then(({data,error})=>{
+      if(!canceled&&!error&&validWaitingLogo(data?.logo_data))setHostLogo({ownerId,data:data.logo_data})
+    })
+    return()=>{canceled=true}
+  },[ownerId,sessionId])
+  const waitingBrand=hostLogo&&hostLogo.ownerId===ownerId&&!hostLogoError
+    ? <img className="host-waiting-logo" src={hostLogo.data} alt="Logomarca do profissional" onError={()=>setHostLogoError(true)}/>
+    : <div className="host-waiting-brand" aria-hidden="true">✦</div>
   const [peerHere, setPeerHere] = useState(false)
   const [guestAdmitted, setGuestAdmitted] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -694,13 +709,13 @@ export default function HostRoomPage() {
           <video ref={remoteRef} className="remote" autoPlay playsInline />
           {!peerHere && (
             <div className="waiting">
-              <div style={{ fontSize: 34 }}>🕯️</div>
+              {waitingBrand}
               <div>Aguardando {s.client_name.split(' ')[0]} solicitar entrada…</div>
             </div>
           )}
           {peerHere && !guestAdmitted && (
             <div className="waiting admission-waiting">
-              <div style={{ fontSize: 34 }}>🔔</div>
+              {waitingBrand}
               <strong>{s.client_name.split(' ')[0]} está na sala de espera.</strong>
               <span>Admita quando estiver preparado para iniciar o atendimento.</span>
               <button className="btn gold sm" type="button" onClick={admitGuest}>Iniciar Consulta</button>

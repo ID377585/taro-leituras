@@ -26,7 +26,7 @@ export default function ProfessionalWaitingLogo({ownerId}:{ownerId:string}){
  }catch{setMsg('Não foi possível salvar. Tente novamente.')}finally{lock.current=false;setBusy(false)}}
  return <form className="stack" onSubmit={save}>
   <h3>LOGO MARCA</h3>
-  <p className="muted">Sua marca aparecerá na sala de espera dos seus consulentes, antes do início da videochamada.</p>
+  <p className="muted">Sua marca aparecerá na sua sala de leitura e na sala de espera dos seus consulentes, antes do início da videochamada.</p>
   {logo&&<div className="waiting-logo-preview"><img src={logo} alt="Prévia da logomarca na sala de espera"/></div>}
   <label className="field">Selecionar logomarca<input type="file" accept="image/png,image/jpeg,image/webp" disabled={!ready||busy} onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file||lock.current)return;lock.current=true;setBusy(true);setMsg('');try{setLogo(await prepareLogo(file))}catch(err){setMsg((err as Error).message)}finally{lock.current=false;setBusy(false)}}}/></label>
   <small className="muted">PNG, JPG ou WebP · até 8 MB. A imagem é otimizada, preservando a proporção e a transparência quando disponível.</small>
