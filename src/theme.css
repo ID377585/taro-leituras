@@ -615,3 +615,26 @@ table.tbl td { padding: 10px; border-bottom: 1px solid var(--borda); }
 .session-chat-attachment{display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere;padding:8px;font-size:12px}
 .session-chat-note,.session-chat-error{padding:4px 8px;font-size:11px}.session-chat-error{color:#ffb4b4}
 .session-chat-msg button{white-space:normal;overflow-wrap:anywhere;text-align:left}
+
+/* Professional monthly consultation agenda */
+.agenda-composer{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr);gap:20px;align-items:start}
+.agenda-main{min-width:0}.agenda-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px;color:#554266}.agenda-section-heading span{font-size:12px;color:#77707c}
+.agenda-month{background:#f8f5fa;border:1px solid #e4dce9;border-radius:16px;padding:16px;min-width:0}
+.agenda-month-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.agenda-month-nav h3{font-family:Georgia,serif;font-size:21px;text-transform:capitalize;color:#4e3b64;text-align:center;margin:0}
+.agenda-month-nav button,.agenda-time-wrap>button{min-height:42px;min-width:38px;font-size:22px;flex-shrink:0}
+.agenda-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.agenda-weekday{text-align:center;font-weight:700;font-size:10px;letter-spacing:.05em;color:#75657e;padding:8px 0}
+.agenda-day{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;min-height:48px;border:1px solid transparent;border-radius:10px;background:transparent;color:#473556;cursor:pointer;font:inherit;font-weight:700;padding:4px}
+.agenda-day:hover{background:#eee6f2}.agenda-day[data-today=true]{border-color:#bda16b}.agenda-day[data-selected=true]{background:#604a78;color:white;box-shadow:0 4px 10px #604a7828}.agenda-day:focus-visible,.agenda-time:focus-visible{outline:3px solid #bb9c63;outline-offset:2px}
+.agenda-count{display:grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:99px;background:#e7d4a3;color:#473556;font-size:10px;line-height:1}
+.agenda-time-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+.agenda-time-strip{min-width:0;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;padding:4px 2px 12px;scrollbar-width:thin;flex:1}
+.agenda-time{scroll-snap-align:start;flex:0 0 100px;display:grid;gap:5px;place-items:center;min-height:70px;border:1px solid #e3dae9;border-radius:12px;color:#4d3b60;background:#fff;font:inherit;cursor:pointer;padding:8px}
+.agenda-time strong{font-family:Georgia,serif;font-size:18px}.agenda-time small{font-size:11px}.agenda-time[data-selected=true]{background:#604a78;color:white;border-color:#604a78}.agenda-time:disabled{background:#f1eef2;color:#8a828e;cursor:not-allowed}
+.agenda-summary{background:#4b3a61;color:#fff;border:1px solid #604a78;padding:22px;border-radius:16px;min-width:0;overflow-wrap:anywhere}
+.agenda-summary h3{font-family:Georgia,serif;font-size:19px;color:#f8f0e0;margin:0;text-transform:capitalize}.agenda-summary .kicker{color:#ead19a}.agenda-summary p{font-size:13px;margin:0;color:#e8e0ee}.agenda-summary-clock{font-family:Georgia,serif;font-size:44px;font-variant-numeric:tabular-nums;color:#fff}
+.agenda-summary form .btn{width:100%}.agenda-summary .field{color:#fff}.agenda-summary input{color:#27202d;background:#fff}.agenda-share{background:#d9efdc!important;color:#234c32!important;border-color:#c1e4c8!important}.agenda-copy{color:#fff!important;border-color:#b9a4c9!important}
+.agenda-modal-back{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:14px}.agenda-modal{width:min(620px,100%);max-height:92dvh;overflow:hidden;display:flex;flex-direction:column}.agenda-modal-body{min-height:0;overflow-y:auto;overscroll-behavior:contain}.agenda-modal>.btn{flex-shrink:0}
+@media(max-width:850px){.agenda-composer{grid-template-columns:1fr}}
+@media(max-width:480px){.agenda-month{padding:10px}.agenda-grid{gap:2px}.agenda-day{min-height:44px;flex-direction:column;gap:1px;padding:2px;font-size:14px}.agenda-count{height:15px;min-width:15px;font-size:9px}.agenda-weekday{font-size:9px;letter-spacing:0}.agenda-time{flex-basis:86px}.agenda-time-wrap{gap:4px}.agenda-summary{padding:16px}}

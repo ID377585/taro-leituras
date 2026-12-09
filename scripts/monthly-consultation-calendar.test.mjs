@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import ts from 'typescript'
+const source=readFileSync('src/services/consultationCalendar.ts','utf8')
+const lib=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64'))
+test('monthly grid handles leap year and month boundaries',()=>{
+ const grid=lib.monthGrid('2026-12')
+ assert.equal(grid.length,35)
+ assert.equal(grid[0],null);assert.equal(grid[1],null);assert.equal(grid[2],'2026-12-01')
+ assert.equal(grid.filter(Boolean).length,31)
+ assert.equal(lib.monthGrid('2028-02').filter(Boolean).length,29)
+ assert.equal(lib.shiftMonth('2026-12',1),'2027-01')
+ assert.equal(lib.shiftMonth('2027-01',-1),'2026-12')
+})
+test('calendar uses Brasilia date and interval overlap',()=>{
+ assert.equal(lib.localInstant('2026-12-12','13:00').toISOString(),'2026-12-12T16:00:00.000Z')
+ assert.equal(lib.dayKey('2026-12-13T02:30:00Z'),'2026-12-12')
+ assert.equal(lib.overlaps(0,45,30,75),true)
+ assert.equal(lib.overlaps(0,45,45,90),false)
+ assert.equal(lib.timeOptions.length,48)
+})
+test('agenda deduplicates converted requests and linked sessions',()=>{
+ const item={starts_at:'2026-12-12T16:00:00Z',name:'QA',modality:'Tarô',status:'confirmed'}
+ const events=lib.mergeAgenda([{...item,id:'b',session_id:'s'}],[{...item,id:'r',status:'requested',booking_id:'b'},{...item,id:'r2',status:'requested'}],[{...item,id:'s',booking_id:'b'},{...item,id:'s2',status:'canceled'}])
+ assert.deepEqual(events.map(e=>e.id),['b','r2'])
+})
+test('WhatsApp proposal never implies an unconfirmed consultation',()=>{
+ const text=lib.proposalMessage('2026-12-12','13:00','Tarô',45,'R$ 100,00',false)
+ assert.match(text,/13:00/);assert.match(text,/45 min/);assert.match(text,/sujeito à disponibilidade e confirmação/)
+})
+test('month navigation, owned data and daily dialog wired in agenda',()=>{
+ const c=readFileSync('src/components/ConsultationCalendar.tsx','utf8')
+ assert.match(c,/eq\('practitioner_id',owner\)/)
+ assert.match(c,/eq\('created_by',owner\)/)
+ assert.match(c,/createPortal/)
+ assert.match(c,/scrollBy/)
+ assert.match(c,/wa.me/)
+ assert.match(readFileSync('src/pages/ConsultationsAdminPage.tsx','utf8'),/<ConsultationCalendar/)
+})

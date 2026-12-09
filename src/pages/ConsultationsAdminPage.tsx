@@ -1,3 +1,5 @@
+import ConsultationCalendar from '../components/ConsultationCalendar'
+import {localInstant} from '../services/consultationCalendar'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -41,6 +43,7 @@ export default function ConsultationsAdminPage(){
  const [requestPrices,setRequestPrices]=useState<Record<string,string>>({})
  const [message,setMessage]=useState('')
  const [busy,setBusy]=useState(false)
+ const [revision,setRevision]=useState(0)
 
  const load=async()=>{
   const [t,a,b,c,f]=await Promise.all([
@@ -65,6 +68,7 @@ export default function ConsultationsAdminPage(){
   setBookings((b.data??[]) as unknown as Booking[])
   setCalendarRequests((c.data??[]) as unknown as CalendarRequest[])
   setFeedback((f.data??[]) as Feedback[])
+  setRevision(v=>v+1)
  }
 
  useEffect(()=>{
@@ -72,6 +76,8 @@ export default function ConsultationsAdminPage(){
   const channel=supabase.channel('consultation-admin')
    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_bookings'},()=>void load())
    .on('postgres_changes',{event:'*',schema:'public',table:'consultation_date_requests'},()=>void load())
+   .on('postgres_changes',{event:'*',schema:'public',table:'consultation_slots'},()=>void load())
+   .on('postgres_changes',{event:'*',schema:'public',table:'sessions'},()=>setRevision(v=>v+1))
    .subscribe()
   return()=>{void supabase.removeChannel(channel)}
  },[])
@@ -86,19 +92,22 @@ export default function ConsultationsAdminPage(){
  const createSlot=async(e:FormEvent)=>{
   e.preventDefault()
   if(!session?.user||!when||!service)return
-  const start=new Date(when)
+  const start=localInstant(when.slice(0,10),when.slice(11,16))
   if(!Number.isFinite(start.valueOf())||start<=new Date()){setMessage('Escolha uma data futura válida.');return}
   setBusy(true);setMessage('')
+  const end=new Date(start.getTime()+(service.duration_minutes||60)*60000)
+  const {data:conflicts,error:checkError}=await supabase.from('consultation_slots').select('id').eq('practitioner_id',session.user.id).lt('starts_at',end.toISOString()).gt('ends_at',start.toISOString()).or('is_active.eq.true,is_bookable.eq.false').limit(1)
+  if(checkError||conflicts?.length){setBusy(false);setMessage(checkError?'Não foi possível verificar a disponibilidade.':'Já existe um horário nesse intervalo.');setRevision(v=>v+1);return}
   const {error}=await supabase.from('consultation_slots').insert({
    practitioner_id:session.user.id,
    starts_at:start.toISOString(),
-   ends_at:new Date(start.getTime()+(service.duration_minutes||60)*60000).toISOString(),
+   ends_at:end.toISOString(),
    price_cents:service.price_cents||0,
    reading_type_id:service.id,
   })
   setBusy(false)
   if(error)setMessage(error.code==='23505'?'Já existe um horário iniciando nesse momento.':'Não foi possível publicar o horário.')
-  else{setMessage('Horário publicado no calendário público.');setWhen('');await load()}
+  else{setMessage('Horário publicado no calendário público.');await load()}
  }
 
  const updateStatus=async(b:Booking,status:'confirmed'|'canceled'|'completed')=>{
@@ -153,21 +162,11 @@ export default function ConsultationsAdminPage(){
     <Link className="btn ghost sm" to="/tipos-de-leitura">Configurar modalidades</Link>
    </div>
    {message&&<div className="alert info" role="status">{message}</div>}
-   <form className="grid cols-3" onSubmit={createSlot}>
-    <label className="field">Modalidade
-     <select value={readingTypeId} onChange={e=>setReadingTypeId(e.target.value)}>
-      {types.map(type=><option value={type.id} key={type.id}>{type.name}</option>)}
-     </select>
-    </label>
-    <label className="field">Início da consulta
-     <input required type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/>
-    </label>
-    <div className="stat" style={{alignSelf:'end'}}>
-     <div className="l">Regra da modalidade</div>
-     <div style={{fontWeight:700}}>{service?(service.duration_minutes||60)+' min · '+money(service.price_cents||0):'Selecione a modalidade'}</div>
-    </div>
-    <button className="btn gold" disabled={busy||!when||!service}>Publicar horário</button>
-   </form>
+   <label className="field">Modalidade da consulta
+    <select value={readingTypeId} onChange={e=>{setReadingTypeId(e.target.value);setWhen('')}}>{types.map(type=><option value={type.id} key={type.id}>{type.name}</option>)}</select>
+   </label>
+   {session?.user&&<ConsultationCalendar key={session.user.id} owner={session.user.id} revision={revision} service={service} when={when} onChange={setWhen} onPublish={createSlot} busy={busy} price={service?money(service.price_cents||0):'Valor a confirmar'}/>}
+
   </section>
 
   <section className="grid cols-4">
