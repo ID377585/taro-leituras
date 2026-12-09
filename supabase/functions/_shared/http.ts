@@ -8,6 +8,7 @@ export const corsHeaders = (request: Request) => {
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-reader-id, x-client-info, x-retry-count',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
+    'Cache-Control': 'no-store',
     'Content-Type': 'application/json',
   }
 }
@@ -27,4 +28,24 @@ export const randomHex = (bytes = 32) => {
   const data = new Uint8Array(bytes)
   crypto.getRandomValues(data)
   return [...data].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export const readJsonObject = async (request:Request,maxBytes:number):Promise<Record<string,unknown>> => {
+  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??''))throw new Error('content_type')
+  const size=Number(request.headers.get('content-length')??'0')
+  if(!request.body||!Number.isFinite(size)||size<0||size>maxBytes)throw new Error('size')
+  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true})
+  let count=0,raw=''
+  try{
+    while(true){
+      const {done,value}=await reader.read()
+      if(done)break
+      count+=value.byteLength
+      if(count>maxBytes){await reader.cancel();throw new Error('size')}
+      raw+=decoder.decode(value,{stream:true})
+    }
+    const data=JSON.parse(raw+decoder.decode())
+    if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('invalid_json')
+    return data
+  }finally{reader.releaseLock()}
 }

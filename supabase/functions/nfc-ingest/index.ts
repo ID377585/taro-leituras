@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { json, options, sha256Hex } from '../_shared/http.ts'
+import { json, options, readJsonObject, sha256Hex } from '../_shared/http.ts'
 
 const url=Deno.env.get('SUPABASE_URL')!
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -11,12 +11,21 @@ Deno.serve(async request=>{
  const readerId=request.headers.get('x-reader-id')??''
  const token=request.headers.get('authorization')?.replace(/^Bearer\s+/i,'')??''
  if(!/^[0-9a-f-]{36}$/i.test(readerId)||!/^[0-9a-f]{64}$/i.test(token))return json(request,{error:'invalid_reader_credentials'},401)
+ const ip=(request.headers.get('x-real-ip')||request.headers.get('x-forwarded-for')?.split(',').pop()?.trim()||'unknown').slice(0,128)
+ const {data:ipLimit,error:ipError}=await db.rpc('security_guest_rate_consume_internal',{p_key_hash:await sha256Hex('nfc-ingest-ip:'+ip),p_limit:240,p_window_seconds:60,p_block_seconds:60})
+ if(ipError||!ipLimit)return json(request,{error:'temporarily_unavailable'},503)
+ if(!ipLimit.allowed)return json(request,{error:'rate_limited',retry_after:ipLimit.retry_after},429)
  const {data:reader}=await db.from('nfc_readers').select('id,owner_id,enabled,active_session_id,kit_id').eq('id',readerId).single()
- if(!reader)return json(request,{error:'reader_not_found'},404)
+ if(!reader)return json(request,{error:'invalid_reader_credentials'},401)
  const {data:secret}=await db.from('nfc_reader_secrets').select('sha256_hex').eq('reader_id',readerId).single()
  if(!secret||(await sha256Hex(token))!==secret.sha256_hex)return json(request,{error:'invalid_reader_credentials'},401)
+ const {data:owner}=await db.from('profiles').select('role,active').eq('id',reader.owner_id).maybeSingle()
+ if(!owner?.active||!['admin','tarologist'].includes(owner.role))return json(request,{error:'reader_disabled'},403)
+ const {data:readerLimit,error:readerRateError}=await db.rpc('security_guest_rate_consume_internal',{p_key_hash:await sha256Hex('nfc-ingest-reader:'+readerId),p_limit:120,p_window_seconds:60,p_block_seconds:60})
+ if(readerRateError||!readerLimit)return json(request,{error:'temporarily_unavailable'},503)
+ if(!readerLimit.allowed)return json(request,{error:'rate_limited',retry_after:readerLimit.retry_after},429)
  let body:Record<string,unknown>
- try{body=await request.json()}catch{return json(request,{error:'invalid_json'},400)}
+ try{body=await readJsonObject(request,4096)}catch{return json(request,{error:'invalid_json'},400)}
 
  if(body.action==='heartbeat'){
    const firmware=String(body.firmware_version??'').slice(0,40)

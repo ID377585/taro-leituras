@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { json, options, randomHex, sha256Hex } from '../_shared/http.ts'
+import { json, options, readJsonObject, randomHex, sha256Hex } from '../_shared/http.ts'
 
 const url=Deno.env.get('SUPABASE_URL')!
 const anon=Deno.env.get('SUPABASE_ANON_KEY')!
@@ -21,8 +21,11 @@ Deno.serve(async request=>{
   if(request.method!=='POST')return json(request,{error:'method_not_allowed'},405)
   const ctx=await context(request)
   if(!ctx)return json(request,{error:'unauthorized'},401)
+  const {data:rate,error:rateError}=await admin.rpc('security_guest_rate_consume_internal',{p_key_hash:await sha256Hex('nfc-admin:'+ctx.user.id),p_limit:180,p_window_seconds:60,p_block_seconds:60})
+  if(rateError||!rate)return json(request,{error:'temporarily_unavailable'},503)
+  if(!rate.allowed)return json(request,{error:'rate_limited',retry_after:rate.retry_after},429)
   let body:Record<string,unknown>
-  try{body=await request.json()}catch{return json(request,{error:'invalid_json'},400)}
+  try{body=await readJsonObject(request,8192)}catch{return json(request,{error:'invalid_json'},400)}
   const action=String(body.action??'')
   const isAdmin=ctx.profile.role==='admin'
 
