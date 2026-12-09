@@ -1,3 +1,4 @@
+import ProfessionalWaitingLogo from '../components/ProfessionalWaitingLogo'
 import ProfessionalPixForm from '../components/ProfessionalPixForm'
 import {PlatformReviewForm} from '../components/PlatformTestimonials'
 import ProfessionalProfileForm from '../components/ProfessionalProfileForm'
@@ -60,6 +61,7 @@ export default function AccountSettingsPage(){
       <div className="stat"><div className="l">Nome</div><strong>{profile?.full_name||'—'}</strong></div>
       <div className="stat"><div className="l">Perfil</div><strong>{profile?.role==='admin'?'Administrador':'Profissional'}</strong></div>
       <p className="muted">Seu login identifica você na plataforma. O ESP32 usa uma credencial própria do kit e nunca recebe sua senha pessoal.</p>
+      {profile?.id&&<ProfessionalWaitingLogo key={'logo-'+profile.id} ownerId={profile.id}/>}
       {profile?.id&&<ProfessionalProfileForm key={profile.id} ownerId={profile.id} name={profile.full_name||''}/>}
       {profile?.id&&<ProfessionalPixForm key={'pix-'+profile.id} owner={profile.id} name={profile.full_name||''}/>}
     </section>
