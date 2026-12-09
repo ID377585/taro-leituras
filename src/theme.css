@@ -674,3 +674,6 @@ button.card-cell:focus-visible{outline:3px solid #bda16b;outline-offset:3px}
 @keyframes guest-waiting-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.guest-waiting-halo,.guest-waiting-orbit::after,.guest-waiting-spinner{animation:none}}
 @media(max-height:480px) and (orientation:landscape){.guest-waiting-content{gap:8px;padding:4px 0 48px}.guest-waiting-orbit{height:76px;transform:translateY(-4px)}.guest-waiting-halo{inset:-24%}.guest-waiting-orbit::after{inset:-18%}.guest-waiting-copy{margin-top:4px;gap:3px}.guest-waiting-spinner{width:20px;height:20px}}
+
+/* Public subscription cards use the existing landing-page visual language. */
+.pf-public-plans-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.pf-public-plans-grid .pf-public-plan{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:clamp(20px,3vw,36px);min-width:0}.pf-public-plan-price{font-size:clamp(30px,4vw,42px);font-weight:700;line-height:1.15;color:var(--teal-800);font-family:var(--font-title);white-space:nowrap}.pf-public-plan small{margin-top:auto;opacity:.8}.pf-public-plans-grid .pf-public-plan-annual{border:1px solid #b89b65;box-shadow:0 10px 30px rgba(184,155,101,.14)}@media(max-width:760px){.pf-public-plans-grid{grid-template-columns:1fr;gap:14px}}
