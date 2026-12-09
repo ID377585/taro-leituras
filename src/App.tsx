@@ -77,7 +77,7 @@ export default function App() {
           <Route path="/agendar" element={<SchedulePage />} />
           <Route path="/cartas" element={<CardsAdminPage />} />
           <Route path="/biblioteca-de-roteiros" element={<AdminOnly><ScriptLibraryAdminPage /></AdminOnly>} />
-          <Route path="/treinar-cartas" element={<TrainCardsPage />} />
+          <Route path="/treinar-cartas" element={<AdminOnly><TrainCardsPage /></AdminOnly>} />
           <Route path="/tipos-de-leitura" element={<ReadingTypesAdminPage />} />
           <Route path="/seguranca" element={<AdminOnly><SecurityAdminPage /></AdminOnly>} />
           <Route path="/usuarios" element={<AdminOnly><UsersAdminPage /></AdminOnly>} />
