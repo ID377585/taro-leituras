@@ -20,7 +20,7 @@ export default function PublicSelfKnowledge(){
      <span className="pf-overline">UM DIFERENCIAL PARA O SEU NEGÓCIO</span>
      <h2 id="pf-self-knowledge-title">Vá além da leitura de tarô. <em>Saia na frente.</em></h2>
      <p className="pf-knowledge-subhead">Tarô + mapa astral + numerologia + horóscopo, em uma experiência personalizada.</p>
-     <p>Transforme cada consulta em algo que o consulente possa levar consigo. O <strong>Manual de Autoconhecimento</strong> reúne as cartas reveladas, a leitura e os complementos simbólicos em um PDF personalizado, que você pode exportar após o atendimento e compartilhar com autorização.</p>
+     <p>Transforme cada consulta em algo que o consulente possa levar consigo. O <strong>Manual de Autoconhecimento</strong> reúne as cartas reveladas, a leitura e os complementos simbólicos em um PDF personalizado, que você pode exportar após o atendimento e enviar para o cliente que você acabou de consultar.</p>
      <p>Valorize sua consulta, fortaleça o relacionamento com seus clientes e crie um diferencial para atrair novas pessoas e estimular indicações.</p>
      <div className="pf-knowledge-included"><span aria-hidden="true">✦</span><div><strong>Incluído nos três planos, sem taxa adicional da plataforma.</strong><p>Ofereça o manual como cortesia ao seu consulente, sem cobrar nada a mais pela consulta.</p></div></div>
      <Link to="/login" className="pf-btn pf-btn-primary">Eleve o nível dos seus atendimentos <span aria-hidden="true">↗</span></Link>
@@ -29,7 +29,7 @@ export default function PublicSelfKnowledge(){
    <div className="pf-knowledge-extras">
     {extras.map(item=><article className="pf-knowledge-extra" key={item.title}><img src={'/branding/platform/resource-art/'+item.image} alt="" loading="lazy" decoding="async"/><div><h3>{item.title}</h3><p>{item.description}</p></div></article>)}
    </div>
-   <p className="pf-knowledge-note">Os complementos dependem dos dados informados e do preenchimento da consulta. Tarô, astrologia e numerologia são práticas simbólicas de autoconhecimento, não previsões científicas. A definição do preço da consulta permanece com o profissional.</p>
+   <p className="pf-knowledge-note">Os complementos dependem dos dados informados e do preenchimento da consulta.</p>
   </div>
  </section>
 }

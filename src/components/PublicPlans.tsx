@@ -25,7 +25,7 @@ export default function PublicPlans(){
       <h3>{p.name}</h3><div className="pf-public-plan-price">{money(p.price_cents)}</div>
       <p className="pf-plan-total">Valor total por {term}</p>
       <div className="pf-plan-economics"><strong>{money(economics.monthly)} / mês</strong>{economics.savings>0?<span>Economize {money(economics.savings)} ({economics.discount.toLocaleString('pt-BR',{maximumFractionDigits:1})}%)</span>:<span>Flexibilidade mês a mês</span>}</div>
-      <p className="pf-plan-description"><strong>{presentation.title}</strong><br/>{recommended&&bestValue?'Melhor valor mensal entre os planos disponíveis.':presentation.description}</p>
+      <div className="pf-plan-description"><strong>{presentation.title}</strong><span>{recommended&&bestValue?'Melhor valor mensal entre os planos disponíveis.':presentation.description}</span></div>
       <div className="pf-plan-includes">{presentation.label}</div>
       <PlanFeatureList months={p.period_months}/>
       <Link className={'pf-btn '+(recommended?'pf-btn-primary':'pf-btn-outline')+' pf-plan-cta'} to="/login">Escolher {p.name} <span aria-hidden="true">↗</span></Link>

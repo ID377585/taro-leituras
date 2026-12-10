@@ -1,5 +1,5 @@
 import PublicSelfKnowledge from '../components/PublicSelfKnowledge'
-import {TarotHeroArt,IndependenceArt} from '../components/PublicTarotArtwork'
+import {TarotHeroArt} from '../components/PublicTarotArtwork'
 import '../styles/public-mystic.css'
 import TarotFeatureDeck from '../components/TarotFeatureDeck'
 import PublicPlans from '../components/PublicPlans'
@@ -7,7 +7,7 @@ import {PlatformTestimonials} from '../components/PlatformTestimonials'
 import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import { Link } from 'react-router-dom'
 import {
-  brandAssets, PublicBrandFooter, PublicBrandHeader, ScrollCue,
+  PublicBrandFooter, PublicBrandHeader, ScrollCue,
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 
@@ -163,7 +163,7 @@ export default function PublicLandingPage() {
 
     <section className="pf-independence" aria-labelledby="independence-heading">
       <div className="pf-container pf-independence-panel" data-reveal>
-        <IndependenceArt/>
+        <img className="pf-independence-art pf-blocked-phone" src="/branding/platform/whatsapp-blocked.webp" alt="Ilustração de um celular com a conta de mensagens bloqueada" width={640} height={640} loading="lazy" decoding="async"/>
         <div className="pf-independence-copy">
           <span className="pf-overline">LIBERDADE PARA ATENDER</span>
           <h2 id="independence-heading">Chega de perder contato com <em>seus clientes.</em></h2>
@@ -210,9 +210,9 @@ export default function PublicLandingPage() {
       <div className="pf-container pf-about-grid">
         <div className="pf-about-visual" data-reveal>
           <div className="pf-about-frame">
-            <img src={brandAssets.secondary}
-              alt="Céu estrelado e elementos visuais associados à astrologia e aos oráculos"
-              width={1200} height={900} loading="lazy" decoding="async" data-parallax/>
+            <img src="/branding/platform/professional-reading.webp"
+              alt="Ilustração de uma taróloga realizando uma consulta com uma cliente"
+              width={960} height={960} loading="lazy" decoding="async"/>
           </div>
         </div>
         <div className="pf-about-copy" data-reveal data-delay="1">
@@ -242,7 +242,9 @@ export default function PublicLandingPage() {
           <p>Entre na plataforma para gerenciar agenda, clientes, consultas, leituras e configurações do seu ambiente profissional.</p>
           <Link to="/login" className="pf-btn pf-btn-white">Acessar Tarô Leituras <span className="pf-btn-arrow" aria-hidden="true">↗</span></Link>
         </div>
-        <img className="pf-cta-orchid" src={brandAssets.tarot} alt="" aria-hidden="true"/>
+        <div className="pf-cta-system-deck" aria-label="Cartas do baralho utilizado no sistema" role="img">
+          {['a-lua','o-mago','o-sol'].map(card=><img key={card} src={'/cards/'+card+'.webp'} alt="" loading="lazy" decoding="async"/>)}
+        </div>
       </div>
     </section>
 
