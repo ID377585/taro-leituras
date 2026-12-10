@@ -158,3 +158,11 @@
 .pf-mystic-home .pf-cta-system-deck img{width:34%;max-width:176px;flex:0 0 auto}
 @media(max-width:830px){.pf-mystic-home .pf-cta-grid{grid-template-columns:minmax(0,1fr)}.pf-mystic-home .pf-cta-system-deck{max-width:420px;padding:24px 15px 10px}}
 @media(max-width:480px){.pf-mystic-home .pf-cta-system-deck{max-width:100%;padding:24px 12px 10px}.pf-mystic-home .pf-cta-system-deck img{width:34%}}
+
+/* Mobile only: never stretch the phone photograph to match the text height. */
+@media(max-width:760px){
+ .pf-mystic-home .pf-independence-panel{grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+ .pf-mystic-home .pf-independence-panel .pf-blocked-phone{grid-column:1;width:100%;max-width:220px;height:auto;max-height:220px;aspect-ratio:1/1;object-fit:contain;align-self:start;justify-self:center;margin:0 auto}
+ .pf-mystic-home .pf-independence-copy{min-width:0}
+ .pf-mystic-home .pf-independence-proof{grid-column:1}
+}

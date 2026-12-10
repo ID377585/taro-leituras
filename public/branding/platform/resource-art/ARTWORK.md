@@ -1,5 +1,5 @@
 # Public resources artwork
-The six existing reference illustrations (magician, priestess, strength, hermit, wheel, justice) are preserved. The other nineteen resource images are color-adapted classical tarot scenes, not substitutes for the operational deck.
+All 25 resource images are color-adapted classical tarot scenes, generated using the same crop, palette, dimensions and decorative treatment. Earlier illustrations remain available for other sections but are not used by the resources deck.
 Original artwork: Pamela Colman Smith, Rider–Waite–Smith tarot (1909), public domain.
 Source scans: Steve-P.org Tarot Collection, via https://github.com/mixvlad/TarotCards/tree/main/tarot/rider-waite/720px
 Source documentation: https://github.com/mixvlad/TarotCards/blob/main/SOURCES.md

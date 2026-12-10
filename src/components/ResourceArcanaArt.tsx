@@ -1,8 +1,8 @@
 /** Separate, purpose-built illustrations for the public resources deck. */
 export const resourceArtwork = [
- 'magician.webp','priestess.webp','empress-arcana.webp','emperor-arcana.webp','hierophant-arcana.webp',
- 'lovers-arcana.webp','chariot-arcana.webp','strength.webp','hermit.webp','wheel.webp',
- 'justice.webp','hanged-arcana.webp','death-arcana.webp','temperance-arcana.webp','devil-arcana.webp',
+ 'magician-arcana.webp','priestess-arcana.webp','empress-arcana.webp','emperor-arcana.webp','hierophant-arcana.webp',
+ 'lovers-arcana.webp','chariot-arcana.webp','strength-arcana.webp','hermit-arcana.webp','wheel-arcana.webp',
+ 'justice-arcana.webp','hanged-arcana.webp','death-arcana.webp','temperance-arcana.webp','devil-arcana.webp',
  'tower-arcana.webp','star-arcana.webp','moon-arcana.webp','sun-arcana.webp','judgement-arcana.webp',
  'world-arcana.webp','fool-arcana.webp','ace-cups-arcana.webp','ace-pentacles-arcana.webp','ace-wands-arcana.webp'
 ] as const
