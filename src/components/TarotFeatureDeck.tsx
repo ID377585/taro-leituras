@@ -1,4 +1,4 @@
-import {ArcanaArt} from './PublicTarotArtwork'
+import {ResourceArcanaArt} from './ResourceArcanaArt'
 import {useEffect,useRef,useState,type CSSProperties} from 'react'
 
 type Feature=readonly [string,string] | readonly string[]
@@ -51,15 +51,15 @@ export default function TarotFeatureDeck({features}:{features:readonly Feature[]
    <div className="pf-deck-sticky" ref={stage}>
     <div className="pf-deck-toolbar"><span className="pf-deck-counter" aria-hidden="true">{String(active).padStart(2,'0')} / {features.length}</span><button className="pf-btn pf-btn-outline pf-deck-list-button" type="button" onClick={openList}>Ver todos os recursos</button></div>
     <div className="pf-deck-visual" aria-hidden="true">
-     <div className="pf-deck-orbit"/><div className="pf-table-phases">☽ ◐ ● ◑ ☾</div>
+
      {progress<0.12&&<div className="pf-deck-intro"><div className="pf-deck-back">✦</div><span>Role a página para revelar as cartas</span></div>}
      {features.map(([title,description],index)=>{
       const pose=featureCardPose(index,progress)
       if(!pose.visible)return null
       return <article className="pf-tarot-feature-card" key={title} data-side={index%2===0?'left':'right'} style={{zIndex:index+1,opacity:pose.opacity,transform:`translate(-50%, -50%) translateX(${pose.x}vw) translateY(${pose.y}px) rotate(${pose.rotation}deg) scale(${pose.scale})`}}>
        <div className="pf-tarot-corner">{String(index+1).padStart(2,'0')}</div>
-       <div className="pf-tarot-illustration"><ArcanaArt index={index}/></div>
-       <h3>{title}</h3><p>{description}</p>
+       <div className="pf-tarot-illustration"><ResourceArcanaArt index={index}/></div>
+       <h3>{title}</h3><div className="pf-resource-divider" aria-hidden="true">✧</div><p>{description}</p>
        <div className="pf-tarot-caption">Recurso do ambiente profissional</div>
       </article>
      })}
@@ -68,7 +68,7 @@ export default function TarotFeatureDeck({features}:{features:readonly Feature[]
    </div>
   </div>}
   <div ref={list} tabIndex={showAll?-1:undefined} className={animated?'pf-hide-visually':'pf-services-grid pf-deck-list'} aria-label="Lista completa dos recursos">
-   {features.map(([title,description],index)=><article className="pf-service-card pf-deck-static-card" key={title}><span className="pf-service-card-icon" aria-hidden="true">{String(index+1).padStart(2,'0')} · ✧</span><div className="pf-static-illustration"><ArcanaArt index={index}/></div><h3>{title}</h3><p>{description}</p><div className="pf-service-meta">Recurso do ambiente profissional</div></article>)}
+   {features.map(([title,description],index)=><article className="pf-service-card pf-deck-static-card" key={title}><span className="pf-service-card-icon" aria-hidden="true">{String(index+1).padStart(2,'0')} · ✧</span><div className="pf-static-illustration"><ResourceArcanaArt index={index}/></div><h3>{title}</h3><div className="pf-resource-divider" aria-hidden="true">✧</div><p>{description}</p><div className="pf-service-meta">Recurso do ambiente profissional</div></article>)}
   </div>
   {showAll&&canAnimate&&<button type="button" className="pf-btn pf-btn-outline pf-deck-return" onClick={()=>{setShowAll(false);requestAnimationFrame(()=>section.current?.scrollIntoView({block:'start'}))}}>Voltar à apresentação em cartas</button>}
  </div>

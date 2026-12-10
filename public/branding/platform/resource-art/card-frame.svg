@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="460" viewBox="0 0 300 460" preserveAspectRatio="none">
+<defs><g id="corner" fill="none" stroke="#b58a4e" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0 42Q0 4 42 0M5 32Q7 7 32 5M3 21Q14 9 21 3M8 9Q23 10 16 24Q10 28 9 21Q11 15 15 18M16 8Q26 0 33 9Q36 16 27 18Q20 17 23 12M2 37Q13 31 11 25M37 2Q31 13 25 11"/>
+<path d="M5 26Q20 24 20 10M26 5Q24 20 10 20" opacity=".75"/>
+<circle cx="5" cy="5" r="2.2" fill="#c6a16b"/><path d="M24 3l3 3-3 3-3-3ZM3 24l3 3-3 3-3-3Z" fill="#d4af73"/>
+</g></defs><rect x="3.5" y="3.5" width="293" height="453" rx="12" fill="none" stroke="#b78c50" stroke-width="1.2"/><rect x="7" y="7" width="286" height="446" rx="10" fill="none" stroke="#caaa76" stroke-width=".65"/>
+<use href="#corner" transform="translate(10 10)"/><use href="#corner" transform="translate(290 10) scale(-1 1)"/><use href="#corner" transform="translate(10 450) scale(1 -1)"/><use href="#corner" transform="translate(290 450) scale(-1 -1)"/>
+</svg>
