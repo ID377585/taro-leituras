@@ -23,7 +23,7 @@ test('quarterly recommendation derives savings from current prices and all plans
  assert.equal(planEconomics(27400,3,8000).savings,0)
  const p=read('src/components/PublicPlans.tsx')
  assert.match(p,/recommended=p.period_months===3/)
- assert.match(p,/<PlanFeatureList\/>/)
+ assert.match(p,/<PlanFeatureList months=\{p.period_months\}\/>/)
  assert.match(p,/sem renovação automática/)
  assert.match(p,/bestValue/)
 })

@@ -1,3 +1,4 @@
+import TarotFeatureDeck from '../components/TarotFeatureDeck'
 import PublicPlans from '../components/PublicPlans'
 import {PlatformTestimonials} from '../components/PlatformTestimonials'
 import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
@@ -222,17 +223,10 @@ export default function PublicLandingPage() {
           <div>
             <span className="pf-overline">RECURSOS DA PLATAFORMA</span>
             <h2 className="pf-section-title">Estrutura para trabalhar com mais organização.</h2>
-            <p className="pf-section-lead">25 recursos e benefícios para estruturar sua presença profissional, organizar atendimentos e reduzir a dependência de um único canal. A disponibilidade depende das configurações e do plano contratado.</p>
+            <p className="pf-section-lead">25 recursos e benefícios para estruturar sua presença profissional, organizar atendimentos e reduzir a dependência de um único canal. A disponibilidade depende das configurações da conta.</p>
           </div>
         </div>
-        <div className="pf-services-grid">
-          {features.map(([title, description], index) => <article className="pf-service-card" key={title} data-reveal data-delay={String((index % 3) + 1)}>
-            <span className="pf-service-card-icon" aria-hidden="true">✧</span>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <div className="pf-service-meta"><span>Recurso do ambiente profissional</span></div>
-          </article>)}
-        </div>
+        <TarotFeatureDeck features={features}/>
       </div>
     </section>
 
