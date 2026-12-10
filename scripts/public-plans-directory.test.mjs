@@ -5,7 +5,7 @@ test('public pricing follows professional introduction and reads only active pla
  const page=readFileSync('src/pages/PublicLandingPage.tsx','utf8')
  const plans=readFileSync('src/components/PublicPlans.tsx','utf8')
  assert.ok(page.indexOf('FEITA PARA DIFERENTES PROFISSIONAIS')<page.indexOf('<PublicPlans/>'))
- assert.ok(page.indexOf('<PublicPlans/>')<page.indexOf('RECURSOS DA PLATAFORMA'))
+ assert.ok(page.indexOf('RECURSOS DA PLATAFORMA')<page.indexOf('<PublicPlans/>'))
  assert.match(plans,/from\('plans'\).select\('id,name,description,price_cents,period_months'\).eq\('active',true\)/)
  assert.match(plans,/money\(p.price_cents\)/)
  assert.doesNotMatch(plans,/subscriptions|Como proprietário/)

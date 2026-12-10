@@ -1,3 +1,5 @@
+import {TarotHeroArt,IndependenceArt} from '../components/PublicTarotArtwork'
+import '../styles/public-mystic.css'
 import TarotFeatureDeck from '../components/TarotFeatureDeck'
 import PublicPlans from '../components/PublicPlans'
 import {PlatformTestimonials} from '../components/PlatformTestimonials'
@@ -120,25 +122,24 @@ const features = [
 export default function PublicLandingPage() {
   usePublicScrollEffects()
 
-  return <main className="pf-site">
+  return <main className="pf-site pf-mystic-home">
     <PublicBrandHeader />
 
     <section className="pf-hero">
       <div className="pf-container pf-hero-grid">
         <div className="pf-hero-copy">
-          <div className="pf-overline" data-reveal>PLATAFORMA PARA PROFISSIONAIS DE LEITURA</div>
+          <div className="pf-overline" data-reveal>A PLATAFORMA PARA PROFISSIONAIS DE TARÔ</div>
           <h1 className="pf-hero-title" data-reveal data-delay="1">
-            Sua prática profissional, <em>organizada em um só lugar.</em>
+            Gerencie suas consultas de tarô com mais organização, segurança <em>e liberdade.</em>
           </h1>
           <p className="pf-hero-description" data-reveal data-delay="2">
-            Uma plataforma para tarólogos, cartomantes, oraculistas e profissionais de leitura administrarem clientes,
-            agenda, consultas e histórico com uma experiência própria para esse tipo de atendimento.
+            Uma plataforma completa para tarólogos, cartomantes e oraculistas divulgarem seus atendimentos, organizarem a agenda, receberem pagamentos pelos recursos disponíveis e manterem um relacionamento profissional com seus clientes.
           </p>
           <div className="pf-buttons" data-reveal data-delay="3">
             <Link className="pf-btn pf-btn-primary" to="/login">
-              Entrar na área profissional <span className="pf-btn-arrow" aria-hidden="true">↗</span>
+              Começar agora <span className="pf-btn-arrow" aria-hidden="true">↗</span>
             </Link>
-            <a className="pf-btn pf-btn-outline" href="#recursos">Conhecer recursos</a><a className="pf-btn pf-btn-outline" href="#profissionais">Conhecer profissionais</a>
+            <a className="pf-btn pf-btn-outline" href="#como-funciona">Ver como funciona</a><a className="pf-btn pf-btn-outline" href="#profissionais">Conhecer profissionais</a>
           </div>
           <div className="pf-hero-note" data-reveal data-delay="3">
             <span aria-hidden="true">✧</span>
@@ -147,18 +148,7 @@ export default function PublicLandingPage() {
           <ScrollCue target="#recursos" />
         </div>
 
-        <div className="pf-hero-photo" data-reveal data-delay="2">
-          <div className="pf-photo-outline" aria-hidden="true" />
-          <div className="pf-photo-wrap">
-            <img src={brandAssets.primary}
-              alt="Ambiente visual ligado ao tarô, astrologia e práticas oraculares"
-              width={1200} height={1600} fetchPriority="high" decoding="async" data-parallax/>
-          </div>
-          <div className="pf-photo-signature">
-            <strong>Tarô Leituras</strong>
-            <span>plataforma profissional</span>
-          </div>
-        </div>
+        <TarotHeroArt/>
       </div>
     </section>
 
@@ -170,7 +160,32 @@ export default function PublicLandingPage() {
       </div>
     </div>
 
-    <section className="pf-section" id="recursos">
+    <section className="pf-independence" aria-labelledby="independence-heading">
+      <div className="pf-container pf-independence-panel" data-reveal>
+        <IndependenceArt/>
+        <div className="pf-independence-copy">
+          <span className="pf-overline">LIBERDADE PARA ATENDER</span>
+          <h2 id="independence-heading">Chega de perder contato com <em>seus clientes.</em></h2>
+          <p>Se o WhatsApp ficar indisponível, se seu número for bloqueado ou sofrer denúncias indevidas, seu trabalho não precisa parar. Mantenha as informações dos seus consulentes, os agendamentos e o histórico em uma plataforma própria.</p>
+        </div>
+        <div className="pf-independence-proof"><span aria-hidden="true">◇</span><strong>Seu atendimento não depende de um único aplicativo.</strong><p>Um canal profissional para organizar consultas, manter registros e continuar atendendo, respeitando as regras de uso e a privacidade dos clientes.</p><Link to="/login" className="pf-independence-link">Conheça sua área profissional ↗</Link></div>
+      </div>
+    </section>
+
+    <section className="pf-section pf-mystic-resources" id="recursos">
+      <div className="pf-container">
+        <div className="pf-section-head" data-reveal>
+          <div>
+            <span className="pf-overline">RECURSOS DA PLATAFORMA</span>
+            <h2 className="pf-section-title">Estrutura para trabalhar com mais organização.</h2>
+            <p className="pf-section-lead">25 recursos e benefícios para estruturar sua presença profissional, organizar atendimentos e reduzir a dependência de um único canal. A disponibilidade depende das configurações da conta.</p>
+          </div>
+        </div>
+        <TarotFeatureDeck features={features}/>
+      </div>
+    </section>
+
+    <section className="pf-section" id="como-funciona">
       <div className="pf-container">
         <div className="pf-section-head" data-reveal>
           <div>
@@ -216,19 +231,6 @@ export default function PublicLandingPage() {
     </section>
 
     <PublicPlans/>
-
-    <section className="pf-section">
-      <div className="pf-container">
-        <div className="pf-section-head" data-reveal>
-          <div>
-            <span className="pf-overline">RECURSOS DA PLATAFORMA</span>
-            <h2 className="pf-section-title">Estrutura para trabalhar com mais organização.</h2>
-            <p className="pf-section-lead">25 recursos e benefícios para estruturar sua presença profissional, organizar atendimentos e reduzir a dependência de um único canal. A disponibilidade depende das configurações da conta.</p>
-          </div>
-        </div>
-        <TarotFeatureDeck features={features}/>
-      </div>
-    </section>
 
     <section className="pf-cta-section">
       <div className="pf-container pf-cta-grid">

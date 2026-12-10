@@ -88,6 +88,7 @@ export function PublicBrandHeader({ compact = false }: { compact?: boolean }) {
       <nav className="pf-nav" aria-label="Navegação principal">
         <Link className={isHome ? 'is-active' : ''} aria-current={isHome ? 'page' : undefined} to="/inicio">Início</Link>
         <a href="/inicio#recursos">Recursos</a>
+        {isHome&&<><a className="pf-nav-extra" href="/inicio#como-funciona">Como funciona</a><a className="pf-nav-extra" href="/inicio#planos">Planos</a><a className="pf-nav-extra" href="/inicio#depoimentos">Depoimentos</a></>}
         <Link className={isPortal ? 'is-active' : ''} aria-current={isPortal ? 'page' : undefined} to="/consulente">Área do consulente</Link>
         <Link className={isLogin ? 'is-active' : ''} aria-current={isLogin ? 'page' : undefined} to="/login">Entrar</Link>
       </nav>

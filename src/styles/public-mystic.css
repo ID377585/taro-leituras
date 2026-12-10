@@ -1,0 +1,75 @@
+/* Public landing only: ivory, lavender, plum and gold. */
+.pf-mystic-home{--pf-green:#58316f;--pf-green-deep:#30163e;--pf-green-night:#291934;--pf-ink:#321d40;--pf-muted:#62536d;--pf-accent:#b38b4c;--pf-paper:#fbf7fc;--pf-line:#e4d7e7;background:#fbf7fc}
+.pf-mystic-home .pf-header{background:rgba(251,245,252,.93);border-bottom-color:#c5a57045}
+.pf-mystic-home .pf-header-inner{min-height:70px;gap:15px}
+.pf-mystic-home .pf-brand-symbol{border:0;background:none;color:#99713b;font-size:2rem}
+.pf-mystic-home .pf-header-cta,.pf-mystic-home .pf-btn-primary{background:linear-gradient(135deg,#754490,#48245d);border:1px solid #6b4283;border-radius:8px;color:#fff!important;box-shadow:0 4px 12px #48245d20}
+.pf-mystic-home .pf-btn-outline{border-color:#ad8750;color:#694875!important;border-radius:8px;background:#fffaf3a0}
+.pf-mystic-home .pf-nav{gap:clamp(8px,1.4vw,20px)}
+.pf-mystic-home .pf-nav a{font-size:.76rem}
+.pf-mystic-home .pf-hero{padding:clamp(30px,4vw,64px) 0 24px;background:radial-gradient(ellipse at 75% 42%,#fff5dc99 0%,transparent 35%),radial-gradient(ellipse at 12% 14%,#fffaf4 0%,transparent 55%),linear-gradient(125deg,#f5e8f2,#e9dff0 70%,#f3e8ee)}
+.pf-mystic-home .pf-hero:before{display:none}
+.pf-mystic-home .pf-hero-grid{grid-template-columns:minmax(0,1.05fr) minmax(280px,.95fr);gap:clamp(22px,4vw,65px)}
+.pf-mystic-home .pf-hero-title{font-size:clamp(2.9rem,4.5vw,4.7rem);line-height:1.06;margin:18px 0;letter-spacing:-.035em;color:#49265c}
+.pf-mystic-home .pf-hero-title em,.pf-independence-copy h2 em{color:#8d5d26;font-style:italic}
+.pf-mystic-home .pf-hero-copy>.pf-overline{border:1px solid #b38b4c9c;border-radius:999px;padding:7px 12px;font-size:.63rem;letter-spacing:.11em;color:#815629;background:#fff9efaa}
+.pf-mystic-home .pf-hero-copy>.pf-overline:before{width:12px}
+.pf-mystic-home .pf-hero-description{margin-bottom:22px;font-size:1rem;max-width:600px}
+.pf-mystic-home .pf-hero-note{margin-top:20px;font-size:.72rem}
+.pf-mystic-hero-art{position:relative;isolation:isolate;height:clamp(330px,36vw,490px);display:grid;place-items:center;overflow:hidden}
+.pf-celestial-halo{position:absolute;width:85%;max-width:430px;aspect-ratio:1;border:1px solid #ba914e80;border-radius:50%;box-shadow:0 0 0 12px #c9a86d15,0 0 0 25px #c9a86d13,inset 0 0 35px #fff4c8c0,0 0 60px #fff4c8a0}
+.pf-celestial-halo:before,.pf-celestial-halo:after{content:'';position:absolute;inset:7%;border:1px dashed #b38b4c66;border-radius:50%}
+.pf-celestial-halo:after{inset:18%;border-style:solid}
+.pf-moon-phases{position:absolute;top:4%;color:#b78b4a;font-size:1.35rem;letter-spacing:.3em}
+.pf-hero-tarot{position:absolute;left:50%;top:51%;width:33%;height:73%;padding:8px 9px;background:#fff6e3;border:2px solid #bc9657;border-radius:15px;box-shadow:0 17px 25px #43234f38,inset 0 0 0 4px #e2c99b55;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:5px}
+.pf-hero-tarot-0{transform:translate(-91%,-45%) rotate(-18deg);z-index:1;background:#e5d4e9}
+.pf-hero-tarot-1{transform:translate(-10%,-45%) rotate(18deg);z-index:1;background:#e5d4e9}
+.pf-hero-tarot-2{transform:translate(-50%,-50%);z-index:2}
+.pf-hero-tarot .pf-arcana-art{height:84%;width:100%;object-fit:contain;filter:saturate(.55) sepia(.24);border-radius:7px}
+.pf-hero-card-ornament{color:#a98044;font-size:1rem;line-height:1}
+.pf-hero-spark{position:absolute;left:var(--spark-x);top:var(--spark-y);color:#b78b4a;font-size:1.55rem;animation:pf-spark 4.5s ease-in-out infinite}
+@keyframes pf-spark{50%{opacity:.45;transform:scale(.82)}}
+.pf-mystic-home .pf-trust-strip{background:linear-gradient(90deg,#f7ecf0,#fbf5ed,#f1e5f2);color:#482e53;padding:8px 0;border-top:1px solid #c5a57035}
+.pf-mystic-home .pf-trust-item+ .pf-trust-item{border-color:#bb955975}
+.pf-mystic-home .pf-trust-item span{color:#99713b}
+.pf-mystic-home .pf-trust-item strong{letter-spacing:0;font-weight:650}
+.pf-independence{background:linear-gradient(#f4e9f1,#fbf7fc);padding:20px 0 34px}
+.pf-independence-panel{display:grid;grid-template-columns:150px minmax(0,1.45fr) minmax(0,.95fr);gap:24px;align-items:center;padding:22px 28px;background:linear-gradient(120deg,#fff8ef,#f7eaf3);border:1px solid #caa56d;border-radius:22px;box-shadow:0 12px 32px #633f6d13}
+.pf-independence-art{width:100%;max-width:170px;margin:auto}
+.pf-independence-copy h2{font-size:clamp(1.75rem,2.8vw,2.7rem);line-height:1.07;margin:8px 0;color:#42224f}
+.pf-independence-copy p,.pf-independence-proof p{font-size:.88rem;line-height:1.65;margin:0}
+.pf-independence-proof{border-left:1px solid #c5a57080;padding-left:22px;display:grid;gap:8px}
+.pf-independence-proof>span{font-size:1.7rem;color:#a37c40;line-height:1}
+.pf-independence-proof strong{font-size:.98rem;line-height:1.4;color:#4b2859}
+.pf-independence-link{font-size:.78rem;font-weight:700;color:#694276}
+.pf-mystic-resources{padding-top:38px;background:linear-gradient(#fbf7fc,#efe6f2 48%,#fbf7fc)}
+.pf-mystic-resources .pf-section-head{text-align:center;justify-content:center;margin-bottom:18px}
+.pf-mystic-resources .pf-section-head>div{max-width:850px}
+.pf-mystic-resources .pf-section-lead{margin:0 auto;max-width:740px}
+.pf-mystic-resources .pf-section-title{font-size:clamp(2rem,3.5vw,3.4rem)}
+.pf-mystic-home .pf-deck-visual{background:#68466f url('/branding/platform/tarot-table.svg') center/cover no-repeat;border:1px solid #a98760;border-radius:24px;box-shadow:inset 0 0 45px #25173366,0 14px 36px #43234f19}
+.pf-mystic-home .pf-deck-orbit{border-color:#dfc49050;box-shadow:0 0 0 24px #d4b47a0b,0 0 0 48px #d4b47a0a}
+.pf-table-phases{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);color:#e3c48d;letter-spacing:.35em;font-size:1rem;white-space:nowrap}
+.pf-mystic-home .pf-tarot-feature-card{background:linear-gradient(145deg,#fffaf0,#f2e4c8);border:2px solid #bb965e;box-shadow:0 18px 28px #1e132c88,inset 0 0 0 5px #fff9eb;padding:clamp(12px,2vw,24px);gap:6px;height:min(92%,470px);width:min(75%,325px);justify-content:center}
+.pf-mystic-home .pf-tarot-feature-card:before{inset:7px;border-color:#ad8b55}
+.pf-tarot-illustration{min-height:0;flex:1 1 45%;max-height:51%;display:grid;place-items:center;width:100%;overflow:hidden}
+.pf-tarot-illustration .pf-arcana-art{display:block;height:100%;max-height:100%;width:100%;object-fit:contain;filter:saturate(.5) sepia(.25);border-radius:5px}
+.pf-mystic-home .pf-tarot-feature-card h3{font-size:clamp(1.1rem,2vw,1.65rem);color:#38203f}
+.pf-mystic-home .pf-tarot-feature-card p{font-size:clamp(.74rem,1.3vw,.91rem);line-height:1.4;color:#594a5c}
+.pf-mystic-home .pf-deck-intro{color:#f5d99d}
+.pf-mystic-home .pf-deck-intro span{color:#fff5e1;background:#34213fcc;padding:8px 13px;border-radius:999px}
+.pf-deck-back{width:125px;height:176px;display:grid;place-items:center;border:2px solid #e4bf7a;outline:1px solid #d3a96b;outline-offset:-8px;border-radius:12px;background:radial-gradient(circle,#785583,#40274f);box-shadow:0 12px 25px #20102d99;font-size:3rem;color:#e5c387}
+.pf-mystic-home .pf-deck-static-card{background:linear-gradient(#fffaf0,#f7ecdc);border:1px solid #c5a570;border-radius:15px}
+.pf-static-illustration{height:150px;display:grid;place-items:center}
+.pf-static-illustration .pf-arcana-art{height:100%;max-width:100%;object-fit:contain;filter:saturate(.55) sepia(.2);border-radius:4px}
+.pf-mystic-home .pf-step-card,.pf-mystic-home .pf-service-card,.pf-mystic-home .pf-about-frame{border-color:#d9c7d9;border-radius:15px}
+.pf-mystic-home .pf-section-soft{background:linear-gradient(130deg,#f5eaf2,#f8f2ed)}
+.pf-mystic-home .pf-step-card{background:linear-gradient(135deg,#fffaf3,#fff)}
+.pf-mystic-home .pf-cta-section{background:radial-gradient(ellipse at 80% 50%,#72517c,#2e193e 67%);color:#fff}
+.pf-mystic-home .pf-cta-section .pf-overline{color:#f0d49a}
+.pf-mystic-home .pf-footer{background:#fbf6fa}
+.pf-mystic-home :is(section[id]){scroll-margin-top:110px}
+@media(max-width:1050px){.pf-mystic-home .pf-nav-extra{display:none}.pf-independence-panel{grid-template-columns:110px minmax(0,1fr) minmax(0,.85fr);gap:16px;padding:18px}}
+@media(max-width:760px){.pf-mystic-home .pf-hero-grid{grid-template-columns:1fr;gap:10px}.pf-mystic-home .pf-hero-title{font-size:clamp(2.5rem,8vw,3.7rem)}.pf-mystic-hero-art{height:clamp(290px,85vw,410px);max-width:500px;width:100%;margin:auto}.pf-independence-panel{grid-template-columns:82px minmax(0,1fr);gap:12px;padding:18px}.pf-independence-proof{grid-column:1/-1;border-left:0;border-top:1px solid #c5a57080;padding:14px 0 0}.pf-independence-copy h2{font-size:1.65rem}.pf-independence-copy p{font-size:.84rem}.pf-mystic-home .pf-trust-item strong{font-size:.76rem}.pf-mystic-home .pf-deck-visual{background-size:auto 100%}.pf-mystic-home .pf-tarot-feature-card{width:min(83%,310px);padding:14px 15px;gap:5px}.pf-mystic-home .pf-tarot-feature-card h3{font-size:1.25rem}.pf-mystic-home .pf-tarot-feature-card p{font-size:.78rem}.pf-mystic-home .pf-tarot-caption{font-size:.57rem}.pf-mystic-home .pf-hero-note{letter-spacing:0}.pf-mystic-home .pf-hero .pf-buttons{gap:8px}.pf-mystic-home .pf-hero .pf-btn{min-height:44px;padding:10px 14px}}
+@media(max-width:380px){.pf-independence-panel{grid-template-columns:1fr}.pf-independence-art{max-width:95px}.pf-mystic-home .pf-nav a{font-size:.69rem}.pf-mystic-home .pf-hero-title{font-size:2.4rem}}
+@media(prefers-reduced-motion:reduce){.pf-hero-spark{animation:none!important}}
