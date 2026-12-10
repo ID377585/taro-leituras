@@ -1,0 +1,73 @@
+/* Consulente only: the homepage's velvet, parchment, plum and gold identity. */
+.pf-mystic-client{--pf-mint:#f1e8f3;--pf-sand:#f6edf3;--pf-surface:#fffaf5}
+.pf-mystic-client .pf-client-mystic-banner{background:radial-gradient(ellipse at 82% 43%,#795174 0%,transparent 57%),linear-gradient(135deg,#2d183b,#422347 62%,#301b40);min-height:0}
+.pf-mystic-client .pf-client-mystic-banner:before{width:560px;height:560px;border-color:#d0aa6c30;left:-160px;bottom:-300px;box-shadow:0 0 0 24px #d0aa6c0a}
+.pf-mystic-client .pf-page-banner-grid{grid-template-columns:minmax(0,1.1fr) minmax(260px,.85fr);gap:clamp(28px,5vw,70px);padding-block:clamp(32px,5vw,68px);min-height:0}
+.pf-mystic-client .pf-page-banner h1{font-size:clamp(2.75rem,4.8vw,4.8rem);line-height:1.07;margin:17px 0 20px;color:#fff7eb}
+.pf-mystic-client .pf-page-banner h1 em{color:#eccb8e}
+.pf-mystic-client .pf-page-banner p{color:#f0e6ef;font-size:1rem;line-height:1.75}
+.pf-mystic-client .pf-page-banner .pf-overline{color:#efd19b}
+.pf-mystic-client .pf-page-banner .pf-overline:before{background:#c4a26c}
+.pf-mystic-client .pf-banner-meta{gap:8px}
+.pf-mystic-client .pf-banner-meta span{border-color:#d9b87c80;color:#fff4e4;background:#ffffff0b}
+.pf-client-hero-art{position:relative;isolation:isolate;display:grid;place-items:center;min-width:0;padding:16px 22px 32px}
+.pf-client-hero-halo{position:absolute;width:96%;aspect-ratio:1;max-width:440px;top:50%;left:50%;transform:translate(-50%,-50%);border:1px solid #d7b47a66;border-radius:50%;box-shadow:0 0 0 11px #d7b47a0e,0 0 0 22px #d7b47a0b;pointer-events:none}
+.pf-client-hero-photo{width:min(100%,400px);aspect-ratio:1.15;overflow:hidden;border:1px solid #d3ac75;border-radius:44% 44% 14px 14px;box-shadow:0 14px 40px #160e2366,0 0 0 5px #d7b47a19}
+.pf-client-hero-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 43%}
+.pf-client-hero-phases{position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:1.1rem;color:#efd09a;letter-spacing:.28em;white-space:nowrap}
+.pf-mystic-client .pf-portal-main{padding:clamp(30px,5vw,68px) 0 clamp(48px,7vw,90px);background:linear-gradient(150deg,#fbf6fa,#f4e9f2 55%,#fbf6ed)}
+.pf-mystic-client .pf-portal-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:clamp(24px,4vw,56px);align-items:start}
+.pf-mystic-client .pf-portal-intro{padding:0}
+.pf-mystic-client .pf-portal-intro h2{font-size:clamp(2.1rem,3.7vw,3.5rem);color:#49265c;line-height:1.08;margin:12px 0 16px}
+.pf-mystic-client .pf-feature-points{gap:8px;flex-wrap:wrap}
+.pf-mystic-client .pf-feature-points span{background:#fff8ed;border:1px solid #d9c19a;color:#6d4c34;border-radius:999px;padding:7px 10px;font-size:.75rem}
+.pf-client-journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px;margin-top:25px;background:#54314e url('/branding/platform/resource-art/velvet-table.webp') center/cover no-repeat;border:1px solid #b58a5e;border-radius:18px;box-shadow:0 12px 28px #4b284b26}
+.pf-client-journey-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:13px 9px 16px;background:radial-gradient(ellipse at 42% 26%,#fff7e6,#f8e8d0 65%,#eac8a1);border:1px solid #c09b65;border-radius:10px;box-shadow:0 3px 0 #ad8251,0 9px 15px #29132966}
+.pf-client-journey-card:before{content:'';position:absolute;inset:3px;background:url('/branding/platform/resource-art/card-frame.svg') center/100% 100% no-repeat;pointer-events:none}
+.pf-client-journey-number{font-size:.62rem;color:#95662d;letter-spacing:.15em;font-weight:700}
+.pf-client-journey-card img{display:block;width:100%;height:auto;aspect-ratio:1.15;object-fit:contain;mix-blend-mode:multiply}
+.pf-mystic-client .pf-client-journey-card h3{font-size:clamp(.98rem,1.4vw,1.2rem);line-height:1.15;margin:0;color:#42234e}
+.pf-mystic-client .pf-client-journey-card p{font-size:.74rem;line-height:1.4;color:#53434c;margin:0;overflow-wrap:anywhere}
+.pf-mystic-client .pf-portal-auth,.pf-mystic-client .pf-client-card,.pf-mystic-client .pf-client-empty{border:1px solid #cdb48c;border-radius:20px;background:linear-gradient(145deg,#fffaf3,#fff 60%);box-shadow:0 12px 36px #54294b12}
+.pf-mystic-client .pf-portal-auth{padding:clamp(24px,3.5vw,42px);position:relative;text-align:left}
+.pf-client-auth-emblem{display:grid;place-items:center;width:58px;height:58px;border:1px solid #c4a26c;border-radius:50%;background:radial-gradient(circle,#f9eac8,#f3e7ef);font-size:2rem;color:#896334;margin-bottom:18px}
+.pf-mystic-client .pf-step-tag{color:#815d35}
+.pf-mystic-client .pf-portal-auth h2{color:#49265c;line-height:1.1}
+.pf-mystic-client .pf-form input:not([type=checkbox]),.pf-mystic-client .pf-review-comment{background:#fffdf9;border:1px solid #d4c2d7;border-radius:9px;color:#321d40;min-height:48px}
+.pf-mystic-client .pf-btn-quiet{background:#f1e9f2;color:#573861!important;border-radius:8px}
+.pf-mystic-client .pf-client-status{border-radius:999px;background:#efe6f2;color:#563361;letter-spacing:.05em}
+.pf-mystic-client .pf-client-status[data-state=requested]{background:#fbedd4;color:#77511d}
+.pf-mystic-client .pf-client-status[data-state=canceled]{background:#f4e6e5;color:#803f42}
+.pf-mystic-client .pf-client-status[data-state=completed]{background:#e9f0e5;color:#385831}
+.pf-mystic-client .pf-client-date-request{border-left:4px solid #b38b4c}
+.pf-mystic-client .pf-client-timeline{border-color:#e1d3df}
+.pf-mystic-client .pf-timeline-item{flex-wrap:wrap}
+.pf-mystic-client .pf-timeline-item i{background:#ad8650}
+.pf-mystic-client .pf-client-empty img{width:104px;height:90px;object-fit:contain;border-radius:9px;mix-blend-mode:multiply}
+.pf-mystic-client .pf-client-meta,.pf-mystic-client .pf-portal-welcome,.pf-mystic-client .pf-client-timeline{overflow-wrap:anywhere}
+.pf-mystic-client .pf-portal-welcome{padding:20px 0}
+@media(max-width:900px){
+ .pf-mystic-client .pf-portal-grid{grid-template-columns:1fr;gap:25px}
+ .pf-mystic-client .pf-portal-auth{grid-row:1}
+ .pf-client-journey{max-width:650px}
+}
+@media(max-width:760px){
+ .pf-mystic-client .pf-page-banner-grid{grid-template-columns:1fr;gap:16px;padding-block:28px}
+ .pf-mystic-client .pf-page-banner h1{font-size:clamp(2.45rem,8vw,3.5rem)}
+ .pf-client-hero-art{width:min(100%,340px);margin-inline:auto;padding:9px 20px 25px}
+ .pf-client-hero-halo{max-width:280px}
+ .pf-client-hero-photo{max-width:260px;aspect-ratio:1.25}
+ .pf-mystic-client .pf-client-card{grid-template-columns:1fr;padding:20px}
+ .pf-mystic-client .pf-client-actions{display:grid;grid-template-columns:1fr}
+ .pf-mystic-client .pf-client-actions .pf-btn{width:100%;min-height:44px}
+ .pf-mystic-client .pf-client-empty{flex-direction:column}
+}
+@media(max-width:480px){
+ .pf-client-journey{grid-template-columns:1fr;padding:12px;gap:10px}
+ .pf-client-journey-card{display:grid;grid-template-columns:82px minmax(0,1fr);grid-template-rows:auto auto auto;text-align:left;column-gap:12px;padding:14px}
+ .pf-client-journey-card img{grid-column:1;grid-row:1/4;aspect-ratio:1.15}
+ .pf-client-journey-number,.pf-client-journey-card h3,.pf-client-journey-card p{grid-column:2}
+ .pf-mystic-client .pf-client-journey-card h3{font-size:1.14rem}
+ .pf-mystic-client .pf-portal-auth{padding:24px 18px}
+ .pf-mystic-client .pf-portal-auth .pf-btn{gap:8px;padding-inline:12px;white-space:normal}
+}

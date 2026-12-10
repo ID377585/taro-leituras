@@ -1,9 +1,11 @@
+import '../styles/public-mystic.css'
+import '../styles/client-mystic.css'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import {
-  brandAssets, PublicBrandFooter, PublicBrandHeader,
+  PublicBrandFooter, PublicBrandHeader,
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 
@@ -170,9 +172,9 @@ export default function ClientPortalPage(){
  const visibleDateRequests=dateRequests.filter(req=>req.status!=='confirmed')
  const feedbackByBooking=new Map(feedback.map(item=>[item.booking_id,item]))
 
- return <main className="pf-site">
+ return <main className="pf-site pf-mystic-home pf-mystic-client">
   <PublicBrandHeader compact/>
-  <section className="pf-page-banner">
+  <section className="pf-page-banner pf-client-mystic-banner">
    <div className="pf-container pf-page-banner-grid">
     <div data-reveal>
      <span className="pf-overline">ÁREA PRIVADA DO CONSULENTE</span>
@@ -180,7 +182,11 @@ export default function ClientPortalPage(){
      <p>Acompanhe aprovação, pagamento, acesso à sala, consentimento de gravação e os materiais que forem compartilhados com você.</p>
      <div className="pf-banner-meta"><span>Reservas</span><span>Sala segura</span><span>Histórico</span></div>
     </div>
-    <div className="pf-banner-photo" aria-hidden="true"><img src={brandAssets.primary} alt="" width={810} height={1080} data-parallax/></div>
+    <div className="pf-client-hero-art" aria-hidden="true">
+     <div className="pf-client-hero-halo"/>
+     <div className="pf-client-hero-photo"><img src="/branding/platform/professional-reading-photo.webp" alt="" width={1000} height={1000} decoding="async"/></div>
+     <div className="pf-client-hero-phases">☽ ◐ ✦ ◑ ☾</div>
+    </div>
    </div>
   </section>
 
@@ -190,10 +196,20 @@ export default function ClientPortalPage(){
      <span className="pf-overline">SUA EXPERIÊNCIA CONTINUA AQUI</span><h2>Um espaço só seu, com todo cuidado.</h2>
      <p>Entre com seu e-mail para acompanhar solicitações, consultas confirmadas e materiais compartilhados.</p>
      <div className="pf-feature-points"><span>Acesso sem senha</span><span>Privacidade</span><span>Informações organizadas</span></div>
-     <div className="pf-portal-photo"><img src={brandAssets.secondary} alt="Ambiente visual ligado ao tarô e às práticas oraculares" width={810} height={1080} loading="lazy" decoding="async" data-parallax/></div>
+     <div className="pf-client-journey" aria-label="Etapas da sua consulta">
+      {[
+       {art:'priestess-arcana.webp',title:'Antes da consulta',description:'Acompanhe suas solicitações e horários.'},
+       {art:'magician-arcana.webp',title:'Durante a consulta',description:'Acesse a sala quando estiver disponível.'},
+       {art:'star-arcana.webp',title:'Após a consulta',description:'Revisite os materiais compartilhados.'}
+      ].map((step,index)=><article className="pf-client-journey-card" key={step.title}>
+       <span className="pf-client-journey-number">{String(index+1).padStart(2,'0')}</span>
+       <img src={'/branding/platform/resource-art/'+step.art} alt="" loading="lazy" decoding="async" width={600} height={520}/>
+       <h3>{step.title}</h3><p>{step.description}</p>
+      </article>)}
+     </div>
     </div>
     <div className="pf-portal-auth" data-reveal data-delay="1">
-     <div className="pf-step-tag"><span>✦</span> ACESSO SEGURO</div><h2>Entre na sua área.</h2>
+     <div className="pf-client-auth-emblem" aria-hidden="true">✧</div><div className="pf-step-tag"><span>✦</span> ACESSO SEGURO</div><h2>Entre na sua área.</h2>
      <p>Enviamos um link ao seu e-mail. Você não precisa memorizar senha.</p>
      <form className="pf-form" onSubmit={signIn}>
       <label className="field">Seu e-mail<input required type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={e=>setEmail(e.target.value)}/></label>
@@ -208,7 +224,7 @@ export default function ClientPortalPage(){
     </div>
     {message&&<div className="pf-notice" role="status">{message}</div>}
     {items.length===0&&visibleDateRequests.length===0&&<div className="pf-client-empty" data-reveal>
-     <img src={brandAssets.tarot} width={68} height={68} alt="" aria-hidden="true"/>
+     <img src="/branding/platform/resource-art/star-arcana.webp" width={104} height={90} alt="" aria-hidden="true"/>
      <div><span className="pf-overline">SUA JORNADA COMEÇA AQUI</span><h3>Ainda não há consultas registradas.</h3><p>Escolha uma modalidade e uma data para sua primeira leitura.</p><Link className="pf-btn pf-btn-outline" to="/reservar">Escolher uma consulta</Link></div>
     </div>}
 

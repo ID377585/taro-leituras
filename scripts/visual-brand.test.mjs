@@ -15,7 +15,7 @@ test('as 3 telas publicas usam identidade da plataforma e scroll acessivel', () 
   for (const page of pages) {
     const source = load(page)
     assert.match(source, /usePublicScrollEffects\(\)/, page)
-    assert.match(source, /className="pf-site(?: pf-mystic-home)?"/, page)
+    assert.match(source, /className="pf-site(?: pf-mystic-home(?: pf-mystic-client)?)?"/, page)
     assert.match(source, /PublicBrandHeader/, page)
     assert.match(source, /PublicBrandFooter/, page)
   }
