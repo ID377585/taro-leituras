@@ -21,6 +21,8 @@ test('resource deck uses independent artwork and realistic table without operati
  const source=read('src/components/ResourceArcanaArt.tsx'),deck=read('src/components/TarotFeatureDeck.tsx'),css=read('src/styles/public-mystic.css')
  const names=[...source.match(/resourceArtwork = \[([\s\S]*?)\] as const/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1])
  assert.equal(new Set(names).size,25)
+ assert.ok(names.every(name=>name.endsWith('.webp')), 'Every resource must use a finished arcana illustration, not a vector icon')
+ assert.equal(names.filter(name=>name.endsWith('-arcana.webp')).length,19)
  for(const name of names)assert.ok(existsSync('public/branding/platform/resource-art/'+name),name)
  assert.match(deck,/ResourceArcanaArt index=\{index\}/)
  assert.doesNotMatch(deck,/from '.\/PublicTarotArtwork'/)

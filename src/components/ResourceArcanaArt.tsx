@@ -1,10 +1,10 @@
 /** Separate, purpose-built illustrations for the public resources deck. */
 export const resourceArtwork = [
- 'magician.webp','priestess.webp','empress.svg','emperor.svg','hierophant.svg',
- 'lovers.svg','chariot.svg','strength.webp','hermit.webp','wheel.webp',
- 'justice.webp','hanged.svg','death.svg','temperance.svg','devil.svg',
- 'tower.svg','star.svg','moon.svg','sun.svg','judgement.svg',
- 'world.svg','fool.svg','ace-cups.svg','ace-pentacles.svg','ace-wands.svg'
+ 'magician.webp','priestess.webp','empress-arcana.webp','emperor-arcana.webp','hierophant-arcana.webp',
+ 'lovers-arcana.webp','chariot-arcana.webp','strength.webp','hermit.webp','wheel.webp',
+ 'justice.webp','hanged-arcana.webp','death-arcana.webp','temperance-arcana.webp','devil-arcana.webp',
+ 'tower-arcana.webp','star-arcana.webp','moon-arcana.webp','sun-arcana.webp','judgement-arcana.webp',
+ 'world-arcana.webp','fool-arcana.webp','ace-cups-arcana.webp','ace-pentacles-arcana.webp','ace-wands-arcana.webp'
 ] as const
 export function ResourceArcanaArt({index}:{index:number}){
  const artwork=resourceArtwork[index%resourceArtwork.length]
