@@ -1,3 +1,6 @@
+import '../styles/public-mystic.css'
+import '../styles/client-mystic.css'
+import '../styles/booking-mystic.css'
 import {ProfessionalDirectory} from '../components/ProfessionalDirectory'
 import {PublicDescription} from '../components/RichDescriptionEditor'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
@@ -6,7 +9,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import ConsultationMonthCalendar from '../components/ConsultationMonthCalendar'
 import {
-  brandAssets, PublicBrandFooter, PublicBrandHeader,
+  PublicBrandFooter, PublicBrandHeader,
   usePublicScrollEffects,
 } from '../components/PublicBrand'
 import type { ReadingType } from '../types'
@@ -186,9 +189,9 @@ export default function BookingPage() {
     }else setSuccess(true)
   }
 
-  return <main className="pf-site">
+  return <main className="pf-site pf-mystic-home pf-mystic-client pf-mystic-booking">
     <PublicBrandHeader compact/>
-    <section className="pf-page-banner">
+    <section className="pf-page-banner pf-client-mystic-banner">
       <div className="pf-container pf-page-banner-grid">
         <div data-reveal>
           <span className="pf-overline">CONSULTA INDIVIDUAL · ONLINE</span>
@@ -196,8 +199,11 @@ export default function BookingPage() {
           <p>Selecione a modalidade, a data e compartilhe sua pergunta antes do encontro para que o atendimento comece mais preparado.</p>
           <div className="pf-banner-meta"><span>01 · Modalidade</span><span>02 · Data</span><span>03 · Seus dados</span></div>
         </div>
-        <div className="pf-banner-photo" aria-hidden="true">
-          <img src={brandAssets.secondary} alt="" width={810} height={1080} data-parallax/>
+        <div className="pf-booking-hero-art" aria-hidden="true">
+          <div className="pf-booking-hero-deck">
+            {['priestess','magician','star'].map((arcana,index)=><div className={'pf-booking-hero-card pf-booking-hero-card-'+index} key={arcana}><span>✧</span><img src={'/branding/platform/resource-art/'+arcana+'-arcana.webp'} alt="" width={600} height={520} decoding="async"/><span>✦</span></div>)}
+          </div>
+          <div className="pf-booking-hero-phases">☽ ◐ ✦ ◑ ☾</div>
         </div>
       </div>
     </section>
@@ -219,7 +225,7 @@ export default function BookingPage() {
                 role="radio" aria-checked={type.id===readingTypeId} onClick={()=>chooseService(type.id)}>
                 <span className="pf-service-choice-check" aria-hidden="true">{type.id===readingTypeId?'✓':'✧'}</span>
                 <strong>{type.name}</strong>
-                <PublicDescription value={type.description} style={{fontSize:13}}/>
+                <PublicDescription className="pf-booking-description" value={type.description} style={{fontSize:14}}/>
                 <span>{type.duration_minutes||60} min · {formatPrice(type.price_cents||0)}</span>
               </button>)}
             </div>

@@ -1,0 +1,46 @@
+/* Booking only: shared public identity without changing scheduling or authentication. */
+.pf-mystic-booking .pf-booking-main{padding:clamp(30px,5vw,65px) 0 clamp(48px,7vw,90px);background:linear-gradient(145deg,#fbf6fa,#f4e9f2 55%,#fbf6ed)}
+.pf-booking-hero-art{position:relative;min-width:0;border:1px solid #c7a16d;border-radius:20px;background:#55304d url('/branding/platform/resource-art/velvet-table.webp') center/cover no-repeat;box-shadow:0 16px 34px #1b10284f;padding:24px 14px 14px;isolation:isolate}
+.pf-booking-hero-deck{display:flex;justify-content:center;align-items:center;padding:5px 8px 14px}
+.pf-booking-hero-card{flex:0 0 34%;max-width:140px;aspect-ratio:.65;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:5px;padding:8px 5px;background:radial-gradient(ellipse,#fff6e3,#eed4ab);border:1px solid #c09b65;border-radius:9px;box-shadow:0 4px 0 #a87e4c,0 12px 20px #29132966;position:relative}
+.pf-booking-hero-card:before{content:'';position:absolute;inset:3px;background:url('/branding/platform/resource-art/card-frame.svg') center/100% 100% no-repeat;pointer-events:none}
+.pf-booking-hero-card span{color:#a77b39;font-size:.85rem;line-height:1}
+.pf-booking-hero-card img{width:100%;height:auto;min-height:0;object-fit:contain;mix-blend-mode:multiply}
+.pf-booking-hero-card-0{transform:translateX(10%) rotate(-10deg)}
+.pf-booking-hero-card-1{transform:translateY(-9px);z-index:2}
+.pf-booking-hero-card-2{transform:translateX(-10%) rotate(10deg)}
+.pf-booking-hero-phases{text-align:center;color:#efd09a;letter-spacing:.3em;font-size:1rem}
+.pf-mystic-booking .pf-booking-grid{grid-template-columns:minmax(0,1.12fr) minmax(320px,.88fr);gap:clamp(20px,3vw,34px)}
+.pf-mystic-booking .pf-panel,.pf-mystic-booking .pf-success-panel{border:1px solid #cdb48c;border-radius:20px;background:linear-gradient(145deg,#fffaf3,#fff 60%);box-shadow:0 12px 36px #54294b12}
+.pf-mystic-booking .pf-panel h2{color:#49265c}
+.pf-mystic-booking .pf-step-tag span,.pf-mystic-booking .pf-success-symbol{border-color:#c4a26c;background:#fff5e5;color:#815d35}
+.pf-mystic-booking .pf-service-select-grid{grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.pf-mystic-booking .pf-service-choice{width:100%;border:1px solid #d9c1a0;border-radius:12px;background:#fffcf6;padding:20px;gap:10px;overflow-wrap:anywhere}
+.pf-mystic-booking .pf-service-choice[aria-checked=true]{border:2px solid #936ca3;background:linear-gradient(145deg,#f6edf6,#fff8eb);padding:19px;box-shadow:0 4px 12px #58316f13}
+.pf-mystic-booking .pf-service-choice>strong{padding-right:22px;font-size:1.4rem;line-height:1.25;color:#49265c}
+.pf-mystic-booking .pf-service-choice-check{color:#815d35}
+.pf-mystic-booking .pf-booking-description{width:100%;color:#62536d;font-size:14px;line-height:1.65}
+.pf-mystic-booking .pf-booking-description :is(h1,h2,h3,h4){font-size:clamp(1rem,1.6vw,1.25rem);line-height:1.25;margin:8px 0;color:#49265c}
+.pf-mystic-booking .pf-booking-description p{font-size:14px;line-height:1.6}
+.pf-mystic-booking .pf-booking-description strong{font-family:inherit;font-size:inherit;line-height:inherit}
+.pf-mystic-booking .pf-service-choice>span:last-child{border-top:1px solid #ddcbb6;width:100%;padding-top:10px;color:#694875}
+.pf-mystic-booking .pf-calendar{background:linear-gradient(145deg,#fffdf8,#faf2f9);border-color:#d9c1a0;border-radius:13px}
+.pf-mystic-booking .pf-calendar-controls button,.pf-mystic-booking .pf-calendar-mode,.pf-mystic-booking .pf-slot,.pf-mystic-booking .pf-request-time-fields input{border-color:#d4c2d7;border-radius:8px;background:#fffdf9}
+.pf-mystic-booking .pf-calendar-day:hover:not(:disabled):not([aria-pressed=true]){background:#f1e7f3;border-color:#d4c2d7}
+.pf-mystic-booking .pf-calendar-day[aria-pressed=true]{background:#58316f;border-color:#58316f;color:#fff}
+.pf-mystic-booking .pf-calendar-legend{border-color:#e4d7e7}
+.pf-mystic-booking .pf-calendar-available-dot{background:#ad8650;box-shadow:0 0 0 2px #ad865020}
+.pf-mystic-booking .pf-calendar-day[aria-pressed=true] .pf-calendar-available-dot{background:#fff}
+.pf-mystic-booking .pf-calendar-mode[aria-pressed=true],.pf-mystic-booking .pf-slot[aria-pressed=true]{background:#f1e7f3;border-color:#936ca3}
+.pf-mystic-booking .pf-calendar-prompt,.pf-mystic-booking .pf-notice:not(.pf-notice-error),.pf-mystic-booking .pf-choice-summary,.pf-mystic-booking .pf-calendar-form-summary,.pf-mystic-booking .pf-profile-line{background:#f4ebf4;color:#563361;border-radius:8px;border-left:3px solid #b38b4c;overflow-wrap:anywhere}
+.pf-mystic-booking .pf-site .field,.pf-mystic-booking .pf-form .field{color:#321d40}
+.pf-mystic-booking .pf-form textarea{border:1px solid #d4c2d7;border-radius:9px;background:#fffdf9;color:#321d40;padding:12px 14px;resize:vertical}
+.pf-mystic-booking .pf-form input:focus,.pf-mystic-booking .pf-form textarea:focus{border-color:#936ca3;box-shadow:0 0 0 3px #936ca322}
+.pf-mystic-booking #profissionais{background:linear-gradient(150deg,#f8eef5,#fff9ee 55%,#f2e7f2)}
+.pf-mystic-booking #profissionais .pf-services-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}
+.pf-mystic-booking #profissionais .pf-service-card{border:1px solid #cdb48c;background:linear-gradient(145deg,#fffaf3,#fff 65%);box-shadow:0 9px 25px #54294b10;border-radius:16px}
+.pf-mystic-booking #profissionais .pf-service-card>img{border:2px solid #c6a477}
+.pf-mystic-booking #profissionais .pf-service-card .btn.ghost{border-color:#b38b4c;color:#694875;background:#fffaf3}
+@media(max-width:900px){.pf-mystic-booking .pf-booking-grid{grid-template-columns:minmax(0,1fr)}.pf-mystic-booking .pf-panel-sticky{position:static}}
+@media(max-width:760px){.pf-booking-hero-art{width:min(100%,380px);margin:0 auto;padding:20px 10px 10px}.pf-booking-hero-card{max-width:104px}.pf-mystic-booking .pf-panel{padding:20px 16px}.pf-mystic-booking .pf-service-choice{padding:16px}.pf-mystic-booking .pf-service-choice[aria-checked=true]{padding:15px}.pf-mystic-booking .pf-panel .pf-btn{white-space:normal;gap:10px}.pf-mystic-booking .pf-form input:not([type=checkbox]),.pf-mystic-booking .pf-form textarea{font-size:16px}}
+@media(max-width:420px){.pf-mystic-booking .pf-calendar{padding:9px}.pf-mystic-booking .pf-calendar-day{min-height:32px;aspect-ratio:auto}.pf-mystic-booking .pf-calendar-controls button{width:36px;height:36px}.pf-mystic-booking .pf-calendar-weekdays span{font-size:.6rem}}
