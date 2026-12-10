@@ -37,3 +37,10 @@ test('mobile independence panel uses a single column and a bounded undistorted p
  assert.match(mobile,/grid-template-columns:minmax\(0,1fr\)/)
  assert.match(mobile,/max-width:220px;height:auto;max-height:220px;aspect-ratio:1\/1;object-fit:contain/)
 })
+
+test('homepage tarot artwork precedes the hero text on mobile only',()=>{
+ const css=read('src/styles/public-mystic.css')
+ assert.ok(css.includes('@media(max-width:760px){.pf-mystic-home .pf-hero-grid{grid-template-columns:1fr;gap:10px}.pf-mystic-home .pf-hero-grid>.pf-mystic-hero-art{grid-row:1;grid-column:1}.pf-mystic-home .pf-hero-grid>.pf-hero-copy{grid-row:2;grid-column:1}'))
+ const page=read('src/pages/PublicLandingPage.tsx')
+ assert.ok(page.indexOf('className="pf-hero-copy"')<page.indexOf('<TarotHeroArt/>'))
+})
