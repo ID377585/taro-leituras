@@ -65,6 +65,8 @@ export function usePublicScrollEffects() {
     window.addEventListener('resize', schedule)
     schedule()
     return () => {
+      root.classList.remove('pf-motion-ready')
+      reveal()
       observer.disconnect()
       mutation.disconnect()
       window.removeEventListener('scroll', schedule)

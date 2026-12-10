@@ -1,7 +1,8 @@
-import { lazy, ReactNode, Suspense } from 'react'
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { lazy, ReactNode, Suspense, useLayoutEffect } from 'react'
+import { Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
+import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import './styles/platform-internal.css'
 
 const LoginPage = lazy(() => import('./pages/LoginPage'))
@@ -29,7 +30,7 @@ const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'))
 const ConsultationsAdminPage = lazy(() => import('./pages/ConsultationsAdminPage'))
 
 function LoadingScreen() {
-  return <div className="login-wrap"><div className="muted">Carregando…</div></div>
+  return <div className="route-loading" role="status" aria-live="polite"><span className="route-loading-symbol" aria-hidden="true">✦</span><strong>Tarô Leituras</strong><span>Carregando página…</span></div>
 }
 
 function Protected({ children }: { children: ReactNode }) {
@@ -44,18 +45,39 @@ function Protected({ children }: { children: ReactNode }) {
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { profile, loading } = useAuth()
-  if (loading) return null
+  if (loading) return <LoadingScreen />
   if (profile?.role !== 'admin') return <Navigate to="/painel" replace />
   return <>{children}</>
 }
 
+// Anchors can be requested before a lazy public page finishes mounting.
+function RouteAnchor(){
+  const {pathname,hash}=useLocation()
+  useLayoutEffect(()=>{
+    if(!hash || hash==='#')return
+    let id:string
+    try{id=decodeURIComponent(hash.slice(1))}catch{return}
+    const frame=requestAnimationFrame(()=>{
+      document.getElementById(id)?.scrollIntoView({block:'start',behavior:'instant'})
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[pathname,hash])
+  return null
+}
+
 export default function App() {
-  const {pathname}=useLocation()
+  const {pathname,hash}=useLocation()
+  const navigationType=useNavigationType()
+  useLayoutEffect(()=>{
+    if(navigationType!=='POP' && !hash) window.scrollTo({top:0,left:0,behavior:'instant'})
+  },[pathname,hash,navigationType])
   const publicRoute=['/','/inicio','/reservar','/consulente'].includes(pathname.replace(/\/+$/,'')||'/')
   const platformHost=window.location.hostname.toLowerCase().replace(/^www\./,'')!=='tarologofernandez.com'
   return (
     <div className={platformHost && !publicRoute ? 'platform-internal' : undefined}>
+    <RouteErrorBoundary routeKey={pathname}>
     <Suspense fallback={<LoadingScreen />}>
+      <RouteAnchor/>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<PublicLandingPage />} />
@@ -89,6 +111,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
+    </RouteErrorBoundary>
     </div>
   )
 }

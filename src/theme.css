@@ -749,3 +749,12 @@ button.card-cell:focus-visible{outline:3px solid #bda16b;outline-offset:3px}
 @media(max-width:600px){.pf-deck-runway{--deck-stage-height:clamp(375px,calc(100dvh - var(--deck-top) - 14px),560px)}.pf-deck-toolbar{gap:7px}.pf-deck-visual{border-radius:18px}.pf-tarot-feature-card{width:min(82%,310px);height:min(89%,400px);padding:19px 17px}.pf-tarot-feature-card h3{font-size:1.35rem}.pf-site .pf-tarot-feature-card p{font-size:.84rem}.pf-tarot-caption{font-size:.59rem}.pf-deck-list-button{padding:8px 11px}}
 @media(prefers-reduced-motion:reduce),(max-height:520px){.pf-deck-runway{display:none}.pf-feature-deck>.pf-hide-visually{position:relative!important;width:auto;height:auto;margin:0;padding:0;clip:auto;white-space:normal;overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}}
 .pf-deck-intro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#886738;font-size:2.2rem}.pf-deck-intro span{font-size:.86rem;font-weight:650;color:#59496a}
+
+/* Always show a readable state while a route loads or recovers. */
+.route-loading,.route-error{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:24px;text-align:center;background:#faf5fb;color:#49265c;font-family:Inter,system-ui,sans-serif}
+.route-loading-symbol{font-size:2.2rem;color:#a47b3e}
+.route-loading strong{font-size:1.25rem}
+.route-loading span:last-child,.route-error p{color:#62536d;font-size:.9rem;max-width:420px;line-height:1.6}
+.route-error h1{font-size:1.5rem;color:#49265c;margin:0}
+.route-error button,.route-error a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border:1px solid #694875;border-radius:9px;background:#58316f;color:#fff;text-decoration:none;font:inherit;cursor:pointer}
+.route-error a{background:transparent;color:#58316f}

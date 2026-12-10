@@ -261,8 +261,9 @@
 .pf-footer-bottom span{font-size:.69rem;color:var(--pf-muted);max-width:540px}
 
 /* Scroll-linked effects: only hidden after JS initializes successfully. */
-.pf-motion-ready [data-reveal]{opacity:0;transform:translateY(28px);filter:blur(3px);transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1),filter .7s ease}
-.pf-motion-ready [data-reveal].pf-inview{opacity:1;transform:translateY(0);filter:blur(0)}
+.pf-motion-ready [data-reveal]{opacity:1;transform:none;filter:none}
+.pf-motion-ready [data-reveal].pf-inview{animation:pf-reveal-enter .45s ease-out both}
+@keyframes pf-reveal-enter{from{opacity:.82;transform:translateY(8px)}to{opacity:1;transform:none}}
 .pf-site [data-reveal][data-delay='1']{transition-delay:110ms}
 .pf-site [data-reveal][data-delay='2']{transition-delay:210ms}
 .pf-site [data-reveal][data-delay='3']{transition-delay:320ms}
