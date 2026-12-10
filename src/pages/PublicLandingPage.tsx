@@ -1,3 +1,4 @@
+import PublicSelfKnowledge from '../components/PublicSelfKnowledge'
 import {TarotHeroArt,IndependenceArt} from '../components/PublicTarotArtwork'
 import '../styles/public-mystic.css'
 import TarotFeatureDeck from '../components/TarotFeatureDeck'
@@ -231,6 +232,7 @@ export default function PublicLandingPage() {
     </section>
 
     <PublicPlans/>
+    <PublicSelfKnowledge/>
 
     <section className="pf-cta-section">
       <div className="pf-container pf-cta-grid">
