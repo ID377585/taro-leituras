@@ -681,3 +681,45 @@ button.card-cell:focus-visible{outline:3px solid #bda16b;outline-offset:3px}
 .card-reader-grid{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px;align-items:start}.card-reader-image{position:sticky;top:0;display:flex;justify-content:center;padding:8px}.card-reader-image img{display:block;width:100%;max-height:65dvh;object-fit:contain;border-radius:10px}.card-reader-text{min-width:0}.card-reader-text section{border-bottom:1px solid rgba(128,128,128,.2);padding:0 0 12px}.card-reader-text p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;line-height:1.65}@media(max-width:700px){.card-reader-grid{grid-template-columns:1fr;gap:16px}.card-reader-image{position:static}.card-reader-image img{width:min(260px,100%);max-height:48dvh}}
 
 .video-stage .waiting .host-waiting-logo{display:block;width:min(180px,55%);height:clamp(48px,16dvh,120px);object-fit:contain;margin:0 auto 8px}.video-stage .waiting .host-waiting-brand{font-size:34px;line-height:1.2;color:#e7cc96}
+
+/* Public pricing: a clear recommendation, equal entitlements, responsive cards. */
+.pf-public-plans-grid{gap:clamp(14px,2vw,24px);align-items:stretch}
+.pf-public-plans-grid .pf-public-plan{border-radius:18px;padding:clamp(18px,2.2vw,30px);gap:10px;text-align:left;align-items:stretch;transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease}
+.pf-public-plan .pf-overline,.pf-public-plan h3,.pf-public-plan-price,.pf-plan-total{text-align:center}
+.pf-public-plans-grid .pf-public-plan-recommended{border:2px solid #aa8543;background:linear-gradient(160deg,#fffcf4 0%,#fff 58%);box-shadow:0 15px 40px rgba(151,111,45,.18)}
+.pf-public-plan-recommended:hover{box-shadow:0 22px 48px rgba(151,111,45,.24)}
+.pf-plan-badge-slot{min-height:30px;display:flex;align-items:center;justify-content:center}
+.pf-plan-badge{background:#805c24;color:#fff9ed;border-radius:999px;padding:7px 14px;font-weight:700;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase}
+.pf-public-plan .pf-plan-total{flex:0;margin:0;color:#655f59;font-size:.8rem}
+.pf-plan-economics{display:grid;gap:4px;text-align:center;padding:13px 6px;background:#f6f3ed;border:1px solid #e9e1d3;border-radius:10px;min-height:68px;align-content:center}
+.pf-plan-economics strong{font-size:1.05rem;color:#524022}.pf-plan-economics span{font-size:.78rem;color:#65502e}
+.pf-public-plan .pf-plan-description{min-height:2.8em;flex:0;text-align:center;font-size:.86rem}
+.pf-plan-includes{font-weight:700;font-size:.83rem;border-top:1px solid #e6e1da;padding-top:14px}
+.pf-plan-features{display:grid;gap:10px;margin:0;padding:0;list-style:none;text-align:left;font-size:.84rem;line-height:1.5}
+.pf-plan-features li{display:flex;gap:9px;align-items:flex-start}.pf-plan-features li>span:first-child{color:#80632e;font-weight:700;flex:none}
+.pf-public-plan .pf-plan-cta{margin-top:auto;justify-content:center;text-align:center;min-height:46px}
+.pf-plan-footnote{font-size:.85rem!important;margin:22px auto 0;text-align:center;max-width:960px}
+.pf-public-plan-recommended .pf-plan-badge{animation:pf-plan-glow 3.6s ease-in-out infinite}
+@keyframes pf-plan-glow{0%,100%{box-shadow:0 0 0 0 rgba(170,133,67,.15)}50%{box-shadow:0 0 0 6px rgba(170,133,67,.08)}}
+@media(max-width:760px){.pf-public-plans-grid .pf-public-plan{padding:22px}.pf-plan-badge-slot:empty{display:none}.pf-public-plan .pf-plan-description{min-height:0}}
+/* Testimonial marquee. The duplicate track is decorative and hidden from assistive technology. */
+.pf-review-carousel{margin-top:24px}
+.pf-review-viewport{container-type:inline-size;overflow:hidden;padding:6px 0 14px}
+.pf-review-track{display:flex;width:max-content;align-items:stretch}
+.pf-review-group{display:flex;align-items:stretch;gap:16px;min-width:100cqw;justify-content:center;padding-right:16px;box-sizing:border-box;flex-shrink:0}
+.pf-review-card{width:min(420px,calc(100cqw - 16px));min-height:0;flex-shrink:0;border-radius:14px;box-sizing:border-box}
+.pf-review-card:hover{transform:none}
+.pf-review-card p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+.pf-review-card footer{display:grid;gap:3px;margin-top:auto}.pf-review-card small{font-size:.78rem;opacity:.8}
+.pf-review-stars{color:#94691f;font-size:1.3rem;letter-spacing:2px}
+.pf-review-carousel:not(.pf-review-moving) .pf-review-track{width:100%}
+.pf-review-carousel:not(.pf-review-moving) .pf-review-group{width:100%;padding:0}
+.pf-review-carousel:not(.pf-review-moving) .pf-review-card{width:min(760px,100%);margin-inline:auto}
+.pf-review-moving .pf-review-track{animation:pf-reviews-slide var(--review-duration,48s) linear infinite}
+@keyframes pf-reviews-slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.pf-review-moving .pf-review-viewport:hover .pf-review-track,.pf-review-moving .pf-review-viewport:focus-within .pf-review-track{animation-play-state:paused}
+.pf-review-toggle{margin:8px auto 0;display:flex;justify-content:center}
+.pf-review-paused .pf-review-viewport{overflow-x:auto}
+.pf-review-paused .pf-review-track{animation:none;transform:none}
+.pf-review-paused .pf-review-copy{display:none}
+@media(prefers-reduced-motion:reduce){.pf-public-plan-recommended .pf-plan-badge,.pf-review-moving .pf-review-track{animation:none!important}.pf-review-moving .pf-review-viewport{overflow-x:auto}.pf-review-copy,.pf-review-toggle{display:none!important}}

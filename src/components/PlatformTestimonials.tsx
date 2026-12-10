@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react'
+import {useEffect,useState,type FormEvent,type CSSProperties} from 'react'
 import {supabase} from '../lib/supabase'
 type Review={owner_id:string;display_name:string;rating:number;comment:string;approved:boolean}
 const fields='owner_id,display_name,rating,comment,approved'
@@ -22,8 +22,25 @@ export function PlatformReviewModeration(){
  const approve=async(r:Review)=>{setBusy(true);setStatus('');const {error}=await supabase.from('platform_testimonials').update({approved:!r.approved}).eq('owner_id',r.owner_id).select('owner_id').single();if(error)setStatus('Não foi possível atualizar a publicação.');else await load();setBusy(false)}
  return <section className="card stack"><h2>Depoimentos sobre a plataforma</h2><p className="muted">Revise apenas autenticidade, privacidade e conteúdo impróprio. Não descarte avaliações por terem notas baixas. Não altere o texto de terceiros.</p>{status&&<p role="status">{status}</p>}{!rows.length&&<p>Nenhuma avaliação recebida.</p>}{rows.map(r=><article key={r.owner_id} className="card stack"><strong>{r.display_name} · {r.rating}/5</strong><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{r.comment}</p><button type="button" className="btn ghost sm" disabled={busy} onClick={()=>void approve(r)}>{r.approved?'Retirar publicação':'Aprovar publicação'}</button></article>)}</section>
 }
+function ReviewCard({review:r}:{review:Review}){
+ return <article className="pf-service-card pf-review-card"><div className="pf-review-stars" aria-label={r.rating+' de 5 estrelas'}>{'★'.repeat(r.rating)+'☆'.repeat(5-r.rating)}</div><p>{r.comment}</p><footer><strong>{r.display_name}</strong><small>Profissional cadastrado</small></footer></article>
+}
 export function PlatformTestimonials(){
- const [reviews,setReviews]=useState<Review[]>([]),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[page,setPage]=useState(0)
+ const [reviews,setReviews]=useState<Review[]>([]),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[page,setPage]=useState(0),[paused,setPaused]=useState(false)
  useEffect(()=>{let live=true;setLoading(true);setFailed(false);void supabase.from('platform_testimonials').select(fields).eq('approved',true).order('updated_at',{ascending:false}).order('owner_id').range(page*25,page*25+24).then(({data,error})=>{if(!live)return;setReviews((data??[]) as Review[]);setFailed(!!error);setLoading(false)});return()=>{live=false}},[page])
- return <section className="pf-section pf-section-soft" id="depoimentos"><div className="pf-container"><span className="pf-overline">EXPERIÊNCIAS DA COMUNIDADE</span><h2 className="pf-section-title">Depoimentos de quem utiliza a plataforma</h2><p className="pf-section-lead">Avaliações enviadas por profissionais cadastrados e autorizadas para publicação.</p>{loading?<p>Carregando avaliações…</p>:failed?<p>Avaliações temporariamente indisponíveis.</p>:!reviews.length?<p>{page===0?'Ainda não há depoimentos autorizados. Seja uma das primeiras pessoas a compartilhar sua experiência em Minha conta.':'Não há mais avaliações nesta página.'}</p>:<div className="pf-services-grid">{reviews.map(r=><article className="pf-service-card" key={r.owner_id}><div style={{color:'#a27121',fontSize:21}} aria-label={r.rating+' de 5 estrelas'}>{'★'.repeat(r.rating)+'☆'.repeat(5-r.rating)}</div><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{r.comment}</p><strong>{r.display_name}</strong><small style={{display:'block'}}>Profissional cadastrado</small></article>)}</div>}<div className="pf-buttons">{page>0&&<button className="pf-btn pf-btn-outline" onClick={()=>setPage(p=>p-1)} disabled={loading}>Anterior</button>}{reviews.length===25&&<button className="pf-btn pf-btn-outline" onClick={()=>setPage(p=>p+1)} disabled={loading}>Mais depoimentos</button>}</div></div></section>
+ const moving=reviews.length>1
+ return <section className="pf-section pf-section-soft" id="depoimentos">
+  <div className="pf-container"><span className="pf-overline">EXPERIÊNCIAS DA COMUNIDADE</span><h2 className="pf-section-title">Depoimentos de quem utiliza a plataforma</h2><p className="pf-section-lead">Avaliações enviadas por profissionais cadastrados e autorizadas para publicação.</p>
+   {loading?<p>Carregando avaliações…</p>:failed?<p>Avaliações temporariamente indisponíveis.</p>:!reviews.length?<p>{page===0?'Ainda não há depoimentos autorizados. Seja uma das primeiras pessoas a compartilhar sua experiência em Minha conta.':'Não há mais avaliações nesta página.'}</p>:<div className={'pf-review-carousel'+(moving?' pf-review-moving':'')+(paused?' pf-review-paused':'')} aria-label="Depoimentos da comunidade">
+    <div className="pf-review-viewport" tabIndex={moving?0:undefined} aria-label="Avaliações">
+     <div className="pf-review-track" style={{'--review-duration':Math.max(48,reviews.length*24)+'s'} as CSSProperties} key={page}>
+      <div className="pf-review-group">{reviews.map(r=><ReviewCard key={r.owner_id} review={r}/>)}</div>
+      {moving&&<div className="pf-review-group pf-review-copy" aria-hidden="true">{reviews.map(r=><ReviewCard key={r.owner_id} review={r}/>)}</div>}
+     </div>
+    </div>
+    {moving&&<button type="button" className="pf-btn pf-btn-outline pf-review-toggle" aria-pressed={paused} onClick={()=>setPaused(p=>!p)}>{paused?'Retomar movimento':'Pausar movimento'}</button>}
+   </div>}
+   <div className="pf-buttons">{page>0&&<button className="pf-btn pf-btn-outline" onClick={()=>setPage(p=>p-1)} disabled={loading}>Anterior</button>}{reviews.length===25&&<button className="pf-btn pf-btn-outline" onClick={()=>setPage(p=>p+1)} disabled={loading}>Mais depoimentos</button>}</div>
+  </div>
+ </section>
 }
