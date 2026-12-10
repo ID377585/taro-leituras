@@ -210,9 +210,9 @@ export default function PublicLandingPage() {
       <div className="pf-container pf-about-grid">
         <div className="pf-about-visual" data-reveal>
           <div className="pf-about-frame">
-            <img src="/branding/platform/professional-reading.webp"
-              alt="Ilustração de uma taróloga realizando uma consulta com uma cliente"
-              width={960} height={960} loading="lazy" decoding="async"/>
+            <img src="/branding/platform/professional-reading-photo.webp"
+              alt="Cena fotorrealista de uma taróloga realizando uma consulta com uma cliente"
+              width={1000} height={1000} loading="lazy" decoding="async"/>
           </div>
         </div>
         <div className="pf-about-copy" data-reveal data-delay="1">

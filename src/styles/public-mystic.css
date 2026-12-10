@@ -151,3 +151,10 @@
 .pf-cta-system-deck img:last-child{transform:translateX(-17%) rotate(13deg)}
 @media(max-width:760px){.pf-mystic-home .pf-blocked-phone{max-width:100%;width:100%}.pf-cta-system-deck{max-width:320px;width:100%;margin:auto;padding:24px 12px 8px}.pf-mystic-home .pf-about-frame{height:auto;aspect-ratio:1;width:100%}.pf-mystic-home .pf-about-visual{min-height:0}}
 @media(max-width:380px){.pf-mystic-home .pf-blocked-phone{max-width:180px}}
+
+/* Give the real system cards a stronger presence without crowding the CTA copy. */
+.pf-mystic-home .pf-cta-grid{grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:clamp(24px,4vw,52px)}
+.pf-mystic-home .pf-cta-system-deck{width:100%;max-width:530px;justify-self:center;padding:35px 16px}
+.pf-mystic-home .pf-cta-system-deck img{width:34%;max-width:176px;flex:0 0 auto}
+@media(max-width:830px){.pf-mystic-home .pf-cta-grid{grid-template-columns:minmax(0,1fr)}.pf-mystic-home .pf-cta-system-deck{max-width:420px;padding:24px 15px 10px}}
+@media(max-width:480px){.pf-mystic-home .pf-cta-system-deck{max-width:100%;padding:24px 12px 10px}.pf-mystic-home .pf-cta-system-deck img{width:34%}}

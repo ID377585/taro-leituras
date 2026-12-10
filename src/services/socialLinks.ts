@@ -1,4 +1,4 @@
-export const socialFields=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok'],['pinterest','Pinterest'],['youtube','YouTube'],['whatsapp','WhatsApp personalizado']] as const
+export const socialFields=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok'],['pinterest','Pinterest'],['youtube','YouTube'],['whatsapp','WhatsApp']] as const
 export type SocialKey=typeof socialFields[number][0]
 export type SocialLinks=Partial<Record<SocialKey,string>>
 const hosts:Record<SocialKey,string[]>={instagram:['instagram.com'],facebook:['facebook.com','fb.com','fb.me'],tiktok:['tiktok.com'],pinterest:['pinterest.com','pinterest.com.br','pin.it'],youtube:['youtube.com','youtu.be'],whatsapp:['wa.me','whatsapp.com']}
