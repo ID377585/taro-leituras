@@ -7,7 +7,7 @@ import ts from 'typescript'
 const load=async(path,replace=x=>x)=>import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(replace(readFileSync(path,'utf8')),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64'))
 const {birthTimezone}=await load('src/services/birthTimezone.ts',s=>s.replace('../vendor/timezone/tz.js',pathToFileURL(resolve('src/vendor/timezone/tz.js')).href))
 const {daysUntilBirthday,birthdayMessage}=await load('src/services/birthdays.ts')
-const {socialUrl}=await load('src/services/socialLinks.ts')
+const {socialUrl,socialFields}=await load('src/services/socialLinks.ts')
 test('historical timezone respects Brazilian DST and city coordinates',()=>{
  assert.equal(birthTimezone('1990-11-27','12:00','-23.55','-46.63').offset,'-02:00')
  assert.equal(birthTimezone('2026-12-09','12:00','-23.55','-46.63').offset,'-03:00')
@@ -47,4 +47,18 @@ test('guest drawer and birthday UI are connected',()=>{
  const fields=read('src/components/BirthDetailsFields.tsx')
  assert.ok(fields.indexOf('Cidade<select')<fields.indexOf('Fuso UTC no nascimento<select'))
  assert.ok(fields.indexOf('Fuso UTC no nascimento<select')<fields.indexOf("field('latitude'"))
+})
+
+test('optional professional website accepts public HTTPS domains and preserves social validation',()=>{
+ assert.deepEqual(socialFields.at(-1),['website','Site'])
+ assert.equal(socialUrl('website','https://www.exemplo.com.br/consultas'),'https://www.exemplo.com.br/consultas')
+ assert.equal(socialUrl('website','https://exemplo.com'),'https://exemplo.com/')
+ for(const url of ['','javascript:alert(1)','http://exemplo.com','https://user:pass@exemplo.com','https://localhost','https://127.0.0.1','https://example.local','https://exemplo.com:8080','https://exemplo.com/'+ 'x'.repeat(1000)])assert.equal(socialUrl('website',url),null)
+ assert.equal(socialUrl('website','https://exemplo.com/'+String.fromCharCode(233).repeat(200)),null)
+ assert.equal(socialUrl('instagram','https://www.exemplo.com.br'),null)
+ const form=readFileSync('src/components/ProfessionalProfileForm.tsx','utf8'),directory=readFileSync('src/components/ProfessionalDirectory.tsx','utf8')
+ assert.match(form,/socialFields.map/)
+ assert.match(form,/social_links\[key\]=url/)
+ assert.match(directory,/socialFields.map/)
+ assert.match(directory,/rel="noopener noreferrer"/)
 })
