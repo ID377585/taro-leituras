@@ -12,3 +12,15 @@ pnpm-lock.yaml
 pnpm-workspace.yaml
 skills-lock.json
 .DS_Store
+
+# Per-device manufacturing artifacts and OTA signing secrets
+*.private.json
+*.private.bin
+*.private.pem
+*.private.key
+*.ota.sig
+*.ota.manifest
+firmware/include/ota_public_key.h
+
+__pycache__/
+*.pyc

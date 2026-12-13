@@ -34,16 +34,18 @@ bool pendingNetwork=false;
 DNSServer dns;
 WebServer server(80);
 
-struct ScanEvent{String uid;String key;};
+struct ScanEvent{String uid;String key;String scope;};
 struct KnownNetwork{String ssid;String password;};
 ScanEvent queue[QUEUE_CAPACITY];
 KnownNetwork networks[MAX_NETWORKS];
 
 uint8_t queueHead=0,queueCount=0,absentPolls=0,wifiFailures=0;
-String currentUid;
+String currentUid,scanScope;
+bool queueStorageFault=false,queueScopeBlocked=false;
 bool latched=false,readerReady=false,authConfigError=false,ntpStarted=false,portalActive=false;
 unsigned long lastWifiAttempt=0,lastPostAttempt=0,lastHeartbeat=0;
 std::atomic<bool> setupRequested{false};
+#include "ota_client.h"
 bool buttonTaskReady=false;
 std::atomic<int> disconnectReason{0};
 String previousSSID,lastWorkingSSID,portalNonce,portalMessage,scanOptions;
@@ -53,7 +55,17 @@ PortalState portalState=PortalState::Idle;
 uint32_t portalAt=0,portalProbeAt=0,lastSensorProbe=0,joinAttemptAt=0;
 bool scanRunning=false,serverOnline=false,recovering=false;
 uint8_t recoveryOrder[MAX_NETWORKS],recoveryCount=0,recoveryIndex=0;
-int securePost(const String&,String&);
+int securePost(const String&,String&,String* scope=nullptr);
+String diagnosticJson(){
+#if defined(CONFIG_NVS_ENCRYPTION) && CONFIG_NVS_ENCRYPTION
+  const bool nvsEncrypted=true;
+#else
+  const bool nvsEncrypted=false;
+#endif
+  return String(",\"diagnostics\":{\"pn532_ready\":")+(readerReady?"true":"false")+
+    ",\"queue_count\":"+String(queueCount)+",\"queue_fault\":"+(queueStorageFault?"true":"false")+
+    ",\"queue_blocked\":"+(queueScopeBlocked?"true":"false")+",\"uptime_s\":"+String(millis()/1000)+",\"flash_encrypted\":"+(esp_flash_encryption_enabled()?"true":"false")+",\"nvs_encryption_configured\":"+(nvsEncrypted?"true":"false")+"}";
+}
 void closePortal();
 void maintainLed(){
   if(STATUS_LED_PIN<0)return;
@@ -261,7 +273,7 @@ void startPortal(){
   previousSSID=WiFi.status()==WL_CONNECTED?WiFi.SSID():lastWorkingSSID;
   WiFi.disconnect(false,false);WiFi.mode(WIFI_AP_STA);WiFi.setAutoReconnect(false);delay(100);
   if(!WiFi.softAP(DEVICE_AP_SSID,DEVICE_SETUP_PIN,1,false,4)){Serial.println("ERRO WIFI AP: softAP falhou");return;}
-  portalActive=true;serverOnline=false;recovering=false;portalState=PortalState::Idle;candidate={};portalNonce=randomEventKey();
+  portalActive=true;serverOnline=false;scanScope="";recovering=false;portalState=PortalState::Idle;candidate={};portalNonce=randomEventKey();
   portalMessage="Escolha a rede ou informe seu nome exato. Atualize a lista se necessário.";
   scanOptions="";scanRunning=false;
   dns.start(53,"*",WiFi.softAPIP());server.begin();beginScan();
@@ -338,7 +350,7 @@ void maintainPortal(){
     if(now-portalAt>=(recovering?25000UL:45000UL)){failPortal("Wi-Fi conectado, mas não foi possível validar o acesso à plataforma. Confira a internet.");return;}
     if(time(nullptr)>=1700000000&&(!portalProbeAt||now-portalProbeAt>=5000)){
       portalProbeAt=now;String answer;
-      String body=String("{\"action\":\"heartbeat\",\"firmware_version\":\"")+FIRMWARE_VERSION+"\",\"wifi_ssid\":\""+jsonEscape(WiFi.SSID())+"\",\"wifi_rssi\":"+String(WiFi.RSSI())+",\"setup_mode\":false}";
+      String body=String("{\"action\":\"heartbeat\",\"firmware_version\":\"")+FIRMWARE_VERSION+"\",\"wifi_ssid\":\""+jsonEscape(WiFi.SSID())+"\",\"wifi_rssi\":"+String(WiFi.RSSI())+",\"setup_mode\":false"+diagnosticJson()+"}";
       int status=securePost(body,answer);
       Serial.printf("PORTAL: validacao HTTPS %d\n",status);
       if(status>=200&&status<300){
@@ -378,18 +390,65 @@ void maintainWifi(){
   if(handleSetupRequest())return;
   if(++wifiFailures>=2)startPortal();
 }
-void enqueue(const String&uid){
-  if(queueCount==QUEUE_CAPACITY){Serial.println("FILA NFC CHEIA");return;}
-  queue[(queueHead+queueCount)%QUEUE_CAPACITY]={uid,randomEventKey()};++queueCount;
+// One NVS blob is committed before acknowledging a scan locally.
+struct StoredScan {char uid[21];char key[33];char scope[74];};
+struct StoredQueue {uint32_t version;uint8_t count;StoredScan events[QUEUE_CAPACITY];};
+bool validScope(const String&v){
+  if(v.length()!=38&&v.length()!=73)return false;
+  if(v[36]!=':')return false;
+  for(unsigned i=0;i<v.length();++i)if(i!=36&&!isxdigit((unsigned char)v[i])&&v[i]!='-')return false;
+  return v.length()!=38||v[37]=='-';
 }
-int securePost(const String&body,String&answer){
+bool persistQueue(uint8_t head,uint8_t count){
+  StoredQueue blob={};blob.version=1;blob.count=count;
+  for(uint8_t i=0;i<count;++i){
+    const auto &e=queue[(head+i)%QUEUE_CAPACITY];
+    e.uid.toCharArray(blob.events[i].uid,sizeof(blob.events[i].uid));
+    e.key.toCharArray(blob.events[i].key,sizeof(blob.events[i].key));
+    e.scope.toCharArray(blob.events[i].scope,sizeof(blob.events[i].scope));
+  }
+  Preferences q;if(!q.begin("taro-queue",false))return false;
+  bool ok=q.putBytes("events", &blob,sizeof(blob))==sizeof(blob);q.end();return ok;
+}
+void loadQueue(){
+  Preferences q;if(!q.begin("taro-queue",false)){queueStorageFault=true;return;}
+  size_t size=q.getBytesLength("events");
+  if(!size){q.end();return;}
+  StoredQueue blob={};
+  bool ok=size==sizeof(blob)&&q.getBytes("events",&blob,sizeof(blob))==sizeof(blob);
+  q.end();
+  if(!ok||blob.version!=1||blob.count>QUEUE_CAPACITY){queueStorageFault=true;Serial.println("FILA NFC: armazenamento invalido; preservado");return;}
+  for(uint8_t i=0;i<blob.count;++i){
+    auto &e=blob.events[i];e.uid[20]=0;e.key[32]=0;e.scope[73]=0;
+    String uid=e.uid,key=e.key,scope=e.scope;
+    bool valid=(uid.length()==8||uid.length()==14||uid.length()==20)&&key.length()==32&&validScope(scope);
+    for(unsigned j=0;j<uid.length();++j)valid=valid&&isxdigit((unsigned char)uid[j]);
+    for(unsigned j=0;j<key.length();++j)valid=valid&&isxdigit((unsigned char)key[j]);
+    if(!valid){queueStorageFault=true;return;}
+    queue[i]={uid,key,scope};
+  }
+  queueHead=0;queueCount=blob.count;
+  Serial.printf("FILA NFC: %u eventos restaurados\n",queueCount);
+}
+bool enqueue(const String&uid){
+  if(queueStorageFault||queueScopeBlocked||!validScope(scanScope)){Serial.println("FILA NFC: contexto ou armazenamento indisponivel");return false;}
+  if(queueCount==QUEUE_CAPACITY){Serial.println("FILA NFC CHEIA");return false;}
+  queue[(queueHead+queueCount)%QUEUE_CAPACITY]={uid,randomEventKey(),scanScope};
+  if(!persistQueue(queueHead,queueCount+1)){queueStorageFault=true;Serial.println("FILA NFC: falha de persistencia");return false;}
+  ++queueCount;return true;
+}
+int securePost(const String&body,String&answer,String* scope){
   WiFiClientSecure tls;tls.setCACert(NFC_CA_ROOTS);tls.setTimeout(8);tls.setHandshakeTimeout(8);
   HTTPClient http;http.setConnectTimeout(5000);http.setTimeout(8000);
   if(!http.begin(tls,NFC_INGEST_URL))return -1;
   http.addHeader("Content-Type","application/json");
   http.addHeader("Authorization",String("Bearer ")+NFC_READER_TOKEN);
   http.addHeader("x-reader-id",NFC_READER_ID);
-  const int status=http.POST(body);answer=http.getString();http.end();return status;
+  const char* keys[]={"x-taro-scope"};
+  if(scope)http.collectHeaders(keys,1);
+  const int status=http.POST(body);
+  if(scope)*scope=http.header("x-taro-scope");
+  answer=http.getString();http.end();return status;
 }
 void sendHeartbeat(){
   if(WiFi.status()!=WL_CONNECTED){serverOnline=false;return;}
@@ -397,23 +456,28 @@ void sendHeartbeat(){
   if(lastHeartbeat&&now-lastHeartbeat<HEARTBEAT_MS)return;
   lastHeartbeat=now;
   String answer;
-  const String body=String("{\"action\":\"heartbeat\",\"firmware_version\":\"")+FIRMWARE_VERSION+"\",\"wifi_ssid\":\""+jsonEscape(WiFi.SSID())+"\",\"wifi_rssi\":"+String(WiFi.RSSI())+",\"setup_mode\":"+(portalActive?"true":"false")+"}";
-  const int status=securePost(body,answer);
+  const String body=String("{\"action\":\"heartbeat\",\"firmware_version\":\"")+FIRMWARE_VERSION+"\",\"wifi_ssid\":\""+jsonEscape(WiFi.SSID())+"\",\"wifi_rssi\":"+String(WiFi.RSSI())+",\"setup_mode\":"+(portalActive?"true":"false")+diagnosticJson()+"}";
+  String freshScope;const int status=securePost(body,answer,&freshScope);
+  if(status>=200&&status<300)scanScope=validScope(freshScope)?freshScope:String();
   serverOnline=status>=200&&status<300;
   if(serverOnline)Serial.println("STATUS ONLINE ENVIADO");
   else Serial.printf("HEARTBEAT HTTP %d\n",status);
 }
 void sendOldest(){
-  if(!queueCount||WiFi.status()!=WL_CONNECTED||authConfigError||time(nullptr)<1700000000)return;
+  if(!queueCount||queueStorageFault||queueScopeBlocked||!validScope(scanScope)||WiFi.status()!=WL_CONNECTED||authConfigError||time(nullptr)<1700000000)return;
+  if(queue[queueHead].scope!=scanScope){queueScopeBlocked=true;Serial.println("FILA NFC: contexto mudou; eventos preservados e bloqueados");return;}
   const unsigned long now=millis();
   if(lastPostAttempt&&now-lastPostAttempt<POST_RETRY_MS)return;
   lastPostAttempt=now;
   const ScanEvent&scan=queue[queueHead];
   String answer;
-  const String body=String("{\"uid_hex\":\"")+scan.uid+"\",\"event_key\":\""+scan.key+"\"}";
+  const String body=String("{\"action\":\"queued_scan_v1\",\"queued_uid_hex\":\"")+scan.uid+"\",\"event_key\":\""+scan.key+"\",\"queue_scope\":\""+scan.scope+"\"}";
   const int status=securePost(body,answer);
-  if(status>=200&&status<300){Serial.printf("NFC ENVIADO: %s\n",scan.uid.c_str());queueHead=(queueHead+1)%QUEUE_CAPACITY;--queueCount;}
-  else if(status==400||status==401||status==403){Serial.printf("ERRO NFC %d: %s\n",status,answer.c_str());authConfigError=true;}
+  if(status>=200&&status<300){Serial.println("NFC ENVIADO");const uint8_t next=(queueHead+1)%QUEUE_CAPACITY;
+    if(!persistQueue(next,queueCount-1)){queueStorageFault=true;return;}
+    queueHead=next;--queueCount;}
+  else if(status==409){queueScopeBlocked=true;Serial.println("FILA NFC: conflito de contexto; evento preservado");}
+  else if(status==400||status==401||status==403){Serial.printf("ERRO NFC %d\n",status);authConfigError=true;}
   else Serial.printf("NFC REENVIO PENDENTE: HTTP %d\n",status);
 }
 void maintainSensor(bool force=false){
@@ -435,7 +499,7 @@ void scanNfc(){
   const bool seen=nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A,uid,&len,160);
   if(seen&&(len==4||len==7||len==10)){
     const String value=uidHex(uid,len);absentPolls=0;
-    if(!latched||currentUid!=value){Serial.printf("NFC UID: %s\n",value.c_str());enqueue(value);latched=true;currentUid=value;}
+    if(!latched||currentUid!=value){Serial.println("NFC: etiqueta detectada");enqueue(value);latched=true;currentUid=value;}
   }else{
     if(absentPolls<ABSENT_POLLS_TO_REARM)++absentPolls;
     if(absentPolls>=ABSENT_POLLS_TO_REARM){latched=false;currentUid="";}
@@ -450,7 +514,7 @@ void setup(){
   pinMode(SETUP_BUTTON,INPUT_PULLUP);
   buttonTaskReady=xTaskCreate(watchSetupButton,"setup-button",3072,nullptr,2,nullptr)==pdPASS;
   if(!buttonTaskReady)Serial.println("BOOT: tarefa indisponivel; usando monitor no loop");
-  configurePortalRoutes();loadNetworks();
+  configurePortalRoutes();loadNetworks();loadQueue();
   SPI.begin(18,19,23,PN532_SS);maintainSensor(true);
   if(handleSetupRequest())return;
   if(tryKnownNetworks()){
@@ -458,11 +522,19 @@ void setup(){
   }else if(!handleSetupRequest())startPortal();
 }
 void loop(){
+  otaBootHealth(serverOnline&&validScope(scanScope),readerReady,!queueStorageFault&&!queueScopeBlocked);
   maintainLed();maintainSetupButton();maintainPortal();maintainWifi();
   if(handleSetupRequest()||portalActive){delay(20);return;}
   sendHeartbeat();
   if(handleSetupRequest()){delay(20);return;}
   maintainSensor();scanNfc();
   if(handleSetupRequest()){delay(20);return;}
-  sendOldest();delay(20);
+  sendOldest();
+#ifdef TARO_OTA_ENABLED
+  static uint32_t lastOta=0;
+  if(serverOnline&&readerReady&&!queueCount&&!queueStorageFault&&!queueScopeBlocked&&validScope(scanScope)&&scanScope.endsWith(":-")&&millis()>60000&&millis()-lastOta>=300000){
+    lastOta=millis();otaCheckAndInstall();
+  }
+#endif
+  delay(20);
 }

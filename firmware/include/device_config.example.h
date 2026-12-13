@@ -6,7 +6,7 @@
 #define NFC_READER_ID "00000000-0000-0000-0000-000000000000"
 #define NFC_READER_TOKEN "CHANGE_ME_64_HEX"
 #define NFC_INGEST_URL "https://YOUR_PROJECT.supabase.co/functions/v1/nfc-ingest"
-#define FIRMWARE_VERSION "V0.3.5"
+#define FIRMWARE_VERSION "V0.4.0"
 
 // Set -1 for boards without an onboard status LED.
 #define STATUS_LED_PIN 2
