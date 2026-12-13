@@ -2,6 +2,8 @@
 #include <Arduino.h>
 #include <esp_ota_ops.h>
 #include <esp_flash_encrypt.h>
+#include <esp_secure_boot.h>
+#include <esp_partition.h>
 #include <sdkconfig.h>
 #ifdef TARO_OTA_ENABLED
 #include <WiFiClientSecure.h>
@@ -44,7 +46,9 @@ static bool otaCheckAndInstall(){
 #if !defined(CONFIG_NVS_ENCRYPTION) || !CONFIG_NVS_ENCRYPTION
   return false;
 #endif
-  if(!esp_flash_encryption_enabled())return false;
+  if(!esp_flash_encryption_enabled()||!esp_secure_boot_enabled())return false;
+  const esp_partition_t* keys=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_NVS_KEYS,nullptr);
+  if(!keys||!keys->encrypted)return false;
 #endif
   WiFiClientSecure tls;HTTPClient http;
   String endpoint=TARO_OTA_ENDPOINT;
@@ -86,20 +90,44 @@ static bool otaCheckAndInstall(){
   if(esp_ota_begin(partition,bytes,&handle)!=ESP_OK){image.end();return false;}
   mbedtls_md_context_t hash;mbedtls_md_init(&hash);
   bool ok=mbedtls_md_setup(&hash,md,0)==0&&mbedtls_md_starts(&hash)==0;
-  uint8_t buf[1024],actual[32];size_t left=bytes;uint32_t last=millis(),started=last;
-  NetworkClient *stream=image.getStreamPtr();
-  while(ok&&left&&millis()-last<10000&&millis()-started<120000){
-    if(setupRequested.load()){ok=false;break;}
-    size_t avail=stream?stream->available():0;
-    if(!avail){delay(20);continue;}
-    int n=stream->read(buf,min(left,min(avail,sizeof(buf))));
-    if(n<=0){ok=false;break;}last=millis();
-    ok=mbedtls_md_update(&hash,buf,n)==0&&esp_ota_write(handle,buf,n)==ESP_OK;left-=n;
-  }
-  ok=ok&&!left&&mbedtls_md_finish(&hash,actual)==0&&memcmp(expected,actual,32)==0;
+  // Use the framework HTTP stream reader rather than polling TLS available().
+  // The sink bounds writes to the signed length and never selects a partial image.
+  class OtaSink final:public Stream{
+    esp_ota_handle_t handle;mbedtls_md_context_t&hash;size_t total,received=0;
+    uint32_t started=millis();bool failed=false;
+  public:
+    OtaSink(esp_ota_handle_t h,mbedtls_md_context_t&ctx,size_t n):handle(h),hash(ctx),total(n){}
+    size_t write(uint8_t v) override{return write(&v,1);}
+    size_t write(const uint8_t* data,size_t n) override{
+      if(failed||setupRequested.load()||millis()-started>=180000||n>total-received){failed=true;return 0;}
+      esp_err_t err=esp_ota_write(handle,data,n);
+      if(err!=ESP_OK||mbedtls_md_update(&hash,data,n)!=0){
+        failed=true;Serial.printf("OTA: falha de escrita/hash no byte %u, esp=%d\n",(unsigned)received,(int)err);return 0;
+      }
+      size_t previous=received;received+=n;
+      if(previous/65536!=received/65536||received==total)
+        Serial.printf("OTA: recebido %u/%u\n",(unsigned)received,(unsigned)total);
+      return n;
+    }
+    int available() override{return 0;}
+    int read() override{return -1;}
+    int peek() override{return -1;}
+    void flush() override{}
+    bool complete() const{return !failed&&received==total;}
+    size_t count() const{return received;}
+  };
+  OtaSink sink(handle,hash,bytes);
+  uint8_t actual[32]={};
+  int transferred=ok?image.writeToStream(&sink):-1;
+  bool hashOk=ok&&sink.complete()&&mbedtls_md_finish(&hash,actual)==0&&memcmp(expected,actual,32)==0;
+  ok=hashOk&&transferred==(int)bytes;
   mbedtls_md_free(&hash);image.end();
-  if(!ok){esp_ota_abort(handle);Serial.println("OTA: imagem rejeitada ou incompleta");return false;}
-  if(esp_ota_end(handle)!=ESP_OK)return false;
+  if(!ok){
+    esp_ota_abort(handle);
+    Serial.printf("OTA: imagem rejeitada ou incompleta (%u/%lu, HTTP stream=%d, hash=%d)\n",(unsigned)sink.count(),bytes,transferred,hashOk);
+    return false;
+  }
+  esp_err_t finish=esp_ota_end(handle);if(finish!=ESP_OK){Serial.printf("OTA: validacao da imagem ESP falhou %d\n",(int)finish);return false;}
   if(!otaPrefs.begin("taro-ota",false))return false;
   bool attemptSaved=otaPrefs.putUInt("last-attempt",(uint32_t)seq)==sizeof(uint32_t);
   otaPrefs.end();

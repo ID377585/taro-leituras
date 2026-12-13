@@ -41,6 +41,7 @@ Deno.serve(async request=>{
      queue_blocked:typeof diag.queue_blocked==='boolean'?diag.queue_blocked:null,
      flash_encrypted:typeof diag.flash_encrypted==='boolean'?diag.flash_encrypted:null,
      nvs_encryption_configured:typeof diag.nvs_encryption_configured==='boolean'?diag.nvs_encryption_configured:null,
+     secure_boot_enabled:typeof diag.secure_boot_enabled==='boolean'?diag.secure_boot_enabled:null,
      uptime_s:typeof diag.uptime_s==='number'&&Number.isInteger(diag.uptime_s)&&diag.uptime_s>=0&&diag.uptime_s<=4294967?diag.uptime_s:null,
    }:null
    const {error}=await db.from('nfc_readers').update({

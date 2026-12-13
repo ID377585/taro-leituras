@@ -1,6 +1,6 @@
 export type NfcDiagnosticData = {
   pn532_ready?: boolean|null; queue_count?: number|null; queue_fault?: boolean|null;
-  queue_blocked?: boolean|null; uptime_s?: number|null; flash_encrypted?:boolean|null; nvs_encryption_configured?:boolean|null;
+  queue_blocked?: boolean|null; uptime_s?: number|null; flash_encrypted?:boolean|null; nvs_encryption_configured?:boolean|null; secure_boot_enabled?:boolean|null;
 }
 type Reader = {enabled:boolean;last_seen_at:string|null;setup_mode:boolean;wifi_ssid:string;wifi_rssi:number|null;firmware_version:string;diagnostics?:NfcDiagnosticData|null}
 export default function NfcDiagnostics({reader}:{reader:Reader|null|undefined}){
@@ -18,7 +18,7 @@ export default function NfcDiagnostics({reader}:{reader:Reader|null|undefined}){
     </div>
     {!fresh&&reader?.last_seen_at&&<div className="alert info">Rede e sinal exibidos são do último contato, não representam conexão atual.</div>}
     {fresh&&reader?.setup_mode&&<div className="alert info">Último contato informado em modo de configuração.</div>}
-    {fresh&&(d?.flash_encrypted===false||d?.nvs_encryption_configured===false)&&<div className="alert warn">Proteção física das credenciais ainda não homologada para comercialização.</div>}
+    {fresh&&(d?.flash_encrypted===false||d?.nvs_encryption_configured===false||d?.secure_boot_enabled===false)&&<div className="alert warn">Proteção física das credenciais ainda não homologada para comercialização.</div>}
     {fresh&&d?.pn532_ready===false&&<div className="alert warn">O ESP32 está online, mas o sensor não respondeu. Confira a montagem antes de usar as cartas.</div>}
     {fresh&&(d?.queue_fault||d?.queue_blocked)&&<div className="alert warn">Eventos preservados; interrompa novas leituras e procure suporte. Não apague a fila.</div>}
   </div>

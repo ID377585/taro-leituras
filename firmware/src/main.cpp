@@ -64,7 +64,7 @@ String diagnosticJson(){
 #endif
   return String(",\"diagnostics\":{\"pn532_ready\":")+(readerReady?"true":"false")+
     ",\"queue_count\":"+String(queueCount)+",\"queue_fault\":"+(queueStorageFault?"true":"false")+
-    ",\"queue_blocked\":"+(queueScopeBlocked?"true":"false")+",\"uptime_s\":"+String(millis()/1000)+",\"flash_encrypted\":"+(esp_flash_encryption_enabled()?"true":"false")+",\"nvs_encryption_configured\":"+(nvsEncrypted?"true":"false")+"}";
+    ",\"queue_blocked\":"+(queueScopeBlocked?"true":"false")+",\"uptime_s\":"+String(millis()/1000)+",\"flash_encrypted\":"+(esp_flash_encryption_enabled()?"true":"false")+",\"nvs_encryption_configured\":"+(nvsEncrypted?"true":"false")+",\"secure_boot_enabled\":"+(esp_secure_boot_enabled()?"true":"false")+"}";
 }
 void closePortal();
 void maintainLed(){
