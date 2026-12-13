@@ -14,7 +14,7 @@ Deno.serve(async request=>{
     const {data,error}=await db.rpc('security_guest_rate_consume_internal',{p_key_hash:await sha256Hex(key),p_limit:max,p_window_seconds:60,p_block_seconds:60})
     return !error&&data?.allowed===true
   }
-  if(!await limit('nfc-ota-ip:'+ip,60))return json(request,{error:'rate_limited'},429)
+  if(!await limit('nfc-ota-ip:'+ip,240))return json(request,{error:'rate_limited'},429)
   const [{data:r},{data:s}]=await Promise.all([
     db.from('nfc_readers').select('id,enabled,owner_id,kit_id,active_session_id').eq('id',id).maybeSingle(),
     db.from('nfc_reader_secrets').select('sha256_hex').eq('reader_id',id).maybeSingle(),
@@ -26,9 +26,9 @@ Deno.serve(async request=>{
     db.from('nfc_kits').select('status,owner_id').eq('id',r.kit_id).maybeSingle()
   ])
   if(!owner?.active||!['admin','tarologist'].includes(owner.role)||!kit||kit.status!=='active'||kit.owner_id!==r.owner_id)return json(request,{error:'reader_unavailable'},403)
-  if(!await limit('nfc-ota-reader:'+id,12))return json(request,{error:'rate_limited'},429)
+  if(!await limit('nfc-ota-reader:'+id,80))return json(request,{error:'rate_limited'},429)
   const url=new URL(request.url),kind=url.searchParams.get('artifact')
-  if(kind!=='manifest'&&kind!=='image')return json(request,{error:'invalid_artifact'},400)
+  if(kind!=='manifest'&&kind!=='image'&&kind!=='chunk')return json(request,{error:'invalid_artifact'},400)
   const bucket=db.storage.from('nfc-firmware-private')
   const {data:manifest,error}=await bucket.download(id+'/current.manifest')
   if(error||!manifest||manifest.size>512)return json(request,{error:'no_release'},404)
@@ -39,7 +39,15 @@ Deno.serve(async request=>{
   const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
   if(kind==='manifest')return new Response(raw,{headers:{...headers,'Content-Type':'text/plain','Content-Length':String(manifest.size)}})
   if(url.searchParams.get('sequence')!==parts[2])return json(request,{error:'release_changed'},409)
+  let offset=0,length=Number(parts[3])
+  if(kind==='chunk'){
+    const o=url.searchParams.get('offset')??'',n=url.searchParams.get('length')??''
+    if(!/^(0|[1-9][0-9]{0,6})$/.test(o)||!/^[1-9][0-9]{0,4}$/.test(n))return json(request,{error:'invalid_range'},400)
+    offset=Number(o);length=Number(n)
+    if(length>32768||offset+length>Number(parts[3]))return json(request,{error:'invalid_range'},416)
+  }
   const {data:image,error:err}=await bucket.download(id+'/'+parts[2]+'.bin')
   if(err||!image||image.size!==Number(parts[3]))return json(request,{error:'bad_image'},503)
-  return new Response(image,{headers:{...headers,'Content-Type':'application/octet-stream','Content-Length':String(image.size)}})
+  const payload=kind==='chunk'?image.slice(offset,offset+length):image
+  return new Response(payload,{headers:{...headers,'Content-Type':'application/octet-stream','Content-Length':String(payload.size)}})
 })

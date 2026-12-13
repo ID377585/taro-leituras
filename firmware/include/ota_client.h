@@ -1,10 +1,17 @@
 #pragma once
 #include <Arduino.h>
+#include <memory>
+#include <new>
 #include <esp_ota_ops.h>
+#include <esp_http_client.h>
 #include <esp_flash_encrypt.h>
 #include <esp_secure_boot.h>
 #include <esp_partition.h>
 #include <sdkconfig.h>
+// Arduino otherwise confirms a pending image inside initArduino(), before our self-test.
+#if defined(CONFIG_APP_ROLLBACK_ENABLE) && CONFIG_APP_ROLLBACK_ENABLE
+extern "C" bool verifyRollbackLater(void){return true;}
+#endif
 #ifdef TARO_OTA_ENABLED
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -83,48 +90,68 @@ static bool otaCheckAndInstall(){
   bool verified=mbedtls_pk_parse_public_key(&pk,(const unsigned char*)TARO_OTA_PUBLIC_KEY,strlen(TARO_OTA_PUBLIC_KEY)+1)==0
     &&mbedtls_pk_verify(&pk,MBEDTLS_MD_SHA256,manifestHash,32,signature,sigLen)==0;
   mbedtls_pk_free(&pk);if(!verified){Serial.println("OTA: assinatura rejeitada");return false;}
-  WiFiClientSecure imageTls;HTTPClient image;
-  if(!otaOpen(image,imageTls,endpoint+"?artifact=image&sequence="+String(seq)))return false;
-  if(image.GET()!=200||image.getSize()!=(int)bytes){image.end();return false;}
+  // Retrieve bounded blocks; retry a failed transfer before writing it to flash.
+  // Only the signed full-image SHA-256 can authorize selection of the new slot.
+  constexpr size_t BLOCK=32768;
+  std::unique_ptr<uint8_t[]> buf(new(std::nothrow) uint8_t[BLOCK]);
+  if(!buf){Serial.println("OTA: memoria insuficiente");return false;}
+  tls.stop();
   esp_ota_handle_t handle;
-  if(esp_ota_begin(partition,bytes,&handle)!=ESP_OK){image.end();return false;}
+  if(esp_ota_begin(partition,bytes,&handle)!=ESP_OK)return false;
   mbedtls_md_context_t hash;mbedtls_md_init(&hash);
   bool ok=mbedtls_md_setup(&hash,md,0)==0&&mbedtls_md_starts(&hash)==0;
-  // Use the framework HTTP stream reader rather than polling TLS available().
-  // The sink bounds writes to the signed length and never selects a partial image.
-  class OtaSink final:public Stream{
-    esp_ota_handle_t handle;mbedtls_md_context_t&hash;size_t total,received=0;
-    uint32_t started=millis();bool failed=false;
-  public:
-    OtaSink(esp_ota_handle_t h,mbedtls_md_context_t&ctx,size_t n):handle(h),hash(ctx),total(n){}
-    size_t write(uint8_t v) override{return write(&v,1);}
-    size_t write(const uint8_t* data,size_t n) override{
-      if(failed||setupRequested.load()||millis()-started>=180000||n>total-received){failed=true;return 0;}
-      esp_err_t err=esp_ota_write(handle,data,n);
-      if(err!=ESP_OK||mbedtls_md_update(&hash,data,n)!=0){
-        failed=true;Serial.printf("OTA: falha de escrita/hash no byte %u, esp=%d\n",(unsigned)received,(int)err);return 0;
+  size_t received=0;uint32_t started=millis();
+  while(ok&&received<bytes&&!setupRequested.load()&&millis()-started<300000){
+    size_t length=min(BLOCK,(size_t)bytes-received);
+    bool blockOk=false;
+    for(int attempt=0;attempt<3&&!blockOk&&!setupRequested.load()&&millis()-started<300000;attempt++){
+      String chunk=endpoint+"?artifact=chunk&sequence="+String(seq)+"&offset="+String(received)+"&length="+String(length);
+      // Arduino NetworkClient::readBytes stops on a transient TLS read error.
+      // Use the ESP-IDF HTTP/TLS client directly, with verified CA and no redirects.
+      esp_http_client_config_t cfg={};
+      cfg.url=chunk.c_str();cfg.cert_pem=NFC_CA_ROOTS;
+      cfg.timeout_ms=12000;cfg.disable_auto_redirect=true;
+      cfg.buffer_size=4096;cfg.buffer_size_tx=2048;
+      esp_http_client_handle_t client=esp_http_client_init(&cfg);
+      int code=-1;int64_t declared=-1;size_t got=0;
+      if(client){
+        String bearer=String("Bearer ")+NFC_READER_TOKEN;
+        esp_http_client_set_header(client,"Authorization",bearer.c_str());
+        esp_http_client_set_header(client,"x-reader-id",NFC_READER_ID);
+        if(esp_http_client_open(client,0)==ESP_OK){
+          declared=esp_http_client_fetch_headers(client);
+          code=esp_http_client_get_status_code(client);
+          if(code==200&&declared==(int64_t)length){
+            while(got<length&&!setupRequested.load()&&millis()-started<300000){
+              int n=esp_http_client_read(client,(char*)buf.get()+got,(int)min((size_t)4096,length-got));
+              if(n<=0)break;
+              got+=(size_t)n;
+            }
+          }
+          esp_http_client_close(client);
+        }
+        esp_http_client_cleanup(client);
       }
-      size_t previous=received;received+=n;
-      if(previous/65536!=received/65536||received==total)
-        Serial.printf("OTA: recebido %u/%u\n",(unsigned)received,(unsigned)total);
-      return n;
+      blockOk=got==length&&code==200;
+      if(!blockOk){
+        Serial.printf("OTA: bloco %u tentativa %d HTTP %d length=%ld %u/%u\n",(unsigned)received,attempt+1,code,(long)declared,(unsigned)got,(unsigned)length);
+        if(code==401||code==403||code==409||code==429)break;
+        delay(350);
+      }
     }
-    int available() override{return 0;}
-    int read() override{return -1;}
-    int peek() override{return -1;}
-    void flush() override{}
-    bool complete() const{return !failed&&received==total;}
-    size_t count() const{return received;}
-  };
-  OtaSink sink(handle,hash,bytes);
+    if(!blockOk){ok=false;break;}
+    esp_err_t err=esp_ota_write(handle,buf.get(),length);
+    if(err!=ESP_OK||mbedtls_md_update(&hash,buf.get(),length)!=0){ok=false;break;}
+    received+=length;
+    if(received%65536==0||received==bytes)Serial.printf("OTA: recebido %u/%lu\n",(unsigned)received,bytes);
+    delay(1);
+  }
   uint8_t actual[32]={};
-  int transferred=ok?image.writeToStream(&sink):-1;
-  bool hashOk=ok&&sink.complete()&&mbedtls_md_finish(&hash,actual)==0&&memcmp(expected,actual,32)==0;
-  ok=hashOk&&transferred==(int)bytes;
-  mbedtls_md_free(&hash);image.end();
+  ok=ok&&!setupRequested.load()&&received==bytes&&mbedtls_md_finish(&hash,actual)==0&&memcmp(expected,actual,32)==0;
+  mbedtls_md_free(&hash);
   if(!ok){
     esp_ota_abort(handle);
-    Serial.printf("OTA: imagem rejeitada ou incompleta (%u/%lu, HTTP stream=%d, hash=%d)\n",(unsigned)sink.count(),bytes,transferred,hashOk);
+    Serial.printf("OTA: imagem rejeitada ou incompleta (%u/%lu)\n",(unsigned)received,bytes);
     return false;
   }
   esp_err_t finish=esp_ota_end(handle);if(finish!=ESP_OK){Serial.printf("OTA: validacao da imagem ESP falhou %d\n",(int)finish);return false;}

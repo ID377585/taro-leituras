@@ -18,3 +18,7 @@ Referências oficiais:
 - https://docs.espressif.com/projects/esp-idf/en/stable/esp32/security/secure-boot-v2.html
 - https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/nvs_encryption.html
 - https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/ota.html
+
+## Preparacao e testes offline — segunda rodada
+A tabela candidata firmware/factory/partitions-secure-v2.csv foi gerada e validada pelo gen_esp32part.py com --secure v2, 4 MB e offset de tabela 0x10000. Ela mantem duas aplicacoes de 0x140000, NVS e nvs_keys de 4 KiB. A tabela e candidata: o bootloader com as opcoes ESP-IDF definitivas ainda deve ser compilado e sua assinatura/tamanho verificados.
+Uma imagem de bancada recebeu assinatura Secure Boot V2 RSA-3072 com chave efemera. espsecure verificou assinatura, rejeitou uma imagem alterada e produziu um arquivo de 1.110.016 bytes dentro do slot. Criptografia Flash AES-256 e descriptografia offline produziram os bytes originais. Isso nao comprova ativacao fisica, nem substitui a validacao NVS e o boot real de uma placa de fabricacao. Nenhum eFuse queimado. Nenhuma chave de teste e chave comercial.
