@@ -1,3 +1,4 @@
+import NfcDiagnostics, {type NfcDiagnosticData} from "../components/NfcDiagnostics"
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { CardRow } from '../types'
@@ -5,7 +6,7 @@ import type { CardRow } from '../types'
 type Reader = {
   id:string; label:string; enabled:boolean; device_serial:string|null;
   firmware_version:string; wifi_ssid:string; wifi_rssi:number|null;
-  last_seen_at:string|null; setup_mode:boolean; active_session_id:string|null;
+  last_seen_at:string|null; setup_mode:boolean; active_session_id:string|null;diagnostics?:NfcDiagnosticData|null;
 }
 type Kit = {
   id:string; kit_code:string; label:string; deck_name:string; card_total:number;
@@ -126,6 +127,12 @@ export default function KitsAdminPage(){
     }
   }
 
+  const exportProvision=()=>{
+    if(!bundle)return
+    const blob=new Blob([JSON.stringify({schema:1,firmware_values:bundle.firmware_values},null,2)],{type:"application/json"})
+    const url=URL.createObjectURL(blob);const link=document.createElement("a")
+    link.href=url;link.download=bundle.kit.kit_code+"-provision.private.json";link.click();URL.revokeObjectURL(url)
+  }
   const firmwareBlock=bundle?Object.entries(bundle.firmware_values).map(([k,v])=>`#define ${k} "${v}"`).join('\n'):''
 
   return <div className="stack">
@@ -154,6 +161,7 @@ export default function KitsAdminPage(){
       <div className="public-actions">
         <button type="button" className="btn ghost" onClick={()=>void navigator.clipboard.writeText(bundle.activation_code_once)}>Copiar código de ativação</button>
         <button type="button" className="btn ghost" onClick={()=>void navigator.clipboard.writeText(firmwareBlock)}>Copiar configuração do firmware</button>
+        <button type="button" className="btn ghost" onClick={exportProvision}>Baixar provisionamento privado</button>
         <button type="button" className="btn ghost" onClick={()=>setBundle(null)}>Ocultar dados sensíveis</button>
       </div>
     </section>}
@@ -176,6 +184,7 @@ export default function KitsAdminPage(){
         <p className="muted">{selected.deck_name} · {selected.mapped_cards}/{selected.card_total} cartas cadastradas</p></div>
         <span className="badge gold">{statusLabel[selected.status]??selected.status}</span></div>
 
+      <NfcDiagnostics reader={selected.reader}/>
       <div className="grid cols-3">
         <label className="field">UID da etiqueta<input value={uid} onChange={e=>setUid(e.target.value.toUpperCase().replace(/[^0-9A-F]/g,''))} placeholder="04AA1122334455"/></label>
         <label className="field">Carta<select value={cardId} onChange={e=>setCardId(e.target.value)}><option value="">Selecione</option>{cards.map(card=><option key={card.id} value={card.id}>{card.id} — {card.name}</option>)}</select></label>

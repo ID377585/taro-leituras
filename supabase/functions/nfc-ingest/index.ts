@@ -32,12 +32,27 @@ Deno.serve(async request=>{
    const wifi=String(body.wifi_ssid??'').slice(0,80)
    const rssi=Number(body.wifi_rssi)
    const setupMode=Boolean(body.setup_mode)
+   const d=body.diagnostics
+   const diag=(d&&typeof d==='object'&&!Array.isArray(d))?d as Record<string,unknown>:null
+   const diagnostics=diag?{
+     pn532_ready:typeof diag.pn532_ready==='boolean'?diag.pn532_ready:null,
+     queue_count:typeof diag.queue_count==='number'&&Number.isInteger(diag.queue_count)&&diag.queue_count>=0&&diag.queue_count<=12?diag.queue_count:null,
+     queue_fault:typeof diag.queue_fault==='boolean'?diag.queue_fault:null,
+     queue_blocked:typeof diag.queue_blocked==='boolean'?diag.queue_blocked:null,
+     flash_encrypted:typeof diag.flash_encrypted==='boolean'?diag.flash_encrypted:null,
+     nvs_encryption_configured:typeof diag.nvs_encryption_configured==='boolean'?diag.nvs_encryption_configured:null,
+     secure_boot_enabled:typeof diag.secure_boot_enabled==='boolean'?diag.secure_boot_enabled:null,
+     uptime_s:typeof diag.uptime_s==='number'&&Number.isInteger(diag.uptime_s)&&diag.uptime_s>=0&&diag.uptime_s<=4294967?diag.uptime_s:null,
+   }:null
    const {error}=await db.from('nfc_readers').update({
-     firmware_version:firmware,wifi_ssid:wifi,
+     firmware_version:firmware,wifi_ssid:wifi,diagnostics,
      wifi_rssi:Number.isFinite(rssi)?Math.max(-120,Math.min(0,Math.round(rssi))):null,
      last_seen_at:new Date().toISOString(),setup_mode:setupMode,updated_at:new Date().toISOString(),
    }).eq('id',readerId)
-   return error?json(request,{error:'heartbeat_failed'},500):json(request,{ok:true,enabled:reader.enabled})
+   if(error)return json(request,{error:'heartbeat_failed'},500)
+   const response=json(request,{ok:true,enabled:reader.enabled})
+   if(reader.enabled)response.headers.set('x-taro-scope',reader.owner_id+':'+(reader.active_session_id??'-'))
+   return response
  }
 
  if(!reader.enabled)return json(request,{error:'reader_disabled'},403)
@@ -51,8 +66,11 @@ Deno.serve(async request=>{
    if(kit.status==='active'&&kit.owner_id!==reader.owner_id)return json(request,{error:'kit_owner_mismatch'},403)
  }
 
- const uid=String(body.uid_hex??'').toUpperCase().replace(/[^0-9A-F]/g,'')
+ const queued=body.action==='queued_scan_v1'
+ const uid=String((queued?body.queued_uid_hex:body.uid_hex)??'').toUpperCase().replace(/[^0-9A-F]/g,'')
  const eventKey=String(body.event_key??'').toUpperCase()
+ const expectedScope=reader.owner_id+':'+(reader.active_session_id??'-')
+ if(queued&&body.queue_scope!==expectedScope)return json(request,{error:'scan_scope_mismatch'},409)
  if(!/^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)||!/^[0-9A-F]{32}$/.test(eventKey))
    return json(request,{error:'invalid_scan'},400)
 
@@ -60,7 +78,7 @@ Deno.serve(async request=>{
    last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString(),
  }).eq('id',readerId)
 
- const {data:existing}=await db.from('nfc_scan_events').select('id,event_key,outcome,session_card_id,created_at').eq('reader_id',readerId).eq('event_key',eventKey).maybeSingle()
+ const {data:existing}=await db.from('nfc_scan_events').select('id,event_key,outcome,session_card_id,created_at').eq('reader_id',readerId).eq('owner_id',reader.owner_id).eq('event_key',eventKey).maybeSingle()
  if(existing)return json(request,{duplicate:true,event:existing})
 
  let binding:any=null
@@ -84,7 +102,7 @@ Deno.serve(async request=>{
 
  if(!error&&event)return json(request,{duplicate:false,event},201)
  if(error?.code==='23505'){
-   const {data:duplicate}=await db.from('nfc_scan_events').select('id,event_key,outcome,session_card_id,created_at').eq('reader_id',readerId).eq('event_key',eventKey).single()
+   const {data:duplicate}=await db.from('nfc_scan_events').select('id,event_key,outcome,session_card_id,created_at').eq('reader_id',readerId).eq('owner_id',reader.owner_id).eq('event_key',eventKey).single()
    if(duplicate)return json(request,{duplicate:true,event:duplicate})
  }
  return json(request,{error:'scan_not_recorded'},error?.code==='22023'?409:500)

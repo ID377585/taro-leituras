@@ -1,8 +1,9 @@
+import NfcDiagnostics, {type NfcDiagnosticData} from "../components/NfcDiagnostics"
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { SessionRow } from '../types'
 
-type Reader={id:string;label:string;enabled:boolean;active_session_id:string|null;firmware_version:string;wifi_ssid:string;wifi_rssi:number|null;last_seen_at:string|null;setup_mode:boolean}
+type Reader={id:string;label:string;enabled:boolean;active_session_id:string|null;firmware_version:string;wifi_ssid:string;wifi_rssi:number|null;last_seen_at:string|null;setup_mode:boolean;diagnostics?:NfcDiagnosticData|null}
 type Kit={id:string;kit_code:string;label:string;deck_name:string;card_total:number;status:string;wifi_ap_ssid:string;mapped_cards:number;setup_pin:string|null;reader:Reader|null}
 const online=(date:string|null)=>Boolean(date&&Date.now()-new Date(date).getTime()<120000)
 
@@ -94,11 +95,12 @@ export default function NfcAdminPage(){
         </div>
 
         <div className="grid cols-4">
-          <div className="stat"><div className="l">Rede atual</div><strong>{selected.reader?.wifi_ssid||'Não conectado'}</strong></div>
+          <div className="stat"><div className="l">{selected.reader?.last_seen_at&&online(selected.reader.last_seen_at)?"Rede atual":"Última rede registrada"}</div><strong>{selected.reader?.wifi_ssid||'Não conectado'}</strong></div>
           <div className="stat"><div className="l">Sinal</div><strong>{selected.reader?.wifi_rssi!=null?selected.reader.wifi_rssi+' dBm':'—'}</strong></div>
           <div className="stat"><div className="l">Firmware</div><strong>{selected.reader?.firmware_version||'—'}</strong></div>
           <div className="stat"><div className="l">Último contato</div><strong>{selected.reader?.last_seen_at?new Date(selected.reader.last_seen_at).toLocaleString('pt-BR'):'Nunca'}</strong></div>
         </div>
+        <NfcDiagnostics reader={selected.reader}/>
       </section>}
 
       {selected&&<section className="card stack">
@@ -109,7 +111,7 @@ export default function NfcAdminPage(){
           <li>No celular, abra Wi-Fi e conecte na rede <code>{selected.wifi_ap_ssid}</code>.</li>
           <li>Senha da rede do kit: <code>{selected.setup_pin??'PIN do cartão entregue com o kit'}</code>.</li>
           <li>A tela de configuração deve abrir sozinha. Se não abrir, acesse <code>http://192.168.4.1</code>.</li>
-          <li>Escolha o Wi-Fi do local ou o hotspot do celular, informe a senha e toque em <strong>Salvar e conectar</strong>.</li>
+          <li>Escolha o Wi-Fi do local ou o hotspot do celular, informe a senha e toque em <strong>Testar e conectar</strong>.</li>
         </ol>
         <div className="alert info">O aparelho memoriza até 5 redes e tenta reconectar automaticamente. Redes públicas que exigem aceitar termos ou fazer login em uma página externa podem não funcionar diretamente no ESP32; nesses locais, use um Wi-Fi comum ou o hotspot do celular.</div>
         <div className="public-actions"><button className="btn ghost" onClick={()=>window.open('http://192.168.4.1','_blank')}>Abrir configuração local</button><button className="btn ghost" onClick={()=>void load()}>Atualizar status</button></div>

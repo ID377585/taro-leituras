@@ -27,7 +27,7 @@ const authContext=async(request:Request)=>{
 }
 const kitDetails=async(kitRow:any,showSecret:boolean)=>{
   const [{data:reader},{count},{data:secret}]=await Promise.all([
-    admin.from('nfc_readers').select('id,label,enabled,device_serial,firmware_version,wifi_ssid,wifi_rssi,last_seen_at,setup_mode,active_session_id').eq('kit_id',kitRow.id).maybeSingle(),
+    admin.from('nfc_readers').select('id,label,enabled,device_serial,firmware_version,wifi_ssid,wifi_rssi,last_seen_at,setup_mode,active_session_id,diagnostics').eq('kit_id',kitRow.id).maybeSingle(),
     admin.from('nfc_kit_cards').select('*',{count:'exact',head:true}).eq('kit_id',kitRow.id),
     showSecret?admin.from('nfc_kit_secrets').select('setup_pin,activation_used_at').eq('kit_id',kitRow.id).maybeSingle():Promise.resolve({data:null}),
   ])
