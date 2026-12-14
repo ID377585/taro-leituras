@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { presence, presenceLabel, presenceClass, sensorLabel } from '../lib/nfcPresence'
 import type { SessionRow } from '../types'
 
-type Reader={id:string;label:string;enabled:boolean;active_session_id:string|null;firmware_version:string;wifi_ssid:string;wifi_rssi:number|null;last_seen_at:string|null;setup_mode:boolean}
+type Reader={id:string;label:string;enabled:boolean;active_session_id:string|null;firmware_version:string;wifi_ssid:string;wifi_rssi:number|null;last_seen_at:string|null;sensor_ready?:boolean|null; sensor_reported_at?:string|null; setup_mode:boolean}
 type Kit={id:string;kit_code:string;label:string;deck_name:string;card_total:number;status:string;wifi_ap_ssid:string;mapped_cards:number;setup_pin:string|null;reader:Reader|null}
-const online=(date:string|null)=>Boolean(date&&Date.now()-new Date(date).getTime()<120000)
+
 
 export default function NfcAdminPage(){
+  const [now,setNow]=useState(Date.now)
   const [kits,setKits]=useState<Kit[]>([])
   const [selectedId,setSelectedId]=useState('')
   const [activation,setActivation]=useState('')
@@ -16,6 +18,7 @@ export default function NfcAdminPage(){
   const [busy,setBusy]=useState(false)
   const selected=useMemo(()=>kits.find(k=>k.id===selectedId)??kits[0]??null,[kits,selectedId])
 
+  const state=presence(selected?.reader?.last_seen_at,selected?.reader?.firmware_version,now)
   const call=async(fn:string,body:Record<string,unknown>)=>{
     setBusy(true);setMessage('')
     try{
@@ -45,7 +48,21 @@ export default function NfcAdminPage(){
     if(!sessionResult.error)setSessions((sessionResult.data??[]) as SessionRow[])
   }
 
-  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer)},[])
+  useEffect(()=>{
+    void load()
+    let stopped=false, pending=false
+    const refresh=async()=>{
+      if(stopped||pending||document.hidden)return
+      pending=true
+      try{
+        const {data,error}=await supabase.functions.invoke('nfc-kit',{body:{action:'list'}})
+        if(!stopped&&!error&&data?.kits)setKits(data.kits as Kit[])
+      }finally{pending=false}
+    }
+    const timer=window.setInterval(()=>void refresh().catch(()=>{}),5000)
+    const clock=window.setInterval(()=>setNow(Date.now()),1000)
+    return()=>{stopped=true;window.clearInterval(timer);window.clearInterval(clock)}
+  },[])
   useEffect(()=>{setSessionId(selected?.reader?.active_session_id??'')},[selected?.reader?.id,selected?.reader?.active_session_id])
 
   const activate=async()=>{
@@ -90,15 +107,16 @@ export default function NfcAdminPage(){
       {selected&&<section className="card stack">
         <div className="session-row">
           <div className="grow"><div className="kicker">{selected.kit_code}</div><h2>{selected.deck_name}</h2><p className="muted">{selected.mapped_cards}/{selected.card_total} cartas pré-cadastradas</p></div>
-          <span className={`badge ${selected.reader?.last_seen_at&&online(selected.reader.last_seen_at)?'live':'off'}`}>{selected.reader?.last_seen_at&&online(selected.reader.last_seen_at)?'KIT ONLINE':'KIT OFFLINE'}</span>
+          <span className={`badge ${presenceClass[state]}`}>{state==='unstable'?presenceLabel[state]:'KIT '+presenceLabel[state]}</span>
         </div>
 
         <div className="grid cols-4">
-          <div className="stat"><div className="l">Rede atual</div><strong>{selected.reader?.wifi_ssid||'Não conectado'}</strong></div>
-          <div className="stat"><div className="l">Sinal</div><strong>{selected.reader?.wifi_rssi!=null?selected.reader.wifi_rssi+' dBm':'—'}</strong></div>
+          <div className="stat"><div className="l">Última rede informada</div><strong>{selected.reader?.wifi_ssid||'Não conectado'}</strong></div>
+          <div className="stat"><div className="l">Último sinal</div><strong>{selected.reader?.wifi_rssi!=null?selected.reader.wifi_rssi+' dBm':'—'}</strong></div>
           <div className="stat"><div className="l">Firmware</div><strong>{selected.reader?.firmware_version||'—'}</strong></div>
           <div className="stat"><div className="l">Último contato</div><strong>{selected.reader?.last_seen_at?new Date(selected.reader.last_seen_at).toLocaleString('pt-BR'):'Nunca'}</strong></div>
         </div>
+        <div className="alert info">ESP32 / servidor: {presenceLabel[state]}. Sensor PN532: {sensorLabel(state,selected.reader?.sensor_ready,selected.reader?.sensor_reported_at,now)}. Kit online não confirma leitura NFC.</div>
       </section>}
 
       {selected&&<section className="card stack">
