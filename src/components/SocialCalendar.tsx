@@ -106,7 +106,6 @@ export default function SocialCalendar({
 
   const handleDayKey = (k: string) => {
     setSelected(k)
-    onCreateOnDate(k)
   }
 
   return (
@@ -191,7 +190,12 @@ export default function SocialCalendar({
           </div>
           <button className="btn gold sm" onClick={() => onCreateOnDate(selected)}>+ Novo post neste dia</button>
           {selPosts.length === 0 && <p className="muted">Nenhuma publicação neste dia.</p>}
-          {selPosts.map(p => (
+          {selPosts.map(p => p.id.startsWith('metricool:') ? (
+            <div className="day-post" key={p.id}>
+              <strong>{p.title}</strong>
+              <div>{p.networks[0]} · {new Date(p.scheduled_at).toLocaleTimeString('pt-BR')} · Externo, sem confirmação</div>
+            </div>
+          ) : (
             <div
               key={p.id}
               className="day-post editable"
@@ -220,14 +224,14 @@ export default function SocialCalendar({
                     {p.networks.filter(n => PATHS[n]).map(n => <NetPill key={n} net={n} />)}
                   </div>
                 </div>
-                <span className={`badge ${statusLabel[p.status]?.cls ?? 'off'}`}>{statusLabel[p.status]?.txt ?? p.status}</span>
+                <span className={`badge ${statusLabel[p.status]?.cls ?? 'off'}`}>{p.results?.tiktok==='lembrete'&&p.networks.length===1?'Manual':statusLabel[p.status]?.txt ?? p.status}</span>
               </div>
-              {p.status === 'published' && <div className="ok-line">✓ Postado com sucesso</div>}
+              {p.status === 'published' && p.networks.some(n=>n!=='tiktok') && <div className="ok-line">✓ Postado com sucesso</div>}
               {Object.entries(p.results ?? {}).filter(([, v]) => String(v).startsWith('erro')).map(([k2, v]) => (
                 <div key={k2} className="err-line">{k2}: {String(v)}</div>
               ))}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {(p.status === 'scheduled' || p.status === 'failed' || p.status === 'partial') && (
+                {p.status === 'scheduled' && (
                   <button className="btn sm" onClick={e => { e.stopPropagation(); onPublishNow(p) }}>Publicar agora</button>
                 )}
                 {p.networks.includes('tiktok') && (
