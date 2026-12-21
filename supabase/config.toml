@@ -17,3 +17,9 @@ verify_jwt = true
 
 [functions.guest-access]
 verify_jwt = false
+
+[functions.helena-marketing]
+verify_jwt = true
+
+[functions.publish-posts]
+verify_jwt = true

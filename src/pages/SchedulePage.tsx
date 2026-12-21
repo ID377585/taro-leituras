@@ -3,6 +3,8 @@ import { supabase, SUPABASE_URL } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { copyToClipboard } from '../services/report'
 import SocialCalendar, { NetPill } from '../components/SocialCalendar'
+import Studio from '../marketing/Studio'
+import {warning,importSchedule} from '../marketing/editorial'
 import type { ScheduledPost } from '../types'
 
 const NETWORKS = [
@@ -29,6 +31,11 @@ const toDatetimeLocal = (value: string | Date) => {
 const defaultTimeForDate = (dateKey: string) => `${dateKey}T09:00`
 
 export default function SchedulePage() {
+  const {session, profile}=useAuth()
+  if(!session||!profile)return null
+  return <Workspace key={session.user.id} owner={session.user.id}/>
+}
+function Workspace({owner}:{owner:string}) {
   const { session, profile } = useAuth()
   const isAdmin = profile?.role === 'admin'
   const [posts, setPosts] = useState<ScheduledPost[]>([])
@@ -50,15 +57,92 @@ export default function SchedulePage() {
   const [waCfg, setWaCfg] = useState({ phone_number_id: '', access_token: '' })
   const [cfgMsg, setCfgMsg] = useState('')
 
-  const load = () => supabase.from('scheduled_posts').select('*').order('scheduled_at', { ascending: false }).limit(100)
-    .then(({ data }) => setPosts((data as ScheduledPost[]) ?? []))
-  useEffect(() => { void load() }, [])
+  const mirrorKey='taro:metricool:1:'+owner
+  const [external,setExternal]=useState<ScheduledPost[]>(()=>{
+    try{return importSchedule(JSON.parse(localStorage.getItem(mirrorKey)||'null'),owner)}catch{return []}
+  })
+  const [snapshotDate,setSnapshotDate]=useState('')
+  useEffect(()=>{
+    let live=true
+    supabase.from('helena_external_calendar').select('snapshot,captured_at').eq('owner_id',owner).maybeSingle().then(({data,error})=>{
+      if(!live||error||!data?.snapshot)return
+      try{
+        if(localStorage.getItem(mirrorKey)!==null)return
+        setExternal(importSchedule(data.snapshot,owner))
+        setSnapshotDate(new Date(data.captured_at).toLocaleString('pt-BR'))
+      }catch{ /* Keep local calendar usable if the snapshot cannot be read. */ }
+    })
+    return ()=>{live=false}
+  },[owner])
+  const allPosts=useMemo(()=>[...posts,...external],[posts,external])
+  const importMirror=async(file:File)=>{
+    try{
+      if(file.size>500000)throw Error()
+      const raw=await file.text()
+      const obj=JSON.parse(raw)
+      const items=importSchedule(obj,owner)
+      if(!confirm('Importar '+items.length+' horários de '+String(obj.brand||'Metricool').slice(0,75)+' para '+profile?.full_name+'? Substitui apenas a cópia externa deste navegador.'))return
+      localStorage.setItem(mirrorKey,raw)
+      setSnapshotDate('');setExternal(items)
+      setNotice('Cópia externa atualizada. Nenhum envio criado.')
+    }catch{setNotice('Falha ao importar. Use o JSON de agenda do Metricool no formato da central, até 500 KB.')}
+  }
+  const [sync,setSync]=useState(()=>{try{return localStorage.getItem(mirrorKey+':sync')==='on'}catch{return false}})
+  const [syncMsg,setSyncMsg]=useState('')
+  useEffect(()=>{
+    if(!sync)return
+    let live=true
+    async function pull(){
+      try{
+        const {data,error}=await supabase.functions.invoke('helena-marketing',{body:{operation:'schedule'}})
+        if(error)throw Error()
+        const rows=importSchedule(data,owner)
+        if(!live)return
+        localStorage.setItem(mirrorKey,JSON.stringify(data))
+        setSnapshotDate('');setExternal(rows)
+        setSyncMsg('Atualizado às '+new Date().toLocaleTimeString('pt-BR')+' · '+rows.length+' horários.')
+      }catch{
+        if(live){
+          setSync(false);setSyncMsg('Sincronização pausada. Verifique a integração Metricool. Cópia anterior preservada.')
+          try{localStorage.removeItem(mirrorKey+':sync')}catch{}
+        }
+      }
+    }
+    void pull()
+    const interval=setInterval(pull,3600000)
+    return ()=>{live=false;clearInterval(interval)}
+  },[sync,owner])
+  const [channels,setChannels]=useState<string[]|null>(null)
+  const refreshChannels=async()=>{
+    const {data,error}=await supabase.rpc('my_publishing_channels')
+    setChannels(error?null:data??[])
+  }
+  useEffect(()=>{void refreshChannels()},[owner])
+  const [notice,setNotice]=useState('')
+  const [loadError,setLoadError]=useState('')
+  const [preview,setPreview]=useState('')
+  useEffect(()=>{
+    if(!file){setPreview('');return}
+    const src=URL.createObjectURL(file)
+    setPreview(src)
+    return ()=>URL.revokeObjectURL(src)
+  },[file])
+  const load = async () => {
+    const {data,error}=await supabase.from('scheduled_posts').select('*').eq('created_by',owner).order('scheduled_at',{ascending:false}).limit(1000)
+    setLoadError(error?'Falha ao atualizar a fila. Confira a conexão.':data?.length===1000?'Exibindo os mil registros mais recentes.':'')
+    if(!error)setPosts((data as ScheduledPost[])??[])
+  }
+  useEffect(()=>{
+    void load()
+    const timer=setInterval(()=>void load(),60000)
+    return ()=>clearInterval(timer)
+  },[owner])
 
   useEffect(() => {
     if (!isAdmin || !showSettings) return
-    supabase.from('integration_settings').select('*').then(({ data }) => {
+    supabase.from('integration_settings').select('*').in('key',['meta:'+owner,'whatsapp']).then(({ data }) => {
       for (const row of (data as any[]) ?? []) {
-        if (row.key === 'meta') setMetaCfg({ page_id: '', page_token: '', ig_user_id: '', ...row.value })
+        if (row.key === 'meta:'+owner) setMetaCfg({ page_id: '', page_token: '', ig_user_id: '', ...row.value })
         if (row.key === 'whatsapp') setWaCfg({ phone_number_id: '', access_token: '', ...row.value })
       }
     })
@@ -88,11 +172,17 @@ export default function SchedulePage() {
   }
 
   const openEditPost = (post: ScheduledPost) => {
+    if(post.id.startsWith('metricool:')){setNotice('Registro externo. Confira a entrega no Metricool.');return}
+    if(post.status==='publishing'||post.status==='partial'||post.status==='published'){
+      setNotice('Confira o histórico de cada rede. Esta publicação não pode ser reenviada em conjunto.')
+      return
+    }
+    if(post.status==='failed'&&!confirm('Confirme que não houve publicação nas redes antes de reagendar. Continuar?'))return
     setEditingPost(post)
     setTitle(post.title)
     setCaption(post.caption)
     setFile(null)
-    setNets(post.networks)
+    setNets(post.networks.filter(n=>n!=='tiktok'))
     setWhen(toDatetimeLocal(post.scheduled_at))
     setMsg('')
     setShowForm(true)
@@ -101,6 +191,11 @@ export default function SchedulePage() {
   const savePost = async (e: FormEvent) => {
     e.preventDefault()
     if (!session?.user || !when || nets.length === 0) return
+    if(busy)return
+    if(nets.some(n=>!channels?.includes(n)))return setMsg('Integração não confirmada para este perfil.')
+    if(new Date(when).getTime()<=Date.now())return setMsg('Escolha um horário futuro.')
+    if(warning(caption))return setMsg(warning(caption))
+    if(allPosts.some(p=>p.id!==editingPost?.id&&p.status==='scheduled'&&nets.some(n=>p.networks.includes(n))&&toDatetimeLocal(p.scheduled_at)===when))return setMsg('Já existe um post neste minuto para uma das redes.')
     setBusy(true); setMsg('')
     try {
       let mediaPath = editingPost?.media_path ?? ''
@@ -121,12 +216,13 @@ export default function SchedulePage() {
         title: title.trim(), caption: caption.trim(),
         media_path: mediaPath, media_type: mediaType,
         networks: nets, scheduled_at: new Date(when).toISOString(),
-        status: editingPost?.status === 'published' ? 'published' : 'scheduled',
+        status: 'scheduled',
       }
       const { error } = editingPost
-        ? await supabase.from('scheduled_posts').update(payload).eq('id', editingPost.id)
+        ? await supabase.from('scheduled_posts').update(payload).eq('id', editingPost.id).eq('created_by',owner).eq('status',editingPost.status).select('id').single()
         : await supabase.from('scheduled_posts').insert({ ...payload, created_by: session.user.id })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(error.code==='23505'?'Já existe uma publicação neste horário.':error.message)
+      setNotice('Agendamento salvo na fila interna. A entrega ainda não foi confirmada.')
       closeForm()
       setTitle(''); setCaption(''); setFile(null); setWhen('')
       void load()
@@ -138,21 +234,19 @@ export default function SchedulePage() {
   }
 
   const publishNow = async (p: ScheduledPost) => {
-    await supabase.from('scheduled_posts').update({ scheduled_at: new Date().toISOString() }).eq('id', p.id)
-    // dispara imediatamente a função de publicação
-    const { data: { session: sess } } = await supabase.auth.getSession()
-    await fetch(`${SUPABASE_URL}/functions/v1/publish-posts`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess?.access_token}` },
-      body: JSON.stringify({ source: 'manual' }),
-    }).catch(() => {})
-    setTimeout(() => void load(), 4000)
+    if(p.status!=='scheduled'||!confirm('Enviar agora para as redes selecionadas?'))return
+    const {error}=await supabase.from('scheduled_posts').update({scheduled_at:new Date().toISOString()})
+      .eq('id',p.id).eq('created_by',owner).eq('status','scheduled').eq('scheduled_at',p.scheduled_at).select('id').single()
+    if(error){setNotice('A fila mudou. Atualize antes de tentar novamente.');void load();return}
+    setNotice('Envio solicitado. Aguarde o retorno da rede.')
+    const result=await supabase.functions.invoke('publish-posts',{body:{source:'manual'}})
+    setNotice(result.error?'Sem confirmação. Confira a fila e a rede antes de repetir.':'Fila consultada. Verifique o resultado por rede.')
     void load()
   }
-
-  const removePost = async (p: ScheduledPost) => {
-    if (!window.confirm(`Excluir o post "${p.title || p.caption.slice(0, 40)}"?`)) return
-    await supabase.from('scheduled_posts').delete().eq('id', p.id)
+  const removePost = async (p:ScheduledPost) => {
+    if(p.status==='publishing'||!confirm('Excluir este registro da plataforma? Isso não remove posts das redes.'))return
+    const {error}=await supabase.from('scheduled_posts').delete().eq('id',p.id).eq('created_by',owner).eq('status',p.status).select('id').single()
+    if(error)setNotice('Não foi possível excluir o registro.')
     void load()
   }
 
@@ -164,9 +258,10 @@ export default function SchedulePage() {
   const saveSettings = async () => {
     setCfgMsg('')
     const { error: e1 } = await supabase.from('integration_settings')
-      .upsert({ key: 'meta', value: metaCfg, updated_at: new Date().toISOString() })
+      .upsert({ key: 'meta:'+owner, value: metaCfg, updated_at: new Date().toISOString() })
     const { error: e2 } = await supabase.from('integration_settings')
       .upsert({ key: 'whatsapp', value: waCfg, updated_at: new Date().toISOString() })
+    void refreshChannels()
     setCfgMsg(e1 || e2 ? 'Erro ao salvar.' : '✓ Integrações salvas!')
   }
 
@@ -176,18 +271,34 @@ export default function SchedulePage() {
       <section className="card stack">
         <div className="session-row">
           <div className="grow">
-            <div className="kicker">Marketing</div>
-            <h2>Agendar publicações</h2>
-            <p className="muted">
-              Programe posts com data e hora. Facebook e Instagram publicam <strong>automaticamente</strong> pela API oficial da Meta.
-              TikTok gera a legenda pronta + link direto para postar em 2 cliques (a API deles só libera publicação automática após auditoria do app).
-            </p>
+            <div className="kicker">Publicações</div>
+            <h2>Central de marketing e crescimento</h2>
+            <p className="muted">Facebook e Instagram exigem integração individual configurada. TikTok usa envio manual.</p>
           </div>
           {isAdmin && <button className="btn ghost" onClick={() => setShowSettings(true)}>⚙️ Integrações</button>}
           <button className="btn gold" onClick={() => openCreatePost()}>+ Novo post</button>
         </div>
       </section>
 
+      <div className="muted" role="status">{channels===null?'Configuração de envio não confirmada.':channels.length?'Configuração cadastrada para '+channels.join(', ')+'. A entrega depende das permissões da rede.':'Sem integração individual. Você já pode criar e baixar conteúdos.'}</div>
+      {loadError&&<div role="alert">{loadError}</div>}
+      {notice&&<div role="status">{notice}</div>}
+      <details className="card">
+        <summary>Metricool · {external.length} horários externos {snapshotDate&&'· Cópia de '+snapshotDate}</summary>
+        {snapshotDate&&<p>Agenda compartilhada com seu perfil, somente para consulta. Confira a entrega de cada publicação no Metricool.</p>}
+        <button className="btn ghost sm" onClick={()=>{
+          try{localStorage.setItem(mirrorKey+':sync',sync?'off':'on')}catch{}
+          setSync(!sync);setSyncMsg(sync?'Pausado.':'Consultando agenda…')
+        }}>{sync?'Pausar sincronização':'Sincronizar a cada hora'}</button>
+        <p role="status">{syncMsg}</p>
+        <p>A consulta automática requer acesso à API do Metricool e funciona com esta página aberta. Substitui a cópia local com os próximos 31 dias.</p>
+        <p>Importação manual, somente leitura. Os horários ajudam a evitar duplicações e não confirmam entrega. Atualize a cópia se a programação mudar.</p>
+        <input aria-label="Importar agenda externa" type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void importMirror(file);e.target.value=''}}/>
+        {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.setItem(mirrorKey,JSON.stringify({origin:'Metricool',events:[]}));setSnapshotDate('');setExternal([])}}>Ocultar neste navegador</button>}
+      </details>
+      <Studio owner={owner} name={profile?.full_name||''} posts={allPosts} onReview={(d,art)=>{
+        openCreatePost();setTitle(d.title);setCaption(d.caption);setWhen(d.when);setNets([d.network]);setFile(art)
+      }}/>
       <section className="card stack">
         <div className="session-row">
           <div className="grow">
@@ -196,7 +307,7 @@ export default function SchedulePage() {
           </div>
         </div>
         <SocialCalendar
-          posts={posts}
+          posts={allPosts}
           mediaUrl={mediaUrl}
           statusLabel={statusLabel}
           onCreateOnDate={openCreatePost}
@@ -231,11 +342,12 @@ export default function SchedulePage() {
               <div style={{ marginTop: 4, display: 'flex', gap: 5, alignItems: 'center' }}>
                 {p.networks.map(n => <NetPill key={n} net={n} />)}
               </div>
+              {Object.entries(p.results??{}).filter(([,v])=>String(v).startsWith('ok:')).map(([n,v])=><small key={n}>{n} · retorno {String(v).slice(3)} </small>)}
               {Object.entries(p.results ?? {}).filter(([, v]) => String(v).startsWith('erro')).map(([k, v]) => (
                 <div key={k} className="muted" style={{ fontSize: 11.5, color: 'var(--vermelho)' }}>{k}: {String(v)}</div>
               ))}
             </div>
-            <span className={`badge ${statusLabel[p.status].cls}`}>{statusLabel[p.status].txt}</span>
+            <span className={`badge ${statusLabel[p.status].cls}`}>{p.results?.tiktok==='lembrete'&&p.networks.length===1?'Lembrete manual':statusLabel[p.status].txt}</span>
             {p.networks.includes('tiktok') && (
               <button className="btn ghost sm" onClick={e => { e.stopPropagation(); tiktokHelper(p) }}>🎵 Postar no TikTok</button>
             )}
@@ -266,6 +378,7 @@ export default function SchedulePage() {
             <label className="field">Imagem ou vídeo
               <input type="file" accept="image/*,video/mp4,video/quicktime" onChange={e => setFile(e.target.files?.[0] ?? null)} />
             </label>
+            {preview&&file?.type.startsWith('image/')&&<img src={preview} alt="Imagem selecionada" style={{width:110}}/>}
             {editingPost?.media_path && !file && (
               <div className="media-preview">
                 {editingPost.media_type === 'video'
@@ -280,7 +393,7 @@ export default function SchedulePage() {
             <div className="field">
               <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--teal-900)' }}>Redes</span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {NETWORKS.map(n => (
+                {NETWORKS.filter(n=>n.auto).map(n => (
                   <button key={n.id} type="button"
                     className={`btn sm ${nets.includes(n.id) ? 'gold' : 'ghost'}`}
                     onClick={() => toggleNet(n.id)}>
@@ -292,9 +405,10 @@ export default function SchedulePage() {
             <label className="field">Data e hora da publicação
               <input type="datetime-local" required value={when} onChange={e => setWhen(e.target.value)} />
             </label>
+            {nets.some(n=>!channels?.includes(n))&&<p role="alert">Configure as redes selecionadas neste perfil antes de agendar.</p>}
             {msg && <div className="alert err">{msg}</div>}
-            <div><button className="btn gold" disabled={busy || !when || nets.length === 0}>{busy ? 'Salvando…' : editingPost ? 'Salvar alterações' : 'Agendar post'}</button></div>
-            <p className="muted" style={{ fontSize: 12 }}>O robô publica em até 5 minutos após o horário marcado. Use "Publicar agora" para disparar na hora.</p>
+            <div><button className="btn gold" disabled={busy || !when || nets.length === 0 || nets.some(n=>!channels?.includes(n))}>{busy ? 'Salvando…' : editingPost ? 'Salvar alterações' : 'Agendar post'}</button></div>
+            <p className="muted" style={{ fontSize: 12 }}>O agendamento entra na fila interna. Confira a confirmação no histórico.</p>
           </form>
         </div>
       )}
@@ -327,7 +441,7 @@ export default function SchedulePage() {
               </label>
             </div>
             <label className="field">Token de acesso da Página (longa duração)
-              <input type="password" value={metaCfg.page_token} onChange={e => setMetaCfg({ ...metaCfg, page_token: e.target.value })} />
+              <input type="password" autoComplete="off" value={metaCfg.page_token} onChange={e => setMetaCfg({ ...metaCfg, page_token: e.target.value })} />
             </label>
 
             <h3 className="font-title">WhatsApp Business (Cloud API)</h3>

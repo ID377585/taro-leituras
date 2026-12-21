@@ -1,3 +1,4 @@
+import {bookingFields,clearCampaign} from '../marketing/attribution'
 import '../styles/public-mystic.css'
 import '../styles/client-mystic.css'
 import '../styles/booking-mystic.css'
@@ -175,18 +176,23 @@ export default function BookingPage() {
       client_question:question.trim(),
       client_context:context.trim(),
     }
-    const {error}=isSuggestion
+    const attribution=bookingFields()
+    let {error}=isSuggestion
       ? await supabase.from('consultation_date_requests').insert({
           ...payload,starts_at:suggestedStart(selectedDay,suggestedTime).toISOString(),
           duration_minutes:service.duration_minutes||60,
         })
-      : await supabase.from('consultation_bookings').insert({...payload,slot_id:selected!.id})
+      : await supabase.from('consultation_bookings').insert({...payload,slot_id:selected!.id,...attribution})
+    if(!isSuggestion&&attribution.marketing_source&&error?.code==='PGRST204'&&/marketing_(source|content)/.test(error.message)){
+      // Only retry a schema rejection that occurred before execution.
+      ;({error}=await supabase.from('consultation_bookings').insert({...payload,slot_id:selected!.id}))
+    }
     setBusy(false)
     if(error){
       if(error.code==='23505')setMessage('Você já solicitou este horário ou ele foi reservado por outra pessoa.')
       else if(error.message.includes('Limite de 3'))setMessage('Você já tem três solicitações pendentes. Acompanhe-as em Minhas consultas.')
       else setMessage('Não foi possível registrar seu pedido. Confira os dados e tente novamente.')
-    }else setSuccess(true)
+    }else {clearCampaign();setSuccess(true)}
   }
 
   return <main className="pf-site pf-mystic-home pf-mystic-client pf-mystic-booking">
