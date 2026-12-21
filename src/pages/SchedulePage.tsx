@@ -74,6 +74,31 @@ function Workspace({owner}:{owner:string}) {
       setNotice('Cópia externa atualizada. Nenhum envio criado.')
     }catch{setNotice('Falha ao importar. Use o JSON de agenda do Metricool no formato da central, até 500 KB.')}
   }
+  const [sync,setSync]=useState(()=>{try{return localStorage.getItem(mirrorKey+':sync')==='on'}catch{return false}})
+  const [syncMsg,setSyncMsg]=useState('')
+  useEffect(()=>{
+    if(!sync)return
+    let live=true
+    async function pull(){
+      try{
+        const {data,error}=await supabase.functions.invoke('helena-marketing',{body:{operation:'schedule'}})
+        if(error)throw Error()
+        const rows=importSchedule(data,owner)
+        if(!live)return
+        localStorage.setItem(mirrorKey,JSON.stringify(data))
+        setExternal(rows)
+        setSyncMsg('Atualizado às '+new Date().toLocaleTimeString('pt-BR')+' · '+rows.length+' horários.')
+      }catch{
+        if(live){
+          setSync(false);setSyncMsg('Sincronização pausada. Verifique a integração Metricool. Cópia anterior preservada.')
+          try{localStorage.removeItem(mirrorKey+':sync')}catch{}
+        }
+      }
+    }
+    void pull()
+    const interval=setInterval(pull,3600000)
+    return ()=>{live=false;clearInterval(interval)}
+  },[sync,owner])
   const [channels,setChannels]=useState<string[]|null>(null)
   const refreshChannels=async()=>{
     const {data,error}=await supabase.rpc('my_publishing_channels')
@@ -247,6 +272,12 @@ function Workspace({owner}:{owner:string}) {
       {notice&&<div role="status">{notice}</div>}
       <details className="card">
         <summary>Metricool · {external.length} horários externos</summary>
+        <button className="btn ghost sm" onClick={()=>{
+          try{localStorage.setItem(mirrorKey+':sync',sync?'off':'on')}catch{}
+          setSync(!sync);setSyncMsg(sync?'Pausado.':'Consultando agenda…')
+        }}>{sync?'Pausar sincronização':'Sincronizar a cada hora'}</button>
+        <p role="status">{syncMsg}</p>
+        <p>A consulta automática requer acesso à API do Metricool e funciona com esta página aberta. Substitui a cópia local com os próximos 31 dias.</p>
         <p>Importação manual, somente leitura. Os horários ajudam a evitar duplicações e não confirmam entrega. Atualize a cópia se a programação mudar.</p>
         <input aria-label="Importar agenda externa" type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void importMirror(file);e.target.value=''}}/>
         {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.removeItem(mirrorKey);setExternal([])}}>Remover cópia local</button>}

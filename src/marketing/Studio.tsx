@@ -1,3 +1,6 @@
+import Academy from './Academy'
+import Results from './Results'
+import {video,slides} from './video'
 import {useEffect,useRef,useState} from 'react'
 import type {ScheduledPost} from '../types'
 import {supabase} from '../lib/supabase'
@@ -22,6 +25,10 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const [ready,setReady]=useState(false)
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
+  const [generating,setGenerating]=useState('')
+  const [proposal,propose]=useState<{draft:Draft,caption:string}|null>(null)
+  const [rolling,setRolling]=useState(false)
+  const [week,setWeek]=useState<string[]>([])
   const [offset,setOffset]=useState(0)
   const [cardError,setError]=useState(false)
   const canvas=useRef<HTMLCanvasElement>(null)
@@ -65,12 +72,60 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
     },1000/speed)
     return ()=>clearInterval(t)
   },[speed])
-  function generate(){
-    const next=plan(b,cards,start,count,posts,net,offset)
+  useEffect(()=>{
+    let alive=true
+    const refresh=()=>supabase.from('helena_plans').select('enabled,next_week,channel,theme,local_hour,timezone').eq('owner_id',owner).maybeSingle().then(({data})=>{
+      if(!alive||!data?.enabled)return
+      setRolling(true)
+      setWeek(data.next_week||[])
+      if(data.timezone!==Intl.DateTimeFormat().resolvedOptions().timeZone){setWeek([]);setMsg('O fuso da rotina mudou. Pause e reative para usar o horário deste navegador.');return}
+      setNet(data.channel)
+      setBrand(prev=>({...prev,theme:data.theme,hour:data.local_hour.slice(0,5)}))
+    })
+    void refresh()
+    const tick=setInterval(()=>{
+      supabase.from('helena_plans').select('enabled,next_week,timezone').eq('owner_id',owner).maybeSingle().then(({data})=>{
+        if(!alive||!data)return
+        setRolling(data.enabled)
+        setWeek(data.enabled&&data.timezone===Intl.DateTimeFormat().resolvedOptions().timeZone?data.next_week:[])
+      })
+    },300000)
+    return ()=>{alive=false;clearInterval(tick)}
+  },[owner])
+  async function toggleWeek(){
+    const tz=Intl.DateTimeFormat().resolvedOptions().timeZone
+    if(!rolling&&!['America/Sao_Paulo','America/Manaus','America/Rio_Branco','America/Noronha','UTC'].includes(tz)){
+      setMsg('Fuso ainda não disponível no planejamento do servidor. Use o planner local.');return
+    }
+    const {error}=rolling?await supabase.from('helena_plans').update({enabled:false}).eq('owner_id',owner):await supabase.from('helena_plans').upsert({owner_id:owner,enabled:!rolling,theme:b.theme,channel:net,local_hour:b.hour,timezone:tz},{onConflict:'owner_id'})
+    if(error){setMsg('Não foi possível alterar a rotina do servidor. O planner local continua disponível.');return}
+    setWeek([]);setRolling(!rolling)
+    setMsg(rolling?'Planejamento pausado. Os posts já agendados foram mantidos.':'Rotina ativada. O servidor atualiza as lacunas a cada hora. Volte para gerar e revisar os textos.')
+  }
+  async function rewrite(){
+    setGenerating('Preparando sugestão…');propose(null)
+    try{
+      const {data,error}=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme:b.theme,goal:d.goal,slug:d.slug}})
+      if(error||!data?.caption||warning(data.caption))throw Error()
+      propose({draft:d,caption:data.caption})
+      setMsg('')
+    }catch{setMsg('IA indisponível ou cota atingida. Seu texto foi preservado.')}
+    finally{setGenerating('')}
+  }
+  async function exportVideo(){
+    setGenerating('Gravando… Mantenha a aba visível.')
+    try{const file=await video(b,d);download(file,file.name);setMsg('Vídeo gerado. Revise antes de postar.')}
+    catch{setMsg('Não foi possível gravar. Mantenha a aba aberta em um navegador com gravação de vídeo.')}
+    finally{setGenerating('')}
+  }
+  function generate(useWeek=false){
+    const next=useWeek?plan(b,cards,shift(day(new Date()),1),7,posts,net,offset)
+      .filter(x=>week.includes(x.when.slice(0,10))&&!posts.some(p=>(!net||p.networks.includes(net))&&day(new Date(p.scheduled_at))===x.when.slice(0,10)))
+      :plan(b,cards,start,count,posts,net,offset)
     if(!next.length){setMsg('Não há pautas livres para esta seleção. Confira a data, o horário e os posts existentes.');return}
     if(drafts.length&&!confirm('Substituir os rascunhos locais? Os agendamentos serão mantidos.'))return
     setDrafts(next);select(0);setOffset((offset+1)%10)
-    setMsg(next.length+' rascunhos criados. '+(count-next.length)+' dias omitidos por conflito ou repetição. Revise cada peça antes de agendar.')
+    setMsg(next.length+' rascunhos criados. '+((useWeek?7:count)-next.length)+' dias omitidos por conflito ou repetição. Revise cada peça antes de agendar.')
   }
   function download(blob:Blob,filename:string){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click()
@@ -92,7 +147,7 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
       <p>{stats.gaps.length?'Dias sem agendamento futuro nesta semana móvel: '+stats.gaps.map(k=>k.slice(8)+'/'+k.slice(5,7)).join(', ')+'.':'Há conteúdo agendado para os próximos sete dias.'} {slots!==null&&(slots?slots+' horários marcados como reserváveis nos próximos 7 dias. Confira a agenda antes de divulgar.':'Sem horários reserváveis nos próximos 7 dias. Prefira conteúdos educativos.')}</p>
       <small>Inclui horários importados. Confira a programação no Metricool. Rascunhos e marca ficam neste navegador por perfil.</small>
     </div>
-    <div className="mk-row">{['Planner','Minha marca','Plano de crescimento','Aprender'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
+    <div className="mk-row">{['Planner','Minha marca','Plano de crescimento','Resultados','Aprender'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
     {tab==='Minha marca'&&<div className="mk-fields">
       <label className="field">Assinatura<input maxLength={65} value={b.name} onChange={e=>setBrand({...b,name:e.target.value})}/></label>
       <label className="field">Serviço<input maxLength={70} value={b.service} onChange={e=>setBrand({...b,service:e.target.value})}/></label>
@@ -105,12 +160,8 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
       <label className="field">Valor por consulta (R$)<input type="number" min="0" value={b.price} onChange={e=>setBrand({...b,price:Math.max(0,+e.target.value)})}/></label>
       <p>{b.goal&&b.price?Math.ceil(b.goal/b.price)+' consultas pagas por mês, cerca de '+Math.ceil(b.goal/b.price/4.33)+' por semana. Simulação antes de custos.':'Preencha os dois valores para simular a meta.'}</p>
     </div>}
-    {tab==='Aprender'&&<div className="stack">{[
-      ['Atrair','Abra com uma situação reconhecível. Grave duas versões da mesma pergunta e compare a retenção.'],
-      ['Conversar','Peça uma palavra ou uma escolha simples. Evite solicitar relatos íntimos em comentários.'],
-      ['Ensinar','Mostre uma carta, explique um símbolo e proponha uma ação que a pessoa possa testar hoje.'],
-      ['Agendar','Descreva o serviço e confira horários e link. Compare visitas e reservas, separando cliques de pagamentos.']
-    ].map(([t,v])=><details key={t}><summary>{t}</summary><p>{v}</p></details>)}</div>}
+    {tab==='Resultados'&&<Results/>}
+    {tab==='Aprender'&&<Academy/>}
     {tab==='Planner'&&<>
       <div className="mk-fields">
         <label className="field">Campanha<select value={b.theme} onChange={e=>setBrand({...b,theme:e.target.value as Theme})}>{Object.entries(themes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -119,10 +170,16 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
         <label className="field">Duração<select value={count} onChange={e=>setCount(+e.target.value)}>{[1,7,10,30].map(n=><option key={n} value={n}>{n} dia{n>1?'s':''}</option>)}</select></label>
         <label className="field">Canal<select value={net} onChange={e=>setNet(e.target.value)}><option value="">Alternar redes</option>{networks.map(n=><option key={n}>{n}</option>)}</select></label>
       </div>
-      <div className="mk-row"><button className="btn gold" disabled={!cards.length||!start||start<day(new Date())||!b.hour} onClick={generate}>Criar plano</button>
+      <div className="mk-row"><button className="btn gold" disabled={!cards.length||!start||start<day(new Date())||!b.hour} onClick={()=>generate()}>Criar plano</button>
         {!!drafts.length&&<button className="btn ghost sm" onClick={()=>download(new Blob([JSON.stringify(drafts,null,2)],{type:'application/json'}),'planner.json')}>Exportar roteiros</button>}
         <small>{cardError?'Erro ao consultar cartas. Atualize a página.':cards.length?cards.length+' cartas disponíveis':'Carregando cartas…'}</small>
       </div>
+      <div className="mk-row">
+        <button className="btn ghost sm" disabled={!rolling&&!b.hour} onClick={toggleWeek}>{rolling?'Pausar planejamento':'Ativar planejamento semanal'}</button>
+        {rolling&&<button className="btn sm" disabled={!week.length||!cards.length} onClick={()=>generate(true)}>Preparar dias livres ({week.length})</button>}
+        <small>O servidor identifica dias livres na fila interna. Revise antes de enviar. Para mudar a rotina, pause e ative com os novos dados.</small>
+      </div>
+      {generating&&<p role="status">{generating}</p>}
       {d&&<div className="mk-grid">
         <div className="mk-list">{drafts.map((p,i)=><button key={i} aria-pressed={idx===i} onClick={()=>{select(i);setSpeed(0);setMsg('');if(prompter.current)prompter.current.scrollTop=0}}>
           <small>{p.when.slice(8,10)}/{p.when.slice(5,7)} · {p.network} · {p.goal}</small>{p.title}</button>)}</div>
@@ -132,6 +189,12 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
           <small>Trocar carta ou objetivo recria o texto e o roteiro.</small>
           <label className="field">Capa<textarea rows={2} maxLength={100} value={d.title} onChange={e=>update({title:e.target.value})}/></label>
           <label className="field">Legenda<textarea rows={8} value={d.caption} onChange={e=>update({caption:e.target.value})}/></label>
+          <button disabled={!!generating} className="btn ghost sm" onClick={rewrite}>Sugerir legenda com IA</button>
+          <small>Usa somente carta, tema, objetivo e rede. Depende de integração ativa. Revise a sugestão.</small>
+          {proposal?.draft===d&&<div className="mk-advice"><p>{proposal.caption}</p>
+            <button className="btn sm" onClick={()=>{update({caption:proposal.caption+'\n\n'+b.name});propose(null)}}>Usar sugestão</button>
+            <button className="btn ghost sm" onClick={()=>propose(null)}>Descartar</button>
+          </div>}
           {url&&<label className="field">Link de campanha<input readOnly value={url} onFocus={e=>e.target.select()}/></label>}
           <details><summary>Roteiro e teleprompter</summary>
             <textarea aria-label="Roteiro" rows={5} value={d.script} onChange={e=>update({script:e.target.value})}/>
@@ -142,6 +205,11 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
         <div className="stack">
           <canvas ref={canvas} aria-label="Prévia da capa" style={{visibility:ready?'visible':'hidden'}}/>
           <button className="btn ghost sm" disabled={!ready} onClick={()=>cover(false)}>Baixar JPG</button>
+          <details><summary>Vídeo vertical · {slides(d).length*5}s</summary>
+            <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
+            <small>Sem áudio. MP4 ou WebM conforme o navegador.</small>
+            <button className="btn ghost sm" disabled={!ready||!!generating||!!warning(d.script)} onClick={exportVideo}>Baixar vídeo</button>
+          </details>
           {tip&&<span role="alert">{tip}</span>}
           {d.network==='tiktok'?<p>Envio manual. Baixe a arte e use o roteiro para gravar.</p>:<button className="btn gold" disabled={!ready||!!tip||!card||!d.title.trim()||!d.caption.trim()} onClick={()=>cover(true)}>Revisar e agendar</button>}
         </div>

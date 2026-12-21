@@ -96,7 +96,7 @@ export function plan(b:Brand,cards:Card[],start:string,count:number,posts:Schedu
   for(let i=0;i<count;i++){
     const date=shift(start,i)
     const net=network||networks[i%3]
-    if(posts.some(p=>p.networks.includes(net)&&p.status!=='draft'&&day(new Date(p.scheduled_at))===date)) continue
+    if(posts.some(p=>(!network||p.networks.includes(net))&&p.status!=='draft'&&day(new Date(p.scheduled_at))===date)) continue
     const j=seed+i
     const extra=cards.filter(c=>!series[b.theme].some(([slug])=>slug===c.slug))
     const card=(i<10?cards.find(c=>c.slug===series[b.theme][j%10][0]):extra[j%extra.length])||cards[j%cards.length]

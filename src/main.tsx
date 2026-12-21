@@ -6,6 +6,9 @@ import { AuthProvider } from './auth/AuthContext'
 import { AmbientAudioProvider } from './audio/AmbientAudioProvider'
 import './theme.css'
 
+import {retainCampaign} from './marketing/attribution'
+retainCampaign(window.location.search)
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
