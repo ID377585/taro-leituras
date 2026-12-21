@@ -188,3 +188,64 @@ export function freeDays(week:string[],posts:ScheduledPost[],network:string,toda
     post.status!=='draft'&&(!network||post.networks.includes(network))&&day(new Date(post.scheduled_at))===date
   ))
 }
+
+// Editorial suggestions run entirely on the device and never include client data.
+const exercises:Record<Theme,string[]>={
+  area_love:[
+    'Anote o que aconteceu. Na linha de baixo, escreva o que você imaginou.',
+    'Dê nome à lembrança. Que parte dela você pode recriar por conta própria?',
+    'Relembre os três últimos encontros. Quem tomou a iniciativa em cada um?',
+    'Escreva um sinal concreto de mudança que você reconheceria na rotina.',
+    'Ensaie em voz baixa um limite que você consegue sustentar.',
+    'Escolha uma promessa. Qual gesto pequeno mostraria que ela está sendo cumprida?',
+    'Lembre uma tarde leve a dois. O que tornou aquele momento tão confortável?',
+    'Complete a frase “Eu entendo seu ponto e, para mim, é importante…”',
+    'Escreva a primeira frase para retomar essa conversa sem acusar.',
+    'Transforme uma queixa em um pedido simples que a outra pessoa possa entender.'
+  ],
+  area_career:[
+    'Imagine a mesma tarefa em outra equipe. O que ficaria mais leve?',
+    'Liste três tarefas de preparo que ninguém vê na entrega final.',
+    'Escolha uma ideia e descreva um teste que caiba em uma tarde.',
+    'Antes de aceitar outra tarefa, identifique o prazo que precisaria mudar.',
+    'Compare duas propostas pelo tempo que sobraria para você numa terça comum.',
+    'Reserve dez minutos para praticar algo que deixou de lado.',
+    'Explique uma etapa do trabalho como se estivesse ensinando pela primeira vez.',
+    'Escolha alguém de confiança e pergunte em qual trecho teve dúvida.',
+    'Abra sua agenda e marque o compromisso que acabou ficando de fora.',
+    'Compare duas entregas suas e anote uma habilidade que evoluiu.'
+  ],
+  area_spiritual:[
+    'Escolha um hábito e lembre por que começou. Esse motivo ainda existe?',
+    'Entre duas tarefas, pare por um minuto antes de abrir outra tela.',
+    'Anote uma ideia que mudou e a experiência que fez você reconsiderar.',
+    'Troque um “tenho que” por “escolho porque” e ouça sua resposta.',
+    'Recorde um instante bom da semana. Qual som você ouviu?',
+    'Separe o que precisa de atenção hoje do que pode ficar para amanhã.',
+    'Escolha uma tarefa pequena que aproxime você de uma prioridade.',
+    'Dê um nome ao ciclo que terminou e outro ao que quer levar adiante.',
+    'Escreva para si a frase que diria a uma pessoa querida nessa situação.',
+    'Escolha uma experiência para levar e uma cobrança para deixar para trás.'
+  ]
+}
+export function exerciseFor(d:Draft){
+  for(const theme of Object.keys(themes) as Theme[]){
+    const index=questions[theme].indexOf(d.title)
+    if(index>=0&&series[theme][index][0]===d.slug)return exercises[theme][index]
+  }
+  return 'Escolha um detalhe da carta. Que situação da sua semana ele faz você lembrar?'
+}
+export function editorialSuggestion(d:Draft,c:Card,theme:Theme,variant:number){
+  const pair=series[theme].find(([slug])=>slug===d.slug)
+  const reading=(pair?.[1]||c[theme]||c.light_short||'').trim()
+  const title=d.title.trim()
+  const exercise=exerciseFor(d)
+  const action=d.goal==='Agendar'?'Para conhecer a consulta individual, visite meu perfil.':
+    d.goal==='Conversar'?'Que palavra ficou para você? Comente sem expor detalhes pessoais.':
+    d.goal==='Ensinar'?'Salve o exercício para praticar depois.':'Guarde esta pergunta para um momento tranquilo.'
+  const text=variant%2===0?[title,c.name+' · '+reading,exercise,action]:
+    ['Um minuto com a carta '+c.name,exercise,title,reading,action]
+  const caption=text.filter(Boolean).join('\n\n')+(d.network==='instagram'?'\n\n#Tarô #'+themes[theme]:'')
+  if(!title||!reading||d.slug!==c.slug||warning(caption)||/https?:|www\./i.test(caption))return ''
+  return caption
+}

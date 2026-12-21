@@ -1,3 +1,4 @@
+import {editorialSuggestion} from './editorial'
 import Academy from './Academy'
 import Results from './Results'
 import {video,slides,inspectMovie} from './video'
@@ -42,7 +43,8 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
   const [generating,setGenerating]=useState('')
-  const [proposal,propose]=useState<{draft:Draft,caption:string}|null>(null)
+  const [proposal,propose]=useState<{draft:Draft,caption:string,source:string}|null>(null)
+  const [variant,changeVariant]=useState(0)
   const [rolling,setRolling]=useState(false)
   const [week,setWeek]=useState<string[]>([])
   const [offset,setOffset]=useState(0)
@@ -120,14 +122,28 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
     setWeek([]);setRolling(!rolling)
     setMsg(rolling?'Planejamento pausado. Os posts já agendados foram mantidos.':'Rotina ativada. O servidor atualiza as lacunas a cada hora. Volte para gerar e revisar os textos.')
   }
+  function suggestLocal(reason=''){
+    const caption=card&&editorialSuggestion(d,card,b.theme,variant)
+    if(!caption||warning(caption+'\n\n'+b.name)){
+      propose(null);setMsg('Confira a carta e o texto antes de gerar a sugestão.');return
+    }
+    propose({draft:d,caption,source:'Sugestão editorial local'})
+    changeVariant(v=>v+1)
+    setMsg(reason)
+  }
   async function rewrite(){
     setGenerating('Preparando sugestão…');propose(null)
     try{
       const {data,error}=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme:b.theme,goal:d.goal,slug:d.slug}})
-      if(error||!data?.caption||warning(data.caption))throw Error()
-      propose({draft:d,caption:data.caption})
+      if(error){
+        const status=error.context?.status
+        suggestLocal(status===409?'IA não configurada neste perfil. Veja a alternativa local.':status===429?'Cota da IA atingida. Veja a alternativa local.':'IA indisponível. Veja a alternativa local.')
+        return
+      }
+      if(!data?.caption||warning(data.caption+'\n\n'+b.name))throw Error()
+      propose({draft:d,caption:data.caption,source:'Sugestão da IA'})
       setMsg('')
-    }catch{setMsg('IA indisponível ou cota atingida. Seu texto foi preservado.')}
+    }catch{suggestLocal('A IA não retornou uma legenda válida. Veja a alternativa local.')}
     finally{setGenerating('')}
   }
   async function narrate(){
@@ -231,9 +247,12 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
           <small>Trocar carta ou objetivo recria o texto e o roteiro.</small>
           <label className="field">Capa<textarea rows={2} maxLength={100} value={d.title} onChange={e=>update({title:e.target.value})}/></label>
           <label className="field">Legenda<textarea rows={8} value={d.caption} onChange={e=>update({caption:e.target.value})}/></label>
-          <button disabled={!!generating} className="btn ghost sm" onClick={rewrite}>Sugerir legenda com IA</button>
-          <small>Usa somente carta, tema, objetivo e rede. Depende de integração ativa. Revise a sugestão.</small>
-          {proposal?.draft===d&&<div className="mk-advice"><p>{proposal.caption}</p>
+          <div className="mk-row">
+            <button disabled={!!generating||!card} className="btn ghost sm" onClick={()=>suggestLocal()}>Sugerir legenda local</button>
+            <button disabled={!!generating} className="btn ghost sm" onClick={rewrite}>Sugerir legenda com IA</button>
+          </div>
+          <small>A opção local funciona sem API. A IA recebe apenas carta, tema, objetivo e rede. A legenda atual só muda se você aceitar.</small>
+          {proposal?.draft===d&&<div className="mk-advice"><strong>{proposal.source}</strong><p style={{whiteSpace:'pre-line'}}>{proposal.caption}</p>
             <button className="btn sm" onClick={()=>{update({caption:proposal.caption+'\n\n'+b.name});propose(null)}}>Usar sugestão</button>
             <button className="btn ghost sm" onClick={()=>propose(null)}>Descartar</button>
           </div>}
