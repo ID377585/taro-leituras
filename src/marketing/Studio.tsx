@@ -1,6 +1,6 @@
 import Academy from './Academy'
 import Results from './Results'
-import {video,slides} from './video'
+import {video,slides,inspectMovie} from './video'
 import {useEffect,useRef,useState} from 'react'
 import type {ScheduledPost} from '../types'
 import {supabase} from '../lib/supabase'
@@ -24,6 +24,21 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const [idx,select]=useState(0)
   const [voice,setVoice]=useState<File>()
   const [ready,setReady]=useState(false)
+  const [audioURL,setAudioURL]=useState('')
+  const [videoURL,setVideoURL]=useState('')
+  const [check,setCheck]=useState('')
+  const [movie,setMovie]=useState<File>()
+  const generation=useRef(0)
+  useEffect(()=>{
+    const url=voice?URL.createObjectURL(voice):''
+    setAudioURL(url)
+    return ()=>{if(url)URL.revokeObjectURL(url)}
+  },[voice])
+  useEffect(()=>{
+    const url=movie?URL.createObjectURL(movie):''
+    setVideoURL(url)
+    return ()=>{if(url)URL.revokeObjectURL(url)}
+  },[movie])
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
   const [generating,setGenerating]=useState('')
@@ -35,7 +50,8 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const canvas=useRef<HTMLCanvasElement>(null)
   const prompter=useRef<HTMLDivElement>(null)
   const d=drafts[idx]
-  useEffect(()=>setVoice(undefined),[idx,d?.slug,d?.script,d?.title])
+  useEffect(()=>{generation.current++;setVoice(undefined)},[idx,d?.slug,d?.script,d?.title])
+  useEffect(()=>setMovie(undefined),[voice,idx,d?.slug,d?.script,d?.title,b])
   const stats=summary(posts,new Date())
   const card=cards.find(c=>c.slug===d?.slug)
   function update(change:Partial<Draft>){setDrafts(drafts.map((v,i)=>i===idx?{...v,...change}:v))}
@@ -114,9 +130,32 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
     }catch{setMsg('IA indisponível ou cota atingida. Seu texto foi preservado.')}
     finally{setGenerating('')}
   }
+  async function narrate(){
+    const version=generation.current
+    setGenerating('Gerando voz…')
+    try{
+      const text=slides(d).join(' ')
+      if(text.length>320||warning(text))throw Error('Revise o roteiro. Use até 320 caracteres nos quadros.')
+      const {data}=await supabase.auth.getSession()
+      if(!data.session)throw Error('Entre novamente para gerar a voz.')
+      const res=await fetch('/api/narracao',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+        redirect:'error',body:JSON.stringify({text}),signal:AbortSignal.timeout(25000)})
+      if(res.status===422)throw Error('Encurte o roteiro para caber em 29 segundos.')
+      if(!res.ok||!res.headers.get('content-type')?.includes('audio/wav'))throw Error('Voz indisponível. Você pode anexar seu próprio áudio.')
+      const wav=await res.blob()
+      if(version!==generation.current)return
+      setVoice(new File([wav],'voz-pt.wav',{type:'audio/wav'}))
+      setMsg('Ouça a narração antes de exportar.')
+    }catch(e){setMsg(e instanceof Error?e.message:'Falha ao gerar voz.')}
+    finally{setGenerating('')}
+  }
   async function exportVideo(){
     setGenerating('Gravando… Mantenha a aba visível.')
-    try{const file=await video(b,d,voice);download(file,file.name);setMsg('Vídeo gerado. Revise antes de postar.')}
+    const version=generation.current
+    try{const file=await video(b,d,voice);if(generation.current!==version)return
+      setCheck('Verificando neste dispositivo…');setMovie(file)
+      const message=await inspectMovie(file,!!voice).catch(e=>e instanceof Error?e.message:'Confira o vídeo na prévia.')
+      if(generation.current===version){setCheck(message);setMsg('Vídeo gerado. Revise antes de compartilhar.')}}
     catch(e){setMsg(e instanceof Error?e.message:'Não foi possível exportar o vídeo.')}
     finally{setGenerating('')}
   }
@@ -208,13 +247,22 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
         <div className="stack">
           <canvas ref={canvas} aria-label="Prévia da capa" style={{visibility:ready?'visible':'hidden'}}/>
           <button className="btn ghost sm" disabled={!ready} onClick={()=>cover(false)}>Baixar JPG</button>
-          <details><summary>Vídeo vertical · {Math.max(16,slides(d).length*5)}s</summary>
+          <details><summary>Vídeo vertical · até 30 s</summary>
             <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
-            <label className="field">Narração autoral opcional
-              <input key={idx+d.slug+d.script+d.title} type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>
+            <small>A voz sintética usa o texto dos quadros acima. Evite informações pessoais.</small>
+            <button className="btn ghost sm" type="button" disabled={!ready||!!generating||!!warning(d.script)} onClick={narrate}>Gerar voz em português</button>
+            <label className="field">Ou anexar sua narração
+              <input key={idx+d.slug+d.script+d.title} disabled={!!generating} type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>
             </label>
             <small>{voice?'Narração selecionada · '+voice.name:'Sem narração'} · MP4 ou WebM conforme o navegador. O áudio fica neste dispositivo.</small>
-            <button className="btn ghost sm" disabled={!ready||!!generating||!!warning(d.script)} onClick={exportVideo}>Baixar vídeo</button>
+            {audioURL&&<div><audio controls preload="metadata" src={audioURL} style={{maxWidth:'100%'}}/><button className="btn ghost sm" disabled={!!generating} onClick={()=>setVoice(undefined)}>Remover áudio</button></div>}
+            <button className="btn ghost sm" disabled={!ready||!!generating||!!warning(d.script)} onClick={exportVideo}>Gerar vídeo</button>
+            {movie&&videoURL&&<div className="stack">
+              <small role="status">{check}</small>
+              <video src={videoURL} controls playsInline style={{maxHeight:350,maxWidth:'100%'}}/>
+              <a className="btn gold" download={movie.name} href={videoURL}>Baixar vídeo · {movie.name.split('.').pop()?.toUpperCase()}</a>
+              {typeof navigator.canShare==='function'&&navigator.canShare({files:[movie]})&&<button className="btn ghost" onClick={()=>navigator.share({files:[movie]}).catch(()=>setMsg('Compartilhamento não concluído.'))}>Salvar ou compartilhar</button>}
+            </div>}
           </details>
           {tip&&<span role="alert">{tip}</span>}
           {d.network==='tiktok'?<p>Baixe e revise o vídeo. Para enviar, use Agendar vídeo no TikTok em Contas de publicação, se habilitado.</p>:<button className="btn gold" disabled={!ready||!!tip||!card||!d.title.trim()||!d.caption.trim()} onClick={()=>cover(true)}>Revisar e agendar</button>}
