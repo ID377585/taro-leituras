@@ -87,3 +87,11 @@ test('cópia externa não duplica, não marca sucesso ou falha e bloqueia sobrep
  assert.equal(plan(b,cards,'2026-12-21',1,rows,'instagram').length,0)
  assert.throws(()=>importSchedule({origin:'Metricool',events:[{...e,when:'2026-12-21'}]},'a'))
 })
+test('dias livres do botão excluem espelho externo e respeitam o canal',async()=>{
+ const {freeDays}=await load('src/marketing/editorial.ts')
+ const dates=Array.from({length:7},(_,i)=>shift('2026-12-21',i+1))
+ const posts=dates.slice(0,6).map(k=>({status:'scheduled',networks:['instagram'],scheduled_at:k+'T12:00'}))
+ assert.deepEqual(freeDays(dates,posts,'','2026-12-21'),['2026-12-28'])
+ assert.deepEqual(freeDays(dates,posts,'facebook','2026-12-21'),dates)
+ assert.deepEqual(freeDays(dates,[],'','2026-12-27'),['2026-12-28'])
+})
