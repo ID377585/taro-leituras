@@ -1,7 +1,7 @@
 import {createClient} from 'jsr:@supabase/supabase-js@2'
 import {json,options,readJsonObject} from '../_shared/http.ts'
 import {normalizeSchedule} from '../helena-marketing/adapters.ts'
-import {matchBrand,matchPage,tiktok,confirmed,reconcile} from './providers.ts'
+import {matchBrand,matchPage,tiktok,confirmed,reconcile,registration} from './providers.ts'
 const base=Deno.env.get('SUPABASE_URL')!
 const db=createClient(base,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const zone='America/Sao_Paulo'
@@ -31,9 +31,16 @@ Deno.serve(async req=>{
     const {data:p}=await db.from('profiles').select('id').eq('id',owner).eq('active',true).in('role',['admin','tarologist']).maybeSingle()
     if(!p)return reply({},403)
     const channels=()=>db.from('helena_channels')
-    const {data:a,error}=await channels().select('*').eq('owner_id',owner).maybeSingle()
+    const {data:existing,error}=await channels().select('*').eq('owner_id',owner).maybeSingle()
     if(error)throw error
-    if(!a)return reply({available:false})
+    if(!existing&&action==='status'){
+      const {data:meta,error:metaError}=await db.from('integration_settings').select('value').eq('key','meta:'+owner).maybeSingle()
+      if(metaError)throw metaError
+      return reply({available:false,fb:meta?.value?.page_id||'',ig:meta?.value?.ig_username||''})
+    }
+    if(!existing&&action!=='meta'&&action!=='connect')return reply({},409)
+    const a=existing??registration(input)
+    const conflict={message:'Não foi possível vincular esses destinos. Confira o perfil e se a conta já foi cadastrada.'}
     const update=async(patch:Record<string,unknown>)=>{
       const {error}=await channels().update(patch).eq('owner_id',owner)
       if(error)throw error
@@ -60,8 +67,8 @@ Deno.serve(async req=>{
         headers:{Authorization:'Bearer '+secret},redirect:'error',signal:AbortSignal.timeout(12000)})
       if(!response.ok)throw Error()
       const id=matchPage(await response.json(),a)
-      const {error}=await db.from('integration_settings').upsert({key:'meta:'+owner,value:{page_id:a.fb,ig_user_id:id,page_token:secret},updated_at:new Date().toISOString()})
-      if(error)throw error
+      const linked=await db.rpc('helena_link_verified',{actor:owner,provider:'meta',account:{fb:a.fb,ig:a.ig,ig_id:id,secret}})
+      if(linked.error||!linked.data)return reply(conflict)
       return reply({ok:true})
     }
     const api=action==='connect'?secret:a.metricool_token
@@ -84,6 +91,10 @@ Deno.serve(async req=>{
       const deliveries=reconcile(await history(),result.data,now)
       const snapshot={origin:'Metricool',events,synced:true,deliveries}
       const captured_at=new Date().toISOString()
+      if(!existing&&action==='connect'){
+        const linked=await db.rpc('helena_link_verified',{actor:owner,provider:'metricool',account:{...a,secret,endpoint:base+'/functions/v1/helena-channels'}})
+        if(linked.error||!linked.data)throw Error('conflict')
+      }
       const {error}=await db.from('helena_external_calendar').upsert({owner_id:owner,snapshot,captured_at})
       if(error)throw error
       await update({last_sync:captured_at,sync_error:false,...(action==='connect'?{metricool_token:api,syncing:true}:{})})
@@ -111,6 +122,7 @@ Deno.serve(async req=>{
     return reply({ok:true,id})
   }catch(e){
     if(cronOwner)await db.from('helena_channels').update({sync_error:true,syncing:false}).eq('owner_id',cronOwner)
+    if(e instanceof Error&&e.message==='conflict')return reply({message:'Conta vinculada a outro perfil ou cadastro incompatível. Nenhuma publicação enviada.'})
     const limit=e instanceof Error&&e.message==='quota'
     return reply({message:(limit?'Limite do provedor. ':'')+(reserved?'Envio sem confirmação. Data bloqueada. Confira o Metricool sem reenviar.':'Validação falhou. Confira a conta, o plano e as permissões.')})
   }
