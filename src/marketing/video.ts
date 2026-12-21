@@ -1,10 +1,12 @@
+import {exerciseFor} from './editorial'
 import type {Brand,Draft} from './editorial'
 import {renderCover} from './art'
 
 export function slides(d:Draft){
   const parts=d.script.split(/\n\s*\n/).map(x=>x.trim())
   if(parts.length===5&&parts[0]===d.title&&parts[1].startsWith('Hoje eu trouxe a carta ')){
-    const exercise=parts[3].split(/(?<=[.!?])\s+/).slice(0,2).join(' ')
+    const exercise=parts[3].startsWith('Leve essa pergunta para uma leitura individual.')?exerciseFor(d):
+      parts[3].split(/(?<=[.!?])\s+/).slice(0,2).join(' ')
     return [d.title,parts[1],exercise,'Conheça a consulta pelo perfil.']
   }
   const segments=d.script.replace(/https?:\/\/\S+/g,'').split(/\n+|(?<=[.!?])\s+/).map(x=>x.trim()).filter(x=>x&&x!==d.title)

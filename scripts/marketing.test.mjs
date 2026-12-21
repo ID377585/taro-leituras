@@ -95,3 +95,18 @@ test('dias livres do botão excluem espelho externo e respeitam o canal',async()
  assert.deepEqual(freeDays(dates,posts,'facebook','2026-12-21'),dates)
  assert.deepEqual(freeDays(dates,[],'','2026-12-27'),['2026-12-28'])
 })
+test('alternativas locais e exercícios funcionam sem API e preservam o original',async()=>{
+ const {editorialSuggestion,exerciseFor}=await load('src/marketing/editorial.ts')
+ const unique=new Set()
+ for(const theme of Object.keys(themes))for(const d of plan({...b,theme},cards,'2026-12-28',10,[])){
+   const c=cards.find(x=>x.slug===d.slug)
+   const before=JSON.stringify(d)
+   const x=editorialSuggestion(d,c,theme,0),y=editorialSuggestion(d,c,theme,1)
+   assert.ok(x.includes(d.title)&&x.includes(c.name)&&x.includes(exerciseFor(d)))
+   assert.notEqual(x,y);assert.equal(JSON.stringify(d),before)
+   assert.equal(editorialSuggestion({...d,title:'https://example.com'},c,theme,0),'')
+   assert.equal(editorialSuggestion({...d,title:'Cura garantida'},c,theme,0),'')
+   unique.add(exerciseFor(d))
+ }
+ assert.equal(unique.size,30)
+})
