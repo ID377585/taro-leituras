@@ -181,3 +181,10 @@ export function importSchedule(input:unknown,owner:string):ScheduledPost[]{
   }
   return [...posts.values()]
 }
+
+export function freeDays(week:string[],posts:ScheduledPost[],network:string,today:string){
+  const end=shift(today,7)
+  return week.filter(date=>date>today&&date<=end&&!posts.some(post=>
+    post.status!=='draft'&&(!network||post.networks.includes(network))&&day(new Date(post.scheduled_at))===date
+  ))
+}

@@ -1,0 +1,93 @@
+import {useEffect,useState} from 'react'
+import {supabase} from '../lib/supabase'
+import {NetPill} from '../components/SocialCalendar'
+import {warning} from './editorial'
+
+type Info={available:boolean,brand:string,fb:string,ig:string,tt:string,connected:boolean,syncing:boolean,last:string,failed:boolean,queue:{slot:string,state:string,remote_id:string}[]}
+async function request(action:string,body:Record<string,unknown>={}){
+  const {data,error}=await supabase.functions.invoke('helena-channels',{body:{action,...body}})
+  if(error||!data)throw Error('Sem confirmação. Confira a agenda antes de prosseguir.')
+  if(data.message)throw Error(data.message)
+  if(action!=='status'&&!data.ok)throw Error('Integração indisponível.')
+  return data
+}
+export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(managed:boolean)=>void,owner:string,channels:string[]|null,refresh:()=>void}){
+  const [info,set]=useState<Info>()
+  const [busy,wait]=useState(false)
+  const [note,say]=useState('')
+  const [clip,choose]=useState<File>()
+  const [preview,show]=useState('')
+  const [valid,validate]=useState(false)
+  useEffect(()=>{
+    let live=true
+    request('status').then(x=>{if(live){set(x);onManaged(!!x.available)}}).catch(()=>{if(live)say('Não foi possível consultar os vínculos.')})
+    return ()=>{live=false}
+  },[owner,onManaged])
+  useEffect(()=>{
+    validate(false)
+    if(!clip){show('');return}
+    const url=URL.createObjectURL(clip);show(url)
+    return ()=>URL.revokeObjectURL(url)
+  },[clip])
+  if(!info)return <p role="status">{note||'Consultando contas…'}</p>
+  if(!info.available)return null
+  async function run(action:string,form?:HTMLFormElement){
+    if(busy)return
+    wait(true);say('Validando…')
+    try{
+      const fields=Object.fromEntries(form?new FormData(form):[])
+      if(action==='connect'||action==='meta')form?.reset()
+      if(action==='schedule'){
+        if(!valid||!clip||clip.type!=='video/mp4'||warning(String(fields.caption)))throw Error('Revise o MP4 e a legenda.')
+        const path=owner+'/'+crypto.randomUUID()+'.mp4'
+        const {error}=await supabase.storage.from('post-media').upload(path,clip,{contentType:'video/mp4',upsert:false})
+        if(error)throw Error('Falha ao carregar o vídeo. Nada foi agendado.')
+        fields.file=path
+      }
+      const result=await request(action,{...fields,approved:fields.approved==='on'})
+      if(result.id){form?.reset();choose(undefined)}
+      say(result.id?'Agendado no TikTok para 12h de São Paulo · ID '+result.id:action==='meta'?'Página e Instagram identificados. Permissão de publicação ainda depende da Meta.':action==='pause'?'Sincronização pausada.':'Agenda atualizada.')
+      refresh()
+    }catch(e){say(e instanceof Error?e.message:'Confira a integração.')}
+    finally{await request('status').then(set).catch(()=>{});wait(false)}
+  }
+  return <section className="card stack">
+    <div><div className="kicker">Contas de publicação</div><h3>Destinos da marca {info.brand}</h3></div>
+    <div className="channel-list">{[['facebook','Facebook',info.fb],['instagram','Instagram','@'+info.ig],['tiktok','TikTok','@'+info.tt]].map(([net,label,account])=>
+      <div key={net}><NetPill net={net}/> <strong>{label}</strong><div>{account}</div>
+        <small>{net==='tiktok'?(info.connected?'Via Metricool':'API pendente'):(channels?.includes(net)?'Meta configurada':'Vincular pela Meta')}</small></div>)}</div>
+    <details><summary>Vincular Facebook e Instagram</summary>
+      <form className="stack" onSubmit={e=>{e.preventDefault();void run('meta',e.currentTarget)}}>
+        <p>Use o token da Página profissional com acesso à publicação no Facebook e Instagram. A Central verifica os dois destinos antes de salvar.</p>
+        <label className="field">Token da Página<input required name="secret" type="password" autoComplete="off"/></label>
+        <button disabled={busy} className="btn gold">Verificar e vincular à Meta</button>
+      </form>
+    </details>
+    <details><summary>Vincular TikTok e sincronizar pelo Metricool</summary>
+      <form className="stack" onSubmit={e=>{e.preventDefault();void run('connect',e.currentTarget)}}>
+        <a href={'https://app.metricool.com/brands/connections?blogId='+info.brand} target="_blank" rel="noreferrer">Conferir as três contas no Metricool</a>
+        <p>Requer plano com API. A sincronização lê a agenda a cada hora, mesmo com o site fechado. Nenhum post é enviado ao vincular.</p>
+        <label className="field">Token da API do Metricool<input required name="secret" type="password" autoComplete="off"/></label>
+        <button disabled={busy} className="btn gold">Verificar marca e ativar sincronização</button>
+      </form>
+    </details>
+    {info.connected&&<><div>Sincronização {info.failed?'pausada por falha':info.syncing?'ativa':'pausada'} · Última leitura {new Date(info.last).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</div>
+      <div className="mk-row"><button disabled={busy} className="btn ghost" onClick={()=>run('sync')}>Atualizar agora</button>
+      {info.syncing&&<button disabled={busy} className="btn ghost" onClick={()=>run('pause')}>Pausar leitura automática</button>}</div>
+      <details><summary>Agendar vídeo no TikTok · @{info.tt}</summary>
+        <form className="stack" onSubmit={e=>{e.preventDefault();void run('schedule',e.currentTarget)}}>
+          <label className="field">MP4 vertical autoral de 15 a 30 segundos<input required type="file" accept="video/mp4" onChange={e=>{validate(false);choose(e.target.files?.[0])}}/></label>
+          {preview&&<video style={{maxHeight:320,maxWidth:'100%'}} controls playsInline src={preview} onLoadedMetadata={e=>{const v=e.currentTarget;validate(v.videoHeight>v.videoWidth&&v.duration>=15&&v.duration<=30)}}/>}
+          {preview&&!valid&&<small>Confira a duração e a orientação do vídeo.</small>}
+          <label className="field">Título<input required name="title" maxLength={90}/></label>
+          <label className="field">Legenda<textarea required name="caption" maxLength={2000}/></label>
+          <label className="field">Dia às 12h de São Paulo<input required type="date" name="day"/></label>
+          <label><input type="checkbox" required name="approved"/> Revisei o vídeo autoral e autorizo a publicação automática em @{info.tt}. O arquivo será hospedado em endereço público.</label>
+          <button disabled={!valid||busy} className="btn gold">Agendar no TikTok</button>
+        </form>
+      </details>
+    </>}
+    {info.queue.map(q=><small key={q.slot}>{q.slot} · TikTok · {q.state==='scheduled'?'Agendado · '+q.remote_id:'Sem confirmação. Não reenviar.'}</small>)}
+    <div role="status">{note}</div>
+  </section>
+}

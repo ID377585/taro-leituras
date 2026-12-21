@@ -1,3 +1,4 @@
+import Channels from '../marketing/Channels'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase, SUPABASE_URL } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -53,7 +54,9 @@ function Workspace({owner}:{owner:string}) {
   const [msg, setMsg] = useState('')
 
   // settings
+  const [managed,managedByServer]=useState<boolean|null>(null)
   const [metaCfg, setMetaCfg] = useState({ page_id: '', page_token: '', ig_user_id: '' })
+  const [revision,refresh]=useState(0)
   const [waCfg, setWaCfg] = useState({ phone_number_id: '', access_token: '' })
   const [cfgMsg, setCfgMsg] = useState('')
 
@@ -64,16 +67,18 @@ function Workspace({owner}:{owner:string}) {
   const [snapshotDate,setSnapshotDate]=useState('')
   useEffect(()=>{
     let live=true
-    supabase.from('helena_external_calendar').select('snapshot,captured_at').eq('owner_id',owner).maybeSingle().then(({data,error})=>{
+    const readServer=()=>supabase.from('helena_external_calendar').select('snapshot,captured_at').eq('owner_id',owner).maybeSingle().then(({data,error})=>{
       if(!live||error||!data?.snapshot)return
       try{
-        if(localStorage.getItem(mirrorKey)!==null)return
+        if(!revision&&localStorage.getItem(mirrorKey)!==null&&!data.snapshot.synced)return
         setExternal(importSchedule(data.snapshot,owner))
         setSnapshotDate(new Date(data.captured_at).toLocaleString('pt-BR'))
       }catch{ /* Keep local calendar usable if the snapshot cannot be read. */ }
     })
-    return ()=>{live=false}
-  },[owner])
+    void readServer()
+    const timer=setInterval(readServer,300000)
+    return ()=>{live=false;clearInterval(timer)}
+  },[owner,revision])
   const allPosts=useMemo(()=>[...posts,...external],[posts,external])
   const importMirror=async(file:File)=>{
     try{
@@ -90,7 +95,7 @@ function Workspace({owner}:{owner:string}) {
   const [sync,setSync]=useState(()=>{try{return localStorage.getItem(mirrorKey+':sync')==='on'}catch{return false}})
   const [syncMsg,setSyncMsg]=useState('')
   useEffect(()=>{
-    if(!sync)return
+    if(!sync||managed!==false)return
     let live=true
     async function pull(){
       try{
@@ -111,7 +116,7 @@ function Workspace({owner}:{owner:string}) {
     void pull()
     const interval=setInterval(pull,3600000)
     return ()=>{live=false;clearInterval(interval)}
-  },[sync,owner])
+  },[sync,owner,managed])
   const [channels,setChannels]=useState<string[]|null>(null)
   const refreshChannels=async()=>{
     const {data,error}=await supabase.rpc('my_publishing_channels')
@@ -139,14 +144,14 @@ function Workspace({owner}:{owner:string}) {
   },[owner])
 
   useEffect(() => {
-    if (!isAdmin || !showSettings) return
-    supabase.from('integration_settings').select('*').in('key',['meta:'+owner,'whatsapp']).then(({ data }) => {
+    if (!isAdmin || !showSettings || managed===null) return
+    supabase.from('integration_settings').select('*').in('key',managed?['whatsapp']:['meta:'+owner,'whatsapp']).then(({ data }) => {
       for (const row of (data as any[]) ?? []) {
         if (row.key === 'meta:'+owner) setMetaCfg({ page_id: '', page_token: '', ig_user_id: '', ...row.value })
         if (row.key === 'whatsapp') setWaCfg({ phone_number_id: '', access_token: '', ...row.value })
       }
     })
-  }, [isAdmin, showSettings])
+  }, [isAdmin, showSettings, managed, owner])
 
   const upcoming = useMemo(() => posts.filter(p => p.status === 'scheduled' || p.status === 'publishing'), [posts])
   const history = useMemo(() => posts.filter(p => p.status !== 'scheduled' && p.status !== 'publishing'), [posts])
@@ -195,6 +200,7 @@ function Workspace({owner}:{owner:string}) {
     if(nets.some(n=>!channels?.includes(n)))return setMsg('Integração não confirmada para este perfil.')
     if(new Date(when).getTime()<=Date.now())return setMsg('Escolha um horário futuro.')
     if(warning(caption))return setMsg(warning(caption))
+    if(managed&&allPosts.some(p=>p.id!==editingPost?.id&&['scheduled','publishing','published'].includes(p.status)&&new Date(p.scheduled_at).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})===new Date(when).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})))return setMsg('Já há uma publicação neste dia em São Paulo.')
     if(allPosts.some(p=>p.id!==editingPost?.id&&p.status==='scheduled'&&nets.some(n=>p.networks.includes(n))&&toDatetimeLocal(p.scheduled_at)===when))return setMsg('Já existe um post neste minuto para uma das redes.')
     setBusy(true); setMsg('')
     try {
@@ -257,12 +263,15 @@ function Workspace({owner}:{owner:string}) {
 
   const saveSettings = async () => {
     setCfgMsg('')
-    const { error: e1 } = await supabase.from('integration_settings')
-      .upsert({ key: 'meta:'+owner, value: metaCfg, updated_at: new Date().toISOString() })
+    if(managed===null)return
+    if(!managed&&metaCfg.page_token){
+      const {error}=await supabase.from('integration_settings').upsert({key:'meta:'+owner,value:metaCfg,updated_at:new Date().toISOString()})
+      if(error)return setCfgMsg('Erro ao salvar a integração.')
+    }
     const { error: e2 } = await supabase.from('integration_settings')
       .upsert({ key: 'whatsapp', value: waCfg, updated_at: new Date().toISOString() })
     void refreshChannels()
-    setCfgMsg(e1 || e2 ? 'Erro ao salvar.' : '✓ Integrações salvas!')
+    setCfgMsg(e2 ? 'Erro ao salvar.' : '✓ Integrações salvas!')
   }
 
 
@@ -273,25 +282,26 @@ function Workspace({owner}:{owner:string}) {
           <div className="grow">
             <div className="kicker">Publicações</div>
             <h2>Central de marketing e crescimento</h2>
-            <p className="muted">Facebook e Instagram exigem integração individual configurada. TikTok usa envio manual.</p>
+            <p className="muted">Revise os destinos antes de agendar. Os horários externos são exibidos para consulta.</p>
           </div>
-          {isAdmin && <button className="btn ghost" onClick={() => setShowSettings(true)}>⚙️ Integrações</button>}
+          {isAdmin && <button className="btn ghost" onClick={() => setShowSettings(true)}>{managed?'WhatsApp':'Integrações'}</button>}
           <button className="btn gold" onClick={() => openCreatePost()}>+ Novo post</button>
         </div>
       </section>
 
       <div className="muted" role="status">{channels===null?'Configuração de envio não confirmada.':channels.length?'Configuração cadastrada para '+channels.join(', ')+'. A entrega depende das permissões da rede.':'Sem integração individual. Você já pode criar e baixar conteúdos.'}</div>
+      <Channels onManaged={managedByServer} owner={owner} channels={channels} refresh={()=>{void refreshChannels();refresh(x=>x+1)}}/>
       {loadError&&<div role="alert">{loadError}</div>}
       {notice&&<div role="status">{notice}</div>}
       <details className="card">
         <summary>Metricool · {external.length} horários externos {snapshotDate&&'· Cópia de '+snapshotDate}</summary>
         {snapshotDate&&<p>Agenda compartilhada com seu perfil, somente para consulta. Confira a entrega de cada publicação no Metricool.</p>}
-        <button className="btn ghost sm" onClick={()=>{
+        {managed===false&&<><button className="btn ghost sm" onClick={()=>{
           try{localStorage.setItem(mirrorKey+':sync',sync?'off':'on')}catch{}
           setSync(!sync);setSyncMsg(sync?'Pausado.':'Consultando agenda…')
         }}>{sync?'Pausar sincronização':'Sincronizar a cada hora'}</button>
         <p role="status">{syncMsg}</p>
-        <p>A consulta automática requer acesso à API do Metricool e funciona com esta página aberta. Substitui a cópia local com os próximos 31 dias.</p>
+        <p>A consulta automática requer acesso à API do Metricool e funciona com esta página aberta. Substitui a cópia local com os próximos 31 dias.</p></>}
         <p>Importação manual, somente leitura. Os horários ajudam a evitar duplicações e não confirmam entrega. Atualize a cópia se a programação mudar.</p>
         <input aria-label="Importar agenda externa" type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void importMirror(file);e.target.value=''}}/>
         {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.setItem(mirrorKey,JSON.stringify({origin:'Metricool',events:[]}));setSnapshotDate('');setExternal([])}}>Ocultar neste navegador</button>}
@@ -422,15 +432,7 @@ function Workspace({owner}:{owner:string}) {
               <button className="btn ghost sm" onClick={() => setShowSettings(false)}>Fechar</button>
             </div>
 
-            <div className="alert info" style={{ fontSize: 13 }}>
-              <strong>Como obter as credenciais da Meta (FB + Instagram + WhatsApp):</strong><br />
-              1. Crie um app em developers.facebook.com (tipo Business).<br />
-              2. Em "Ferramentas &gt; Explorador da Graph API", gere um token da sua Página com as permissões
-              <em> pages_manage_posts, pages_read_engagement, instagram_basic, instagram_content_publish</em> e troque por um token de longa duração.<br />
-              3. Page ID: na sua Página &gt; Sobre. IG User ID: conta profissional do Instagram vinculada à Página.<br />
-              4. WhatsApp: no mesmo app, produto "WhatsApp" &gt; API Setup traz o <em>Phone number ID</em> e o token.
-            </div>
-
+            {managed===false&&<>
             <h3 className="font-title">Meta (Facebook + Instagram)</h3>
             <div className="grid cols-2">
               <label className="field">Page ID
@@ -444,6 +446,7 @@ function Workspace({owner}:{owner:string}) {
               <input type="password" autoComplete="off" value={metaCfg.page_token} onChange={e => setMetaCfg({ ...metaCfg, page_token: e.target.value })} />
             </label>
 
+            </>}
             <h3 className="font-title">WhatsApp Business (Cloud API)</h3>
             <div className="grid cols-2">
               <label className="field">Phone Number ID
@@ -455,7 +458,7 @@ function Workspace({owner}:{owner:string}) {
             </div>
 
             {cfgMsg && <div className={`alert ${cfgMsg.startsWith('✓') ? 'ok' : 'err'}`}>{cfgMsg}</div>}
-            <div><button className="btn gold" onClick={saveSettings}>Salvar integrações</button></div>
+            <div><button className="btn gold" onClick={saveSettings}>{managed?'Salvar WhatsApp':'Salvar integrações'}</button></div>
           </div>
         </div>
       )}

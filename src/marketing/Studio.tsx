@@ -4,7 +4,7 @@ import {video,slides} from './video'
 import {useEffect,useRef,useState} from 'react'
 import type {ScheduledPost} from '../types'
 import {supabase} from '../lib/supabase'
-import {compose,day,shift,goals,networks,plan,summary,themes,tracked,warning,type Card,type Brand,type Draft,type Theme} from './editorial'
+import {compose,day,shift,freeDays,goals,networks,plan,summary,themes,tracked,warning,type Card,type Brand,type Draft,type Theme} from './editorial'
 import {renderCover,jpeg} from './art'
 import './studio.css'
 
@@ -22,6 +22,7 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const [slots,setSlots]=useState<number|null>(null)
   const [msg,setMsg]=useState('')
   const [idx,select]=useState(0)
+  const [voice,setVoice]=useState<File>()
   const [ready,setReady]=useState(false)
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
@@ -34,6 +35,7 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   const canvas=useRef<HTMLCanvasElement>(null)
   const prompter=useRef<HTMLDivElement>(null)
   const d=drafts[idx]
+  useEffect(()=>setVoice(undefined),[idx,d?.slug,d?.script,d?.title])
   const stats=summary(posts,new Date())
   const card=cards.find(c=>c.slug===d?.slug)
   function update(change:Partial<Draft>){setDrafts(drafts.map((v,i)=>i===idx?{...v,...change}:v))}
@@ -114,13 +116,14 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
   }
   async function exportVideo(){
     setGenerating('Gravando… Mantenha a aba visível.')
-    try{const file=await video(b,d);download(file,file.name);setMsg('Vídeo gerado. Revise antes de postar.')}
-    catch{setMsg('Não foi possível gravar. Mantenha a aba aberta em um navegador com gravação de vídeo.')}
+    try{const file=await video(b,d,voice);download(file,file.name);setMsg('Vídeo gerado. Revise antes de postar.')}
+    catch(e){setMsg(e instanceof Error?e.message:'Não foi possível exportar o vídeo.')}
     finally{setGenerating('')}
   }
+  const available=freeDays(week,posts,net,day(new Date()))
   function generate(useWeek=false){
     const next=useWeek?plan(b,cards,shift(day(new Date()),1),7,posts,net,offset)
-      .filter(x=>week.includes(x.when.slice(0,10))&&!posts.some(p=>(!net||p.networks.includes(net))&&day(new Date(p.scheduled_at))===x.when.slice(0,10)))
+      .filter(x=>available.includes(x.when.slice(0,10)))
       :plan(b,cards,start,count,posts,net,offset)
     if(!next.length){setMsg('Não há pautas livres para esta seleção. Confira a data, o horário e os posts existentes.');return}
     if(drafts.length&&!confirm('Substituir os rascunhos locais? Os agendamentos serão mantidos.'))return
@@ -176,8 +179,8 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
       </div>
       <div className="mk-row">
         <button className="btn ghost sm" disabled={!rolling&&!b.hour} onClick={toggleWeek}>{rolling?'Pausar planejamento':'Ativar planejamento semanal'}</button>
-        {rolling&&<button className="btn sm" disabled={!week.length||!cards.length} onClick={()=>generate(true)}>Preparar dias livres ({week.length})</button>}
-        <small>O servidor identifica dias livres na fila interna. Revise antes de enviar. Para mudar a rotina, pause e ative com os novos dados.</small>
+        {rolling&&<button className="btn sm" disabled={!available.length||!cards.length} onClick={()=>generate(true)}>Preparar dias livres ({available.length})</button>}
+        <small>A contagem combina a fila interna e os horários importados para os sete dias a partir de amanhã. Revise antes de enviar. Para mudar a rotina, pause e ative com os novos dados.</small>
       </div>
       {generating&&<p role="status">{generating}</p>}
       {d&&<div className="mk-grid">
@@ -205,13 +208,16 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
         <div className="stack">
           <canvas ref={canvas} aria-label="Prévia da capa" style={{visibility:ready?'visible':'hidden'}}/>
           <button className="btn ghost sm" disabled={!ready} onClick={()=>cover(false)}>Baixar JPG</button>
-          <details><summary>Vídeo vertical · {slides(d).length*5}s</summary>
+          <details><summary>Vídeo vertical · {Math.max(16,slides(d).length*5)}s</summary>
             <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
-            <small>Sem áudio. MP4 ou WebM conforme o navegador.</small>
+            <label className="field">Narração autoral opcional
+              <input key={idx+d.slug+d.script+d.title} type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>
+            </label>
+            <small>{voice?'Narração selecionada · '+voice.name:'Sem narração'} · MP4 ou WebM conforme o navegador. O áudio fica neste dispositivo.</small>
             <button className="btn ghost sm" disabled={!ready||!!generating||!!warning(d.script)} onClick={exportVideo}>Baixar vídeo</button>
           </details>
           {tip&&<span role="alert">{tip}</span>}
-          {d.network==='tiktok'?<p>Envio manual. Baixe a arte e use o roteiro para gravar.</p>:<button className="btn gold" disabled={!ready||!!tip||!card||!d.title.trim()||!d.caption.trim()} onClick={()=>cover(true)}>Revisar e agendar</button>}
+          {d.network==='tiktok'?<p>Baixe e revise o vídeo. Para enviar, use Agendar vídeo no TikTok em Contas de publicação, se habilitado.</p>:<button className="btn gold" disabled={!ready||!!tip||!card||!d.title.trim()||!d.caption.trim()} onClick={()=>cover(true)}>Revisar e agendar</button>}
         </div>
       </div>}
     </>}
