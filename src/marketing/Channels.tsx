@@ -32,13 +32,38 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
     return ()=>URL.revokeObjectURL(url)
   },[clip])
   if(!info)return <p role="status">{note||'Consultando contas…'}</p>
-  if(!info.available)return null
+  if(!info.available)return <section className="card stack">
+    <div className="kicker">Contas de publicação</div>
+    <h3>Conecte as redes deste perfil</h3>
+    <p>Você pode criar e baixar conteúdos sem conectar contas. Cada profissional deve usar seus próprios destinos. A conexão não publica nada.</p>
+    {channels?.length?<p>Meta configurada · Página {info.fb} {info.ig&&' · @'+info.ig}</p>:null}
+    {(['meta','connect'] as const).map(action=><details key={action}>
+      <summary>{action==='meta'?(channels?.length?'Renovar acesso à Meta':'Vincular Facebook e Instagram'):'Vincular TikTok e sincronizar pelo Metricool'}</summary>
+      <form className="stack" onSubmit={e=>{e.preventDefault();void run(action,e.currentTarget)}}>
+        <p>{action==='meta'?'Use a Página do Facebook e o Instagram profissional conectado a ela.':'É preciso ter as três redes na mesma marca do Metricool, fuso de São Paulo e acesso à API. A agenda será consultada a cada hora.'}</p>
+        <label className="field">ID da Página do Facebook<input required name="fb" inputMode="numeric" pattern="[0-9]+" maxLength={30} defaultValue={info.fb} readOnly={!!info.fb}/></label>
+        <label className="field">Usuário do Instagram<input required name="ig" placeholder="@seuperfil" maxLength={31} defaultValue={info.ig} readOnly={!!info.ig}/></label>
+        {action==='connect'&&<>
+          <label className="field">Usuário do TikTok<input required name="tt" placeholder="@seuperfil" maxLength={31}/></label>
+          <label className="field">ID do usuário Metricool (userId)<input required name="mc_user" inputMode="numeric" pattern="[0-9]+" maxLength={20}/></label>
+          <label className="field">ID da marca (blogId)<input required name="brand" inputMode="numeric" pattern="[0-9]+" maxLength={20}/></label>
+        </>}
+        <label className="field">{action==='meta'?'Token da Página':'Token da API do Metricool'}<input required type="password" name="secret" autoComplete="off"/></label>
+        <label><input required name="approved" type="checkbox"/> Confirmo que administro estas contas e autorizo o vínculo com meu perfil.</label>
+        <button disabled={busy} className="btn gold">{action==='meta'?'Verificar e conectar':'Verificar e sincronizar'}</button>
+      </form>
+    </details>)}
+    <p role="status">{note}</p>
+  </section>
   async function run(action:string,form?:HTMLFormElement){
     if(busy)return
     wait(true);say('Validando…')
     try{
       const fields=Object.fromEntries(form?new FormData(form):[])
-      if(action==='connect'||action==='meta')form?.reset()
+      if(form&&(action==='connect'||action==='meta')){
+        const field=form.elements.namedItem('secret') as HTMLInputElement|null
+        if(field)field.value=''
+      }
       if(action==='schedule'){
         if(!valid||!clip||clip.type!=='video/mp4'||warning(String(fields.caption)))throw Error('Revise o MP4 e a legenda.')
         const path=owner+'/'+crypto.randomUUID()+'.mp4'
@@ -51,7 +76,7 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
       say(result.id?'Agendado no TikTok para 12h de São Paulo · ID '+result.id:action==='meta'?'Página e Instagram identificados. Permissão de publicação ainda depende da Meta.':action==='resume'?'Leitura automática retomada.':action==='pause'?'Sincronização pausada.':'Agenda atualizada.')
       refresh()
     }catch(e){say(e instanceof Error?e.message:'Confira a integração.')}
-    finally{await request('status').then(set).catch(()=>{});wait(false)}
+    finally{await request('status').then(x=>{set(x);onManaged(!!x.available)}).catch(()=>{say('Não foi possível consultar o resultado. Recarregue a página antes de repetir.')});wait(false)}
   }
   return <section className="card stack">
     <div><div className="kicker">Contas de publicação</div><h3>Destinos da marca {info.brand}</h3></div>
@@ -73,7 +98,7 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
         <button disabled={busy} className="btn gold">Verificar marca e ativar sincronização</button>
       </form>
     </details>
-    {info.connected&&<><div>Sincronização {info.failed?'pausada por falha':info.syncing?'ativa':'pausada'} · Última leitura {new Date(info.last).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</div>
+    {info.connected&&<><div>Sincronização {info.failed?'pausada por falha':info.syncing?'ativa':'pausada'} · Última leitura {info.last?new Date(info.last).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'pendente'}</div>
       <div className="mk-row"><button disabled={busy} className="btn ghost" onClick={()=>run('sync')}>Atualizar agora</button>
       {!info.syncing&&<button disabled={busy} className="btn ghost" onClick={()=>run('resume')}>Retomar leitura automática</button>}
       {info.syncing&&<button disabled={busy} className="btn ghost" onClick={()=>run('pause')}>Pausar leitura automática</button>}</div>
