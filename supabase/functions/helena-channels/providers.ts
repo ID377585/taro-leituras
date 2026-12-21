@@ -53,3 +53,14 @@ export function reconcile(previous:Delivery[],rows:any[],now:number):Delivery[]{
   }
   return [...items.values()].sort((a,b)=>Date.parse(a.when)-Date.parse(b.when))
 }
+
+export function registration(input:Record<string,unknown>){
+  const field=(key:string)=>typeof input[key]==='string'?String(input[key]).trim():''
+  const fb=field('fb'),ig=field('ig').replace(/^@/,'').toLowerCase()
+  if(!/^\d{1,30}$/.test(fb)||!ins.test(ig)||!field('secret')||input.approved!==true)throw Error('identity')
+  if(input.action==='meta')return {fb,ig,brand:'',mc_user:'',tt:''}
+  const brand=field('brand'),mc_user=field('mc_user'),tt=field('tt').replace(/^@/,'').toLowerCase()
+  if(input.action!=='connect'||!/^\d{1,20}$/.test(brand)||!/^\d{1,20}$/.test(mc_user)||!ins.test(tt))throw Error('identity')
+  return {fb,ig,brand,mc_user,tt}
+}
+const ins=/^[a-z0-9_.]{1,30}$/
