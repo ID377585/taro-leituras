@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 const code=ts.transpileModule(readFileSync('supabase/functions/helena-channels/providers.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
-const {matchPage,matchBrand,confirmed,tiktok,reconcile}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const {matchPage,matchBrand,confirmed,tiktok,reconcile,registration}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
 const a={brand:'12',fb:'45',ig:'abc',tt:'xyz'}
 test('Meta verifica a página e o Instagram antes de aceitar a configuração',()=>{
  const p={id:'45',instagram_business_account:{id:'321',username:'abc'}}
@@ -41,7 +41,7 @@ test('fluxo integrado simulado valida dono, cota, conflito, envio único e relei
  limit:async()=>({data:busy?[{}]:[]}),maybeSingle:async()=>({data:table==='profiles'?(blocked?null:{}):{...a,metricool_token:'fake'}}),
  upsert:async()=>({}),update(){return this},insert:async()=>{if(locked)return {error:true};locked=true;return {}}})}
  const env={Deno:{serve:fn=>handler=fn,env:{get:()=> 'https://example.org'}},createClient:()=>db,json:(_,body,status=200)=>({status,body}),
- readJsonObject:r=>r.json(),matchBrand,matchPage,tiktok,confirmed,reconcile,normalizeSchedule:r=>r.data,
+ readJsonObject:r=>r.json(),matchBrand,matchPage,tiktok,confirmed,reconcile,registration,normalizeSchedule:r=>r.data,
  fetch:async(url,opt)=>{
  if(url.pathname.endsWith('simpleProfiles'))return Response.json([{id:12,facebookData:'45',instagramData:'abc',tiktokData:'xyz'}])
  if(opt.method==='POST'){posts++;rows=[{network:'tiktok',when:day+'T15:00:00Z',id:'42'}];return Response.json({data:{id:'42'}})}
@@ -68,4 +68,28 @@ test('confirma por ID e rede, preserva entrega e não infere publicação por au
  assert.deepEqual(a.map(e=>e.state),['unknown','published','unknown','failed'])
  assert.deepEqual(reconcile(a,[],now),a)
  assert.equal(reconcile(a,[],now+8*86400000).length,0)
+})
+
+test('primeiro acesso exige confirmação, destinos válidos e ignora identificadores fornecidos pelo cliente',()=>{
+ const input={action:'connect',approved:true,secret:'mock',fb:'45',ig:'@ABC',tt:'@xyz',brand:'12',mc_user:'123',owner_id:'other',endpoint:'other'}
+ assert.deepEqual(registration(input),{...a,mc_user:'123'})
+ for(const change of [{approved:false},{fb:'1x'},{brand:''},{tt:''},{mc_user:'1.5'},{ig:'<bad>'},{secret:''}])
+   assert.throws(()=>registration({...input,...change}))
+ assert.equal(registration({...input,action:'meta',tt:''}).brand,'')
+})
+test('primeira conexão usa o perfil autenticado e não grava se a página ou a conta divergir',async()=>{
+ const src=readFileSync('supabase/functions/helena-channels/index.ts','utf8').replace(/^import .*$/gm,'')
+ const js=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
+ let handler,approved=true,writes=[]
+ const db={auth:{getUser:async()=>({data:{user:{id:'me'}}})},from:t=>({select(){return this},eq(){return this},in(){return this},maybeSingle:async()=>({data:t==='profiles'?{id:'me'}:null})}),
+   rpc:async(name,args)=>{if(name==='helena_allow')return {data:true};writes.push(args);return {data:approved}}}
+ const env={Deno:{serve:fn=>handler=fn,env:{get:()=> 'https://example.org'}},createClient:()=>db,json:(_,body,status=200)=>({status,body}),
+ readJsonObject:r=>r.json(),registration,matchPage,fetch:async()=>Response.json({id:'45',instagram_business_account:{id:'88',username:'abc'}})}
+ new Function(...Object.keys(env),js)(...Object.values(env))
+ const run=(change={})=>handler(new Request('https://example.org',{method:'POST',headers:{authorization:'Bearer mock'},body:JSON.stringify({action:'meta',approved:true,fb:'45',ig:'abc',owner:'other',secret:'mock',...change})}))
+ assert.equal((await run({action:'status'})).body.available,false)
+ await run({fb:'46'});await run({ig:'bad'});await run({approved:false});assert.equal(writes.length,0)
+ assert.equal((await run()).body.ok,true);assert.equal(writes[0].actor,'me')
+ assert.equal(writes[0].account.ig_id,'88')
+ approved=false;assert.ok(!(await run()).body.ok)
 })
