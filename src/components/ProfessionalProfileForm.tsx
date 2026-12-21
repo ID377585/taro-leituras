@@ -24,7 +24,7 @@ export default function ProfessionalProfileForm({ownerId,name}:{ownerId:string;n
  const save=async(e:FormEvent)=>{e.preventDefault();if(!ready||busy||photoBusy)return;const social_links:SocialLinks={};for(const [key,label] of socialFields){const raw=card.social_links?.[key]?.trim();if(!raw)continue;const url=socialUrl(key,raw);if(!url){setMsg(key==='website'?'Informe um endereço de site válido, começando com https://.':'Informe um link HTTPS válido de '+label+'.');return}social_links[key]=url}setBusy(true);setMsg('');try{const {error}=await supabase.from('professional_public_profiles').upsert({...card,social_links,owner_id:ownerId,display_name:card.display_name.trim(),updated_at:new Date().toISOString()},{onConflict:'owner_id'}).select('owner_id').single();if(error)throw error;setMsg('Dados profissionais salvos com sucesso.')}catch{setMsg('Não foi possível salvar. Confira os dados e tente novamente.')}finally{setBusy(false)}}
  return <form className="stack" onSubmit={save}>
   <h3>Dados de apresentação e contato</h3>
-  <p className="muted">Estes dados profissionais serão usados no e-book das suas consultas. A publicação no site é opcional. O e-mail de login não é divulgado automaticamente.</p>
+  <p className="muted">Estes dados profissionais serão usados no e-book das suas consultas. A publicação no diretório profissional do site é opcional e independente do depoimento sobre a plataforma. O e-mail de login não é divulgado automaticamente.</p>
   <fieldset disabled={!ready||busy||photoBusy} style={{border:0,padding:0,minWidth:0}} className="stack">
   <label className="field">Nome de apresentação<input required maxLength={120} value={card.display_name} onChange={e=>change('display_name',e.target.value)}/></label>
   {(['phone1','phone2','phone3'] as const).map((key,i)=><label className="field" key={key}>Telefone {i+1}<input type="tel" maxLength={40} value={card[key]} onChange={e=>change(key,e.target.value)}/></label>)}
@@ -35,7 +35,7 @@ export default function ProfessionalProfileForm({ownerId,name}:{ownerId:string;n
   {card.photo_data&&<img src={card.photo_data} alt="Foto profissional" style={{width:110,height:110,borderRadius:'50%',objectFit:'cover'}}/>}
   <label className="field">Foto do perfil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;setPhotoBusy(true);setMsg('');try{change('photo_data',await resizePhoto(file))}catch(err){setMsg((err as Error).message)}finally{setPhotoBusy(false)}}}/></label>
   {card.photo_data&&<button type="button" className="btn ghost sm" onClick={()=>change('photo_data','')}>Remover foto</button>}
-  <label className="field" style={{flexDirection:'row',alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={card.published} onChange={e=>change('published',e.target.checked)}/> Autorizo a publicação destes dados profissionais no site público.</label>
+  <label className="field" style={{flexDirection:'row',alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={card.published} onChange={e=>change('published',e.target.checked)}/> Autorizo a publicação do meu perfil (foto, nome, bio e redes sociais) no diretório público.</label>
   </fieldset>
   {msg&&<p role="status" className="alert info">{msg}</p>}
   <button className="btn gold" disabled={!ready||busy||photoBusy}>{busy?'Salvando…':photoBusy?'Processando foto…':'Salvar dados profissionais'}</button>
