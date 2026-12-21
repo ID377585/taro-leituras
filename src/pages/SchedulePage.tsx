@@ -55,7 +55,6 @@ function Workspace({owner}:{owner:string}) {
 
   // settings
   const [managed,managedByServer]=useState<boolean|null>(null)
-  const [metaCfg, setMetaCfg] = useState({ page_id: '', page_token: '', ig_user_id: '' })
   const [revision,refresh]=useState(0)
   const [waCfg, setWaCfg] = useState({ phone_number_id: '', access_token: '' })
   const [cfgMsg, setCfgMsg] = useState('')
@@ -145,9 +144,8 @@ function Workspace({owner}:{owner:string}) {
 
   useEffect(() => {
     if (!isAdmin || !showSettings || managed===null) return
-    supabase.from('integration_settings').select('*').in('key',managed?['whatsapp']:['meta:'+owner,'whatsapp']).then(({ data }) => {
+    supabase.from('integration_settings').select('*').in('key',['whatsapp']).then(({ data }) => {
       for (const row of (data as any[]) ?? []) {
-        if (row.key === 'meta:'+owner) setMetaCfg({ page_id: '', page_token: '', ig_user_id: '', ...row.value })
         if (row.key === 'whatsapp') setWaCfg({ phone_number_id: '', access_token: '', ...row.value })
       }
     })
@@ -264,10 +262,7 @@ function Workspace({owner}:{owner:string}) {
   const saveSettings = async () => {
     setCfgMsg('')
     if(managed===null)return
-    if(!managed&&metaCfg.page_token){
-      const {error}=await supabase.from('integration_settings').upsert({key:'meta:'+owner,value:metaCfg,updated_at:new Date().toISOString()})
-      if(error)return setCfgMsg('Erro ao salvar a integração.')
-    }
+
     const { error: e2 } = await supabase.from('integration_settings')
       .upsert({ key: 'whatsapp', value: waCfg, updated_at: new Date().toISOString() })
     void refreshChannels()
@@ -284,7 +279,7 @@ function Workspace({owner}:{owner:string}) {
             <h2>Central de marketing e crescimento</h2>
             <p className="muted">Revise os destinos antes de agendar. Os horários externos são exibidos para consulta.</p>
           </div>
-          {isAdmin && <button className="btn ghost" onClick={() => setShowSettings(true)}>{managed?'WhatsApp':'Integrações'}</button>}
+          {isAdmin && <button className="btn ghost" onClick={() => setShowSettings(true)}>WhatsApp</button>}
           <button className="btn gold" onClick={() => openCreatePost()}>+ Novo post</button>
         </div>
       </section>
@@ -432,21 +427,7 @@ function Workspace({owner}:{owner:string}) {
               <button className="btn ghost sm" onClick={() => setShowSettings(false)}>Fechar</button>
             </div>
 
-            {managed===false&&<>
-            <h3 className="font-title">Meta (Facebook + Instagram)</h3>
-            <div className="grid cols-2">
-              <label className="field">Page ID
-                <input value={metaCfg.page_id} onChange={e => setMetaCfg({ ...metaCfg, page_id: e.target.value })} />
-              </label>
-              <label className="field">Instagram User ID
-                <input value={metaCfg.ig_user_id} onChange={e => setMetaCfg({ ...metaCfg, ig_user_id: e.target.value })} />
-              </label>
-            </div>
-            <label className="field">Token de acesso da Página (longa duração)
-              <input type="password" autoComplete="off" value={metaCfg.page_token} onChange={e => setMetaCfg({ ...metaCfg, page_token: e.target.value })} />
-            </label>
 
-            </>}
             <h3 className="font-title">WhatsApp Business (Cloud API)</h3>
             <div className="grid cols-2">
               <label className="field">Phone Number ID
@@ -458,7 +439,7 @@ function Workspace({owner}:{owner:string}) {
             </div>
 
             {cfgMsg && <div className={`alert ${cfgMsg.startsWith('✓') ? 'ok' : 'err'}`}>{cfgMsg}</div>}
-            <div><button className="btn gold" onClick={saveSettings}>{managed?'Salvar WhatsApp':'Salvar integrações'}</button></div>
+            <div><button className="btn gold" onClick={saveSettings}>Salvar WhatsApp</button></div>
           </div>
         </div>
       )}
