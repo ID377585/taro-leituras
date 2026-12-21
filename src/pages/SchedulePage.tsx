@@ -61,6 +61,19 @@ function Workspace({owner}:{owner:string}) {
   const [external,setExternal]=useState<ScheduledPost[]>(()=>{
     try{return importSchedule(JSON.parse(localStorage.getItem(mirrorKey)||'null'),owner)}catch{return []}
   })
+  const [snapshotDate,setSnapshotDate]=useState('')
+  useEffect(()=>{
+    let live=true
+    supabase.from('helena_external_calendar').select('snapshot,captured_at').eq('owner_id',owner).maybeSingle().then(({data,error})=>{
+      if(!live||error||!data?.snapshot)return
+      try{
+        if(localStorage.getItem(mirrorKey)!==null)return
+        setExternal(importSchedule(data.snapshot,owner))
+        setSnapshotDate(new Date(data.captured_at).toLocaleString('pt-BR'))
+      }catch{ /* Keep local calendar usable if the snapshot cannot be read. */ }
+    })
+    return ()=>{live=false}
+  },[owner])
   const allPosts=useMemo(()=>[...posts,...external],[posts,external])
   const importMirror=async(file:File)=>{
     try{
@@ -70,7 +83,7 @@ function Workspace({owner}:{owner:string}) {
       const items=importSchedule(obj,owner)
       if(!confirm('Importar '+items.length+' horários de '+String(obj.brand||'Metricool').slice(0,75)+' para '+profile?.full_name+'? Substitui apenas a cópia externa deste navegador.'))return
       localStorage.setItem(mirrorKey,raw)
-      setExternal(items)
+      setSnapshotDate('');setExternal(items)
       setNotice('Cópia externa atualizada. Nenhum envio criado.')
     }catch{setNotice('Falha ao importar. Use o JSON de agenda do Metricool no formato da central, até 500 KB.')}
   }
@@ -86,7 +99,7 @@ function Workspace({owner}:{owner:string}) {
         const rows=importSchedule(data,owner)
         if(!live)return
         localStorage.setItem(mirrorKey,JSON.stringify(data))
-        setExternal(rows)
+        setSnapshotDate('');setExternal(rows)
         setSyncMsg('Atualizado às '+new Date().toLocaleTimeString('pt-BR')+' · '+rows.length+' horários.')
       }catch{
         if(live){
@@ -271,7 +284,8 @@ function Workspace({owner}:{owner:string}) {
       {loadError&&<div role="alert">{loadError}</div>}
       {notice&&<div role="status">{notice}</div>}
       <details className="card">
-        <summary>Metricool · {external.length} horários externos</summary>
+        <summary>Metricool · {external.length} horários externos {snapshotDate&&'· Cópia de '+snapshotDate}</summary>
+        {snapshotDate&&<p>Agenda compartilhada com seu perfil, somente para consulta. Confira a entrega de cada publicação no Metricool.</p>}
         <button className="btn ghost sm" onClick={()=>{
           try{localStorage.setItem(mirrorKey+':sync',sync?'off':'on')}catch{}
           setSync(!sync);setSyncMsg(sync?'Pausado.':'Consultando agenda…')
@@ -280,7 +294,7 @@ function Workspace({owner}:{owner:string}) {
         <p>A consulta automática requer acesso à API do Metricool e funciona com esta página aberta. Substitui a cópia local com os próximos 31 dias.</p>
         <p>Importação manual, somente leitura. Os horários ajudam a evitar duplicações e não confirmam entrega. Atualize a cópia se a programação mudar.</p>
         <input aria-label="Importar agenda externa" type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void importMirror(file);e.target.value=''}}/>
-        {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.removeItem(mirrorKey);setExternal([])}}>Remover cópia local</button>}
+        {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.setItem(mirrorKey,JSON.stringify({origin:'Metricool',events:[]}));setSnapshotDate('');setExternal([])}}>Ocultar neste navegador</button>}
       </details>
       <Studio owner={owner} name={profile?.full_name||''} posts={allPosts} onReview={(d,art)=>{
         openCreatePost();setTitle(d.title);setCaption(d.caption);setWhen(d.when);setNets([d.network]);setFile(art)

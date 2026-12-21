@@ -25,3 +25,7 @@ Pausar cron e envios manuais. Preservar resultados e verificar entregas no prove
 - Os relatórios de 30 dias consideram o profissional do horário reservado. O campo de origem é uma indicação declarada pelo navegador. Links abertos em outro dispositivo, sugestões de horário e contatos via mensagem podem ficar sem atribuição. Os totais em reais usam somente pagamento marcado como paid em BRL. Separar sandbox e produção.
 - A exportação de vídeo local exige MediaRecorder, aba visível e suporte a MP4 ou WebM. Testar no dispositivo final. A camada de vídeo não produz locução.
 - Para suspender em homologação, desligar sincronização e planejamento, desativar o agendamento helena-week e a função opcional, mantendo os dados para conciliação. O processo externo de marketing é independente e precisa ser pausado separadamente.
+
+## Agenda externa por perfil
+
+Aplicar também 20261221043000_helena_external_calendar.sql. A tabela helena_external_calendar recebe cópias por proprietário, somente leitura para o profissional ativo. Não armazena credenciais e não é uma fonte de envio. Uma importação ou sincronização mais recente no navegador tem prioridade sobre a cópia inicial. Validar sempre o horário da captura antes de interpretar itens pendentes. As postagens permanecem sob controle do provedor de origem.
