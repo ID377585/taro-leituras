@@ -4,7 +4,7 @@ import {video,slides} from './video'
 import {useEffect,useRef,useState} from 'react'
 import type {ScheduledPost} from '../types'
 import {supabase} from '../lib/supabase'
-import {compose,day,shift,goals,networks,plan,summary,themes,tracked,warning,type Card,type Brand,type Draft,type Theme} from './editorial'
+import {compose,day,shift,freeDays,goals,networks,plan,summary,themes,tracked,warning,type Card,type Brand,type Draft,type Theme} from './editorial'
 import {renderCover,jpeg} from './art'
 import './studio.css'
 
@@ -118,9 +118,10 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
     catch{setMsg('Não foi possível gravar. Mantenha a aba aberta em um navegador com gravação de vídeo.')}
     finally{setGenerating('')}
   }
+  const available=freeDays(week,posts,net,day(new Date()))
   function generate(useWeek=false){
     const next=useWeek?plan(b,cards,shift(day(new Date()),1),7,posts,net,offset)
-      .filter(x=>week.includes(x.when.slice(0,10))&&!posts.some(p=>(!net||p.networks.includes(net))&&day(new Date(p.scheduled_at))===x.when.slice(0,10)))
+      .filter(x=>available.includes(x.when.slice(0,10)))
       :plan(b,cards,start,count,posts,net,offset)
     if(!next.length){setMsg('Não há pautas livres para esta seleção. Confira a data, o horário e os posts existentes.');return}
     if(drafts.length&&!confirm('Substituir os rascunhos locais? Os agendamentos serão mantidos.'))return
@@ -176,8 +177,8 @@ export default function Studio({owner,name,posts,onReview}:{owner:string,name:st
       </div>
       <div className="mk-row">
         <button className="btn ghost sm" disabled={!rolling&&!b.hour} onClick={toggleWeek}>{rolling?'Pausar planejamento':'Ativar planejamento semanal'}</button>
-        {rolling&&<button className="btn sm" disabled={!week.length||!cards.length} onClick={()=>generate(true)}>Preparar dias livres ({week.length})</button>}
-        <small>O servidor identifica dias livres na fila interna. Revise antes de enviar. Para mudar a rotina, pause e ative com os novos dados.</small>
+        {rolling&&<button className="btn sm" disabled={!available.length||!cards.length} onClick={()=>generate(true)}>Preparar dias livres ({available.length})</button>}
+        <small>A contagem combina a fila interna e os horários importados para os sete dias a partir de amanhã. Revise antes de enviar. Para mudar a rotina, pause e ative com os novos dados.</small>
       </div>
       {generating&&<p role="status">{generating}</p>}
       {d&&<div className="mk-grid">
