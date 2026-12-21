@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 const code=ts.transpileModule(readFileSync('supabase/functions/helena-channels/providers.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
-const {matchPage,matchBrand,confirmed,tiktok}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const {matchPage,matchBrand,confirmed,tiktok,reconcile}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
 const a={brand:'12',fb:'45',ig:'abc',tt:'xyz'}
 test('Meta verifica a página e o Instagram antes de aceitar a configuração',()=>{
  const p={id:'45',instagram_business_account:{id:'321',username:'abc'}}
@@ -41,7 +41,7 @@ test('fluxo integrado simulado valida dono, cota, conflito, envio único e relei
  limit:async()=>({data:busy?[{}]:[]}),maybeSingle:async()=>({data:table==='profiles'?(blocked?null:{}):{...a,metricool_token:'fake'}}),
  upsert:async()=>({}),update(){return this},insert:async()=>{if(locked)return {error:true};locked=true;return {}}})}
  const env={Deno:{serve:fn=>handler=fn,env:{get:()=> 'https://example.org'}},createClient:()=>db,json:(_,body,status=200)=>({status,body}),
- readJsonObject:r=>r.json(),matchBrand,matchPage,tiktok,confirmed,normalizeSchedule:r=>r.data,
+ readJsonObject:r=>r.json(),matchBrand,matchPage,tiktok,confirmed,reconcile,normalizeSchedule:r=>r.data,
  fetch:async(url,opt)=>{
  if(url.pathname.endsWith('simpleProfiles'))return Response.json([{id:12,facebookData:'45',instagramData:'abc',tiktokData:'xyz'}])
  if(opt.method==='POST'){posts++;rows=[{network:'tiktok',when:day+'T15:00:00Z',id:'42'}];return Response.json({data:{id:'42'}})}
@@ -59,4 +59,13 @@ test('fluxo integrado simulado valida dono, cota, conflito, envio único e relei
  assert.equal((await run()).body.id,'42')
  assert.match((await run()).body.message,/bloqueada/)
  assert.equal(posts,1)
+})
+test('confirma por ID e rede, preserva entrega e não infere publicação por ausência',()=>{
+ const now=Date.parse('2026-12-21T15:30:00Z')
+ const p={id:42,publicationDate:{dateTime:'2026-12-21T12:00:00',timezone:'America/Sao_Paulo'},providers:[{network:'tiktok',status:'PUBLISHED'},{network:'facebook',status:'PENDING'},{network:'instagram',status:'FAILED'}]}
+ const old={id:'27',when:'2026-12-21T15:00:00Z',network:'instagram',state:'pending'}
+ const a=reconcile([old],[p],now)
+ assert.deepEqual(a.map(e=>e.state),['unknown','published','unknown','failed'])
+ assert.deepEqual(reconcile(a,[],now),a)
+ assert.equal(reconcile(a,[],now+8*86400000).length,0)
 })

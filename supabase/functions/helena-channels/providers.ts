@@ -23,3 +23,33 @@ export function tiktok(day:string,title:string,caption:string,url:string){
 export function confirmed(rows:any[],id:string,day:string){
   return /^\d+$/.test(id)&&rows.some(e=>e.id===id&&e.network==='tiktok'&&Date.parse(e.when)===Date.parse(day+'T12:00:00-03:00'))
 }
+
+type Delivery={id:string,network:string,when:string,state:'pending'|'published'|'failed'|'unknown'}
+// A missing item may have been deleted or moved. It never proves delivery.
+export function reconcile(previous:Delivery[],rows:any[],now:number):Delivery[]{
+  const items=new Map<string,Delivery>()
+  for(const old of previous){
+    if(Date.parse(old.when)<now-7*86400000)continue
+    const state=old.state==='published'||old.state==='failed'?old.state:'unknown'
+    items.set(old.id+':'+old.network,{id:old.id,network:old.network,when:old.when,state})
+  }
+  for(const row of rows){
+    if(row.draft||!/^\d+$/.test(String(row.id))||!row.publicationDate)continue
+    let when=String(row.publicationDate.dateTime)
+    if(!/(Z|[+-]\d\d:\d\d)$/.test(when)){
+      if(row.publicationDate.timezone!=='America/Sao_Paulo')throw Error('timezone')
+      when+='-03:00'
+    }
+    if(!Number.isFinite(Date.parse(when)))throw Error('date')
+    for(const provider of row.providers||[]){
+      const network=provider.network
+      if(!['instagram','facebook','tiktok'].includes(network))continue
+      const key=row.id+':'+network
+      const state=provider.status==='PUBLISHED'?'published':
+        ['ERROR','FAILED'].includes(provider.status)?'failed':
+        provider.status==='PENDING'&&Date.parse(when)>now-900000?'pending':'unknown'
+      items.set(key,{id:String(row.id),network,when,state})
+    }
+  }
+  return [...items.values()].sort((a,b)=>Date.parse(a.when)-Date.parse(b.when))
+}

@@ -3,7 +3,7 @@ import {supabase} from '../lib/supabase'
 import {NetPill} from '../components/SocialCalendar'
 import {warning} from './editorial'
 
-type Info={available:boolean,brand:string,fb:string,ig:string,tt:string,connected:boolean,syncing:boolean,last:string,failed:boolean,queue:{slot:string,state:string,remote_id:string}[]}
+type Info={deliveries?:{id:string,when:string,network:string,state?:string}[],available:boolean,brand:string,fb:string,ig:string,tt:string,connected:boolean,syncing:boolean,last:string,failed:boolean,queue:{slot:string,state:string,remote_id:string}[]}
 async function request(action:string,body:Record<string,unknown>={}){
   const {data,error}=await supabase.functions.invoke('helena-channels',{body:{action,...body}})
   if(error||!data)throw Error('Sem confirmação. Confira a agenda antes de prosseguir.')
@@ -20,8 +20,10 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
   const [valid,validate]=useState(false)
   useEffect(()=>{
     let live=true
-    request('status').then(x=>{if(live){set(x);onManaged(!!x.available)}}).catch(()=>{if(live)say('Não foi possível consultar os vínculos.')})
-    return ()=>{live=false}
+    const poll=()=>request('status').then(x=>{if(live){set(x);onManaged(!!x.available)}}).catch(()=>{if(live)say('Não foi possível consultar os vínculos.')})
+    void poll()
+    const timer=setInterval(poll,300000)
+    return ()=>{live=false;clearInterval(timer)}
   },[owner,onManaged])
   useEffect(()=>{
     validate(false)
@@ -46,7 +48,7 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
       }
       const result=await request(action,{...fields,approved:fields.approved==='on'})
       if(result.id){form?.reset();choose(undefined)}
-      say(result.id?'Agendado no TikTok para 12h de São Paulo · ID '+result.id:action==='meta'?'Página e Instagram identificados. Permissão de publicação ainda depende da Meta.':action==='pause'?'Sincronização pausada.':'Agenda atualizada.')
+      say(result.id?'Agendado no TikTok para 12h de São Paulo · ID '+result.id:action==='meta'?'Página e Instagram identificados. Permissão de publicação ainda depende da Meta.':action==='resume'?'Leitura automática retomada.':action==='pause'?'Sincronização pausada.':'Agenda atualizada.')
       refresh()
     }catch(e){say(e instanceof Error?e.message:'Confira a integração.')}
     finally{await request('status').then(set).catch(()=>{});wait(false)}
@@ -73,6 +75,7 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
     </details>
     {info.connected&&<><div>Sincronização {info.failed?'pausada por falha':info.syncing?'ativa':'pausada'} · Última leitura {new Date(info.last).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</div>
       <div className="mk-row"><button disabled={busy} className="btn ghost" onClick={()=>run('sync')}>Atualizar agora</button>
+      {!info.syncing&&<button disabled={busy} className="btn ghost" onClick={()=>run('resume')}>Retomar leitura automática</button>}
       {info.syncing&&<button disabled={busy} className="btn ghost" onClick={()=>run('pause')}>Pausar leitura automática</button>}</div>
       <details><summary>Agendar vídeo no TikTok · @{info.tt}</summary>
         <form className="stack" onSubmit={e=>{e.preventDefault();void run('schedule',e.currentTarget)}}>
@@ -87,7 +90,16 @@ export default function Channels({owner,channels,refresh,onManaged}:{onManaged:(
         </form>
       </details>
     </>}
-    {info.queue.map(q=><small key={q.slot}>{q.slot} · TikTok · {q.state==='scheduled'?'Agendado · '+q.remote_id:'Sem confirmação. Não reenviar.'}</small>)}
+    {!!info.deliveries?.length&&<details>
+      <summary>Entregas no Metricool · {info.deliveries.length} registros</summary>
+      <p>{info.connected?'O status reflete a última leitura.':'Cópia da agenda. Conecte a API para verificar entregas.'}</p>
+      {info.deliveries.map(item=>{
+        const date=new Date(item.when)
+        const label=item.state==='published'?'Publicado':item.state==='failed'?'Falha':item.state==='unknown'||Date.now()-date.getTime()>900000?'Sem confirmação':'Agendado'
+        return <div key={item.id+item.network} style={{padding:'10px 0'}}><NetPill net={item.network}/> {date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})} · <strong>{label}</strong> · ID {item.id}</div>
+      })}
+    </details>}
+    {info.queue.filter(q=>!info.deliveries?.some(e=>e.id===q.remote_id&&e.network==='tiktok')).map(q=><small key={q.slot}>{q.slot} · TikTok · {q.state==='scheduled'?'Agendado · '+q.remote_id:'Sem confirmação. Não reenviar.'}</small>)}
     <div role="status">{note}</div>
   </section>
 }

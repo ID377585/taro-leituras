@@ -2,6 +2,11 @@ import type {Brand,Draft} from './editorial'
 import {renderCover} from './art'
 
 export function slides(d:Draft){
+  const parts=d.script.split(/\n\s*\n/).map(x=>x.trim())
+  if(parts.length===5&&parts[0]===d.title&&parts[1].startsWith('Hoje eu trouxe a carta ')){
+    const exercise=parts[3].split(/(?<=[.!?])\s+/).slice(0,2).join(' ')
+    return [d.title,parts[1],exercise,'Conheça a consulta pelo perfil.']
+  }
   const segments=d.script.replace(/https?:\/\/\S+/g,'').split(/\n+|(?<=[.!?])\s+/).map(x=>x.trim()).filter(x=>x&&x!==d.title)
   const middle=segments.slice(0,-1).filter(s=>s.length<=100)
   return [...new Set([d.title,...middle.slice(0,2),segments[segments.length-1]||'Salve para reler.'])]
@@ -23,12 +28,13 @@ export async function video(b:Brand,d:Draft,voice?:File){
   const screen=document.createElement('canvas')
   screen.width=1080;screen.height=1920
   const ctx=screen.getContext('2d')!
-  const duration=Math.max(16,frames.length*5)
+  let duration=Math.max(16,frames.length*5)
   stream=screen.captureStream(25)
   let source:AudioBufferSourceNode|undefined
   if(audio&&voice){
     const buffer=await audio.decodeAudioData(await voice.arrayBuffer())
-    if(buffer.duration>duration)throw Error('A narração deve durar até '+duration+' segundos.')
+    if(buffer.duration>29)throw Error('A narração deve durar até 29 segundos.')
+    duration=Math.max(duration,Math.min(29.6,buffer.duration+0.5))
     source=audio.createBufferSource()
     source.buffer=buffer
     const output=audio.createMediaStreamDestination()
@@ -60,4 +66,37 @@ export async function video(b:Brand,d:Draft,voice?:File){
       },40)
     })
   }finally{stream?.getTracks().forEach(t=>t.stop());await audio?.close()}
+}
+
+// Check the exported bytes on the device that recorded them, before sharing.
+export async function inspectMovie(file:File,narrated:boolean){
+  const el=document.createElement('video')
+  el.muted=true
+  el.playsInline=true
+  el.preload='auto'
+  const url=URL.createObjectURL(file)
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error('A prévia não carregou neste dispositivo.')),12000)
+      el.onloadeddata=()=>{clearTimeout(timeout);resolve()}
+      el.onerror=()=>{clearTimeout(timeout);reject(Error('Não foi possível reproduzir neste dispositivo.'))}
+      el.src=url
+    })
+    if(el.videoWidth!==1080||el.videoHeight!==1920)throw Error('Confira a resolução antes de publicar.')
+    const details=['1080 × 1920',file.type==='video/mp4'?'MP4':'WebM']
+    if(Number.isFinite(el.duration)){
+      if(el.duration<15||el.duration>30)throw Error('O arquivo está fora da faixa de 15 a 30 segundos.')
+      details.push(el.duration.toFixed(1).replace('.',',')+' s')
+    }else details.push('duração não confirmada')
+    if(narrated){
+      const audio=new AudioContext()
+      try{
+        const track=await audio.decodeAudioData(await file.arrayBuffer())
+        if(!track.getChannelData(0).some(v=>Math.abs(v)>0.001))throw Error('silence')
+        details.push('áudio detectado')
+      }catch{details.push('confira o som na prévia')}
+      finally{await audio.close()}
+    }
+    return details.join(' · ')
+  }finally{el.removeAttribute('src');el.load();URL.revokeObjectURL(url)}
 }

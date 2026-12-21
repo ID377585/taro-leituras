@@ -1,7 +1,7 @@
 import {createClient} from 'jsr:@supabase/supabase-js@2'
 import {json,options,readJsonObject} from '../_shared/http.ts'
 import {normalizeSchedule} from '../helena-marketing/adapters.ts'
-import {matchBrand,matchPage,tiktok,confirmed} from './providers.ts'
+import {matchBrand,matchPage,tiktok,confirmed,reconcile} from './providers.ts'
 const base=Deno.env.get('SUPABASE_URL')!
 const db=createClient(base,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const zone='America/Sao_Paulo'
@@ -38,11 +38,17 @@ Deno.serve(async req=>{
       const {error}=await channels().update(patch).eq('owner_id',owner)
       if(error)throw error
     }
-    if(action==='status'){
-      const {data:queue,error}=await db.from('helena_dispatch').select('slot,state,remote_id').eq('owner_id',owner).gte('slot',local(Date.now()).slice(0,10))
+    async function history(){
+      const {data,error}=await db.from('helena_external_calendar').select('snapshot').eq('owner_id',owner).maybeSingle()
       if(error)throw error
-      return reply({available:true,brand:a.brand,fb:a.fb,ig:a.ig,tt:a.tt,connected:!!a.metricool_token,syncing:a.syncing,last:a.last_sync,failed:a.sync_error,queue})
+      return data?.snapshot?.deliveries??data?.snapshot?.events??[]
     }
+    if(action==='status'){
+      const {data:queue,error}=await db.from('helena_dispatch').select('slot,state,remote_id').eq('owner_id',owner).gte('slot',local(Date.now()-7*86400000).slice(0,10))
+      if(error)throw error
+      return reply({available:true,brand:a.brand,fb:a.fb,ig:a.ig,tt:a.tt,connected:!!a.metricool_token,syncing:a.syncing,last:a.last_sync,failed:a.sync_error,queue,deliveries:await history()})
+    }
+    if(action==='resume'&&a.metricool_token){await update({syncing:true,sync_error:false});return reply({ok:true})}
     if(action==='pause'){await update({syncing:false});return reply({ok:true})}
     if(!['meta','connect','sync','cron','schedule'].includes(String(action)))return reply({},400)
     const quota=await db.rpc('helena_allow',{practitioner:owner,operation:'schedule'})
@@ -72,10 +78,11 @@ Deno.serve(async req=>{
     const path='v2/scheduler/posts'
     async function refresh(){
       const now=Date.now()
-      const result=await call(path,{blogId:a.brand,start:local(now).slice(0,10)+'T00:00:00',end:local(now+31*86400000),timezone:zone})
+      const result=await call(path,{blogId:a.brand,start:local(now-7*86400000).slice(0,10)+'T00:00:00',end:local(now+31*86400000),timezone:zone})
       if(result.page?.next||result.page?.hasNext||result.page?.totalElements>result.data.length||result.data.length>=500)throw Error('partial')
       const events=normalizeSchedule(result)
-      const snapshot={origin:'Metricool',events,synced:true}
+      const deliveries=reconcile(await history(),result.data,now)
+      const snapshot={origin:'Metricool',events,synced:true,deliveries}
       const captured_at=new Date().toISOString()
       const {error}=await db.from('helena_external_calendar').upsert({owner_id:owner,snapshot,captured_at})
       if(error)throw error
