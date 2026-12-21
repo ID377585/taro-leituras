@@ -16,3 +16,6 @@
 .studio summary{cursor:pointer;font-weight:600;padding:10px 0}
 .mk-prompt{white-space:pre-line;font:26px/1.5 Georgia;max-height:260px;overflow:auto;background:#18151f;color:#fff;padding:18px;margin:12px 0}
 @media(max-width:850px){.mk-grid{grid-template-columns:1fr}.mk-list{max-height:200px}.studio canvas{max-width:300px;margin:auto}.mk-stats{grid-template-columns:1fr 1fr}}
+.channel-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.channel-list>div{border:1px solid #ae905e66;padding:16px;border-radius:14px;overflow-wrap:anywhere;line-height:1.7}
+.channel-list small{opacity:.82}
