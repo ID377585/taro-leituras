@@ -32,10 +32,13 @@ Deno.serve(async request=>{
    const wifi=String(body.wifi_ssid??'').slice(0,80)
    const rssi=Number(body.wifi_rssi)
    const setupMode=Boolean(body.setup_mode)
+   const sensorReady=typeof body.sensor_ready==='boolean'?body.sensor_ready:null
+   const reportedAt=new Date().toISOString()
    const {error}=await db.from('nfc_readers').update({
      firmware_version:firmware,wifi_ssid:wifi,
      wifi_rssi:Number.isFinite(rssi)?Math.max(-120,Math.min(0,Math.round(rssi))):null,
-     last_seen_at:new Date().toISOString(),setup_mode:setupMode,updated_at:new Date().toISOString(),
+     last_seen_at:reportedAt,setup_mode:setupMode,updated_at:reportedAt,
+     sensor_ready:sensorReady,sensor_reported_at:sensorReady===null?null:reportedAt,
    }).eq('id',readerId)
    return error?json(request,{error:'heartbeat_failed'},500):json(request,{ok:true,enabled:reader.enabled})
  }

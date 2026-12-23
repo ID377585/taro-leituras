@@ -1,11 +1,12 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { presence, presenceLabel, sensorLabel } from '../lib/nfcPresence'
 import type { CardRow } from '../types'
 
 type Reader = {
   id:string; label:string; enabled:boolean; device_serial:string|null;
   firmware_version:string; wifi_ssid:string; wifi_rssi:number|null;
-  last_seen_at:string|null; setup_mode:boolean; active_session_id:string|null;
+  last_seen_at:string|null; sensor_ready?:boolean|null; sensor_reported_at?:string|null; setup_mode:boolean; active_session_id:string|null;
 }
 type Kit = {
   id:string; kit_code:string; label:string; deck_name:string; card_total:number;
@@ -20,10 +21,11 @@ type Bundle = {
 }
 type Scan = {id:string;uid_hex:string;outcome:string;created_at:string;card_id:number|null}
 
-const online = (date:string|null) => Boolean(date && Date.now()-new Date(date).getTime()<120000)
+
 const statusLabel:Record<string,string>={draft:'Em preparação',ready:'Verificado',shipped:'Enviado',active:'Ativo',suspended:'Suspenso',retired:'Encerrado'}
 
 export default function KitsAdminPage(){
+  const [now,setNow]=useState(Date.now)
   const [kits,setKits]=useState<Kit[]>([])
   const [cards,setCards]=useState<CardRow[]>([])
   const [selectedId,setSelectedId]=useState('')
@@ -65,7 +67,21 @@ export default function KitsAdminPage(){
     if(!cardResult.error)setCards((cardResult.data??[]) as CardRow[])
   }
 
-  useEffect(()=>{void load()},[])
+  useEffect(()=>{
+    void load()
+    let stopped=false,pending=false
+    const refresh=async()=>{
+      if(stopped||pending||document.hidden)return
+      pending=true
+      try{
+        const {data,error}=await supabase.functions.invoke('nfc-kit',{body:{action:'list'}})
+        if(!stopped&&!error&&data?.kits)setKits(data.kits as Kit[])
+      }finally{pending=false}
+    }
+    const timer=window.setInterval(()=>void refresh().catch(()=>{}),5000)
+    const clock=window.setInterval(()=>setNow(Date.now()),1000)
+    return()=>{stopped=true;window.clearInterval(timer);window.clearInterval(clock)}
+  },[])
 
   const loadScans=async(kitId:string)=>{
     const data=await call({action:'recent_scans',kit_id:kitId})
@@ -166,7 +182,7 @@ export default function KitsAdminPage(){
           <div className="session-row"><strong>{kit.kit_code}</strong><span className="badge gold">{statusLabel[kit.status]??kit.status}</span></div>
           <span>{kit.label}</span><small>{kit.deck_name} · {kit.mapped_cards}/{kit.card_total} cartas</small>
           <small>{kit.owner_id?'Proprietário ativado':kit.intended_email||'Sem destinatário definido'}</small>
-          <small>{kit.reader?.last_seen_at&&online(kit.reader.last_seen_at)?'● Leitor online':'○ Leitor offline'}</small>
+          <small>{ 'ESP32: '+presenceLabel[presence(kit.reader?.last_seen_at,kit.reader?.firmware_version,now)] } · PN532: {sensorLabel(presence(kit.reader?.last_seen_at,kit.reader?.firmware_version,now),kit.reader?.sensor_ready,kit.reader?.sensor_reported_at,now)}</small>
         </button>)}
       </div>
     </section>
