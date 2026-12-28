@@ -1,12 +1,12 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {guidance,total,type Report} from './strategy'
+import {guidance,total,recommendChannel,type Report} from './strategy'
 import {download} from './Collections'
 import type {Workspace} from './workspace'
 const money=(value:number)=>(value/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const percent=(a:number,b:number)=>b?(100*a/b).toFixed(1).replace('.',',')+'%':'—'
 const cell=(s:string|number)=>'"'+String(s).replace(/^[\s=+@-]/,"'$&").replace(/"/g,'""')+'"'
-export default function Results({w,compact=false}:{w:Workspace,compact?:boolean}){
+export default function Results({w,compact=false,apply}:{w:Workspace,compact?:boolean,apply?:(channel:string)=>void}){
   const [days,period]=useState(0)
   const [report,put]=useState<Report>()
   const [error,fail]=useState(false)
@@ -26,6 +26,7 @@ export default function Results({w,compact=false}:{w:Workspace,compact?:boolean}
   if(!report)return <p role="status">Consultando reservas e agenda…</p>
   const b=w.brand
   const {remaining,count:needed,tips}=guidance(report,b)
+  const suggestion=recommendChannel(report.rows)
   const labels=new Map(w.campaigns.flatMap(c=>c.items.map(d=>[d.id,c.name+' · '+d.title] as const)))
   const rows=report.rows.filter(r=>!filter||filter===r.channel)
   const t=total(rows)
@@ -46,7 +47,11 @@ export default function Results({w,compact=false}:{w:Workspace,compact?:boolean}
     {!filter&&<><small>Bruto nos {days||Number(report.until.slice(-2))} dias anteriores a este período · {money(report.previous)}. Horários livres nos próximos 7 dias, a partir de amanhã · {report.slots}.</small>
       {!days&&b.goal>0&&<><progress max={b.goal*100} value={Math.min(t.gross,b.goal*100)}/>
         <strong>{percent(t.gross,b.goal*100)} da meta de {money(Math.round(b.goal*100))} · {remaining?'Faltam '+money(remaining)+(needed?' ou '+needed+' consultas pelo preço de referência.':''):'Meta atingida.'}</strong></>}
-      <div className="mk-advice"><div className="kicker">Recomendações da Helena</div>{tips.map(x=><p key={x}>{x}</p>)}</div></>}
+      <div className="mk-advice"><div className="kicker">Recomendações da Helena</div>{tips.map(x=><p key={x}>{x}</p>)}
+        {suggestion?<><p>Teste {suggestion.channel} na próxima campanha. São {suggestion.paid} pagamentos em {suggestion.requests} reservas. A estimativa ajustada pela média do perfil é {percent(suggestion.score,1)}.</p>
+          {apply&&<button className="btn sm" onClick={()=>apply(suggestion.channel)}>Usar canal no próximo plano</button>}</>
+          :<p>Ainda não há vantagem clara entre os canais. Alterne as redes até ter pelo menos cinco reservas em cada uma de duas redes.</p>}
+      </div></>}
     {!compact&&<>
       {rows.length?<div className="mk-table"><table><thead><tr>{header.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
         {table.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>:<p>Sem dados para a seleção.</p>}

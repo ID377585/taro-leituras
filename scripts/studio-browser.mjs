@@ -32,7 +32,7 @@ const css=['src/theme.css','src/styles/platform-internal.css','src/marketing/stu
 const js=result.outputFiles.find(file=>file.path.endsWith('.js')).text
 console.log('Built offline fixture',js.length)
  for(const [engine,device] of [[chromium,'Desktop Chrome'],[chromium,'Pixel 7'],[webkit,'iPhone 13']]){
-   const browser=await engine.launch()
+   const browser=await engine.launch(device==='Desktop Chrome'?{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}: {})
    try{
      const page=await browser.newPage(devices[device])
      page.setDefaultTimeout(15000)
@@ -64,9 +64,23 @@ console.log('Built offline fixture',js.length)
      await button('← Voltar ao rascunho').click()
      await button('Revisar imagem').click()
      await page.waitForFunction(()=>window.review==='image/jpeg')
+     if(device==='Desktop Chrome'){
+       await page.getByText('Estúdio de vídeo · vertical',{exact:true}).click()
+       await page.getByLabel('Duração do vídeo').selectOption('15')
+       await button('Gerar vídeo').click()
+       await button('Revisar vídeo').click({timeout:60000})
+       await page.waitForFunction(()=>window.review?.startsWith('video/'))
+       console.log('PASS video export and review',await page.evaluate(()=>window.review))
+     }
      await button('Helena').click()
      await page.getByText('Estratégia do mês',{exact:false}).waitFor()
      await button('Gravação').click()
+     if(device==='Desktop Chrome'){
+       await button('Gravar com câmera').click()
+       await page.getByRole('button',{name:/Parar · [1-9]/}).click()
+       await button('Baixar tomada').waitFor()
+       console.log('PASS prompter capture with test device')
+     }
      await button('Usar somente voz').click()
      await button('Gravar minha voz').waitFor()
      assert.deepEqual(errors,[])

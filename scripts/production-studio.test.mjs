@@ -61,3 +61,17 @@ test('desempenho do planejamento com mil registros',t=>{
   t.diagnostic('30 dias com 1.000 registros em '+ms.toFixed(1)+' ms')
   assert.ok(ms<2500)
 })
+const {recommendChannel,overlap}=await import(source('strategy',lib))
+test('Helena evita sugerir um vencedor com poucos dados ou empate',()=>{
+  assert.equal(recommendChannel([row,{...row,channel:'facebook',paid:1}]),null)
+  assert.equal(recommendChannel([{...row,requests:20},{...row,requests:20,channel:'facebook'}]),null)
+})
+test('recomendação usa pagamentos por reserva e ignora vendas diretas',()=>{
+  const choice=recommendChannel([{...row,requests:15,paid:11},{...row,channel:'facebook',requests:20,paid:4},{...row,channel:'direto',requests:99,paid:99}])
+  assert.equal(choice.channel,'instagram')
+})
+test('similaridade desconsidera diferenças de pontuação, acentuação e links',()=>{
+ const text='Um convite para pensar na sua decisão com calma hoje. Respire e reflita'
+ assert.equal(overlap(text+' https://a.example',text.toUpperCase().replace('DECISÃO','DECISAO')+' #taro'),1)
+ assert.equal(overlap(text,'outra pergunta'),0)
+})

@@ -305,7 +305,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <small>Planejamento, personalidade, recomendações e revisão usam regras editoriais. A opção de legenda com IA depende da configuração do perfil.</small>
         <button className="btn gold" disabled={!cards.length} onClick={()=>generate()}>Criar campanha · {themes[b.theme]} · {count} dia(s)</button>
       </div>
-      <Results w={w} compact/>
+      <Results w={w} compact apply={channel=>{setNet(channel);setTab('Planner');setMsg('Canal selecionado para a próxima campanha: '+channel+'. Confira em Nova campanha.')}}/>
     </>}
     {tab==='Histórico'&&history}
     {['Campanhas','Rascunhos','Biblioteca','Lixeira'].includes(tab)&&<>
@@ -327,7 +327,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <label className="field">Valor por consulta (R$)<input type="number" min="0" value={b.price} onChange={e=>setBrand({...b,price:Math.max(0,+e.target.value)})}/></label>
       <p>{b.goal&&b.price?Math.ceil(b.goal/b.price)+' consultas pagas por mês, cerca de '+Math.ceil(b.goal/b.price/4.33)+' por semana. Simulação antes de custos.':'Preencha os dois valores para simular a meta.'}</p>
     </div>}
-    {tab==='Plano de crescimento'&&<Results w={w} compact/>}
+    {tab==='Plano de crescimento'&&<Results w={w} compact apply={channel=>{setNet(channel);setTab('Planner');setMsg('Canal selecionado para a próxima campanha: '+channel+'. Confira em Nova campanha.')}}/>}
     {tab==='Resultados'&&<Results w={w}/>}
     {tab==='Aprender'&&<Academy/>}
     {tab==='Planner'&&<>
