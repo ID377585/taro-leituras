@@ -13,11 +13,12 @@ const mock=`
 const result=await build({stdin:{contents:`
      import React,{useState} from 'react'
      import {createRoot} from 'react-dom/client'
+     import Calendar from './src/components/SocialCalendar'
      import Studio from './src/marketing/Studio'
      import './src/theme.css'
      function Test(){
-       const [w,change]=useState({brand:{name:'QA',theme:'area_love',hour:'12:00',color:'#45305d',url:'https://qa.invalid',qr:true,goal:0,price:0,service:'Leitura'},assets:[],campaigns:[]})
-       return <Studio owner="test" name="QA" cloud={{w,change,loaded:true,status:'QA',revision:1}} posts={[]} calendar={()=>null} history={null} accounts={null} onReview={(_,file)=>window.review=file.type}/>
+       const [w,change]=useState({brand:{name:'QA',theme:'area_love',hour:'12:00',color:'#45305d',url:'https://qa.invalid',qr:true,goal:0,price:0,service:'Leitura'},assets:[{name:'Voz de teste',type:'audio/wav',size:100,id:'audio-test'}],campaigns:[]})
+       return <Studio owner="test" name="QA" cloud={{w,change,loaded:true,status:'QA',revision:1}} posts={[]} calendar={onDraft=><Calendar posts={[]} campaigns={w.campaigns} onDraft={onDraft} statusLabel={{draft:{txt:'Rascunho'}}}/>} history={null} accounts={null} onReview={(_,file)=>window.review=file.type}/>
      }
      createRoot(document.querySelector('#app')).render(<Test/>)
    `,loader:'jsx',resolveDir:process.cwd()},
@@ -67,6 +68,12 @@ console.log('Built offline fixture',js.length)
      await page.getByText('Elementos e camadas',{exact:false}).click()
      await button('Adicionar texto').click()
      await page.getByLabel('Texto adicional').fill('Uma pergunta')
+     await button('Negrito').click()
+     await button('Desfazer').click()
+     assert.equal(await button('Negrito').getAttribute('aria-pressed'),'false')
+     await button('Refazer').click()
+     assert.equal(await button('Negrito').getAttribute('aria-pressed'),'true')
+     await page.getByLabel('Faixa de fundo').check()
      await button('Bloquear').click()
      assert.ok(await page.getByLabel('Texto adicional').isDisabled())
      await button('Desbloquear').click()
@@ -102,12 +109,34 @@ console.log('Built offline fixture',js.length)
      await page.getByLabel('Conteúdo de origem').selectOption({index:1})
      await page.getByRole('button',{name:/Criar cópias/}).click()
      await page.getByText(/rascunhos adicionados em/).waitFor()
+     await button('Lista').click()
+     const tomorrow=await page.evaluate(()=>{const t=new Date();t.setDate(t.getDate()+1);return [t.getFullYear(),t.getMonth()+1,t.getDate()].map(x=>(''+x).padStart(2,'0')).join('-')})
+     await page.getByLabel('Ir para a data').fill(tomorrow)
+     await button('Limpar filtros').click()
+     await button('Semana').click()
+     if(device==='Desktop Chrome'){
+       const [ics]=await Promise.all([page.waitForEvent('download'),button('Exportar agenda (.ics)').click()])
+       assert.match(readFileSync(await ics.path(),'utf8'),/BEGIN:VEVENT/)
+     }
      await button('Minha marca').click()
+     await button('Terracota').click()
+     assert.equal(await page.getByLabel('Cor da arte').inputValue(),'#76392d')
+     await page.getByText(/Contraste da paleta/).waitFor()
      await page.getByLabel('Nome do modelo').fill('Cobre de teste')
      await button('Salvar modelo visual').click()
+     await button('Jardim').click()
      await button('Aplicar modelo').click()
+     assert.equal(await page.getByLabel('Cor da arte').inputValue(),'#76392d')
      await button('Biblioteca').click()
      await page.getByLabel('Ordenar arquivos').selectOption('size')
+     await button('Selecionar visíveis').click()
+     page.once('dialog',d=>d.accept('Áries, aries, Lua'))
+     await button('Adicionar etiquetas').click()
+     await page.getByText('Áries, Lua',{exact:true}).waitFor()
+     await button('Favoritar seleção').click()
+     await page.getByLabel('Buscar',{exact:true}).fill('aries')
+     await page.getByText('Voz de teste',{exact:true}).waitFor()
+     console.log('PASS calendar, brand, library and undo/redo '+device)
      await button('Resultados').click()
      await page.getByText('Funil das peças identificadas').waitFor()
      await button('Consumo').click()

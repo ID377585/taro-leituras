@@ -334,6 +334,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <div className="mk-row"><button className="btn ghost sm" onClick={()=>setTab('Planner')}>← Voltar ao rascunho</button>
         <strong>{current?.name} · {d.title}</strong>
         <button className="btn sm ghost" disabled={!past.length} onClick={()=>{redoStack([d,...future]);update(past[past.length-1],false);undoStack(past.slice(0,-1))}}>Desfazer</button>
+        <button className="btn sm ghost" disabled={!future.length} onClick={()=>{undoStack([...past,d]);update(future[0],false);redoStack(future.slice(1))}}>Refazer</button>
       </div>
       {tab==='Editor visual'?<Suspense fallback={<p>Abrindo editor…</p>}><Editor cards={cards} w={w} change={change} key={d.id} b={b} d={d} update={update} notify={setMsg} upload={upload}/></Suspense>:
         <Recorder script={d.script} narrate={setVoice} upload={upload} notify={setMsg}/>}
@@ -378,7 +379,6 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <label className="field">Assinatura<input maxLength={65} value={b.name} onChange={e=>setBrand({...b,name:e.target.value})}/></label>
       <label className="field">Serviço<input maxLength={70} value={b.service} onChange={e=>setBrand({...b,service:e.target.value})}/></label>
       <label className="field">Página de consultas (https)<input type="url" value={b.url} onChange={e=>setBrand({...b,url:e.target.value})}/>{b.url&&!tracked(b.url,'instagram','carta',start)&&'Informe um link HTTPS válido.'}</label>
-      <label className="field">Cor da arte<select value={b.color} onChange={e=>setBrand({...b,color:e.target.value})}>{Object.entries({'#45305d':'Ametista','#193783':'Azul royal','#15594c':'Esmeralda','#292632':'Ônix'}).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
       <Identity {...tools} cards={cards} upload={upload}/>
       <canvas ref={canvas} aria-label="Exemplo da marca" style={{width:260,display:ready?'block':'none'}}/>
       <small>Gere novas legendas após mudar a marca. Confira se o link do perfil está atualizado.</small>

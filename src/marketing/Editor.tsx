@@ -154,10 +154,17 @@ export default function Editor({b,d,update,notify,upload,w,cards,change:saveWork
         <label className="field">Imagem da biblioteca<select value="" disabled={extras.length>=8} onChange={e=>{const f=w.assets.find(a=>a.id===e.target.value);if(f)add(f.name,f.id)}}><option value="">Adicionar imagem</option>{w.assets.filter(a=>!a.trash&&a.type.startsWith('image')).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         {entry&&<>
           {!entry.src&&<><label className="field">Texto adicional<textarea disabled={entry.locked} value={entry.label} maxLength={180} onChange={e=>style(extraPatch({label:e.target.value.split('\n').slice(0,5).join('\n')}))}/></label>
+          <div className="mk-row">
+            <button className="btn ghost sm" disabled={entry.locked} aria-pressed={!!entry.bold} onClick={()=>style(extraPatch({bold:!entry.bold}))}><b>Negrito</b></button>
+            <button className="btn ghost sm" disabled={entry.locked} aria-pressed={!!entry.italic} onClick={()=>style(extraPatch({italic:!entry.italic}))}><i>Itálico</i></button>
+            <label><input type="checkbox" disabled={entry.locked} checked={!!entry.backdrop} onChange={e=>style(extraPatch({backdrop:e.target.checked?'#100e20':undefined}))}/> Faixa de fundo</label>
+            {entry.backdrop&&<label className="field">Cor da faixa<input type="color" disabled={entry.locked} value={entry.backdrop} onChange={e=>style(extraPatch({backdrop:e.target.value}))}/></label>}
+          </div>
           <label className="field">Cor do elemento<input disabled={entry.locked} type="color" value={entry.ink} onChange={e=>style(extraPatch({ink:e.target.value}))}/></label></>}
           <div className="mk-row"><button className="btn ghost sm" onClick={()=>style(extraPatch({locked:!entry.locked}))}>{entry.locked?'Desbloquear':'Bloquear'}</button>
-          <button className="btn ghost sm" disabled={extras.length>=8} onClick={()=>{style({layers:[...extras,{...entry,locked:false,y:entry.y+.04}]});pick(extras.length)}}>Duplicar elemento</button>
-          <button className="btn ghost sm" disabled={entry.locked} onClick={()=>{style({layers:[...extras.filter((_,k)=>k!==n),entry]});pick(extras.length-1)}}>Trazer à frente</button>
+          <button className="btn ghost sm" disabled={extras.length>=8} onClick={()=>{style({layers:[...extras,{...entry,locked:false,y:clamp(entry.y+.04,.65)}]});pick(extras.length)}}>Duplicar elemento</button>
+          <button className="btn ghost sm" disabled={entry.locked||n===0} onClick={()=>{style({layers:[entry,...extras.filter((_,k)=>k!==n)]});pick(0)}}>Enviar para trás</button>
+          <button className="btn ghost sm" disabled={entry.locked||n===extras.length-1} onClick={()=>{style({layers:[...extras.filter((_,k)=>k!==n),entry]});pick(extras.length-1)}}>Trazer à frente</button>
           <button className="btn ghost sm" disabled={entry.locked} onClick={()=>{style({layers:extras.filter((_,k)=>k!==n)});pick('card')}}>Remover elemento</button></div>
         </>}
       </details>

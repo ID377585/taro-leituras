@@ -14,7 +14,7 @@ export type Brand = {
   specialty?:string, cardArt?:Record<string,string>,
   name:string, url:string, service:string, color:string, hour:string, goal:number, price:number, theme:Theme}
 export type Layer={x:number,y:number,scale:number,angle:number,opacity:number}
-export type Extra=Layer&{label:string,src?:string,ink:string,locked?:boolean}
+export type Extra=Layer&{label:string,src?:string,ink:string,locked?:boolean,bold?:boolean,italic?:boolean,backdrop?:string}
 export type Design={slug?:string,layers?:Extra[],swipe?:boolean,brightness?:number,contrast?:number,color?:string,accent?:string,font?:string,layout?:string,format?:string,card?:Layer,text?:Layer,front?:boolean,ink?:string,badge?:string,numbered?:boolean,shade?:number,align?:'left'|'center'|'right'}
 export type Draft = {category?:string,weights?:number[],transition?:string,design?:Design, pageStyles?:(Design|null)[], voiceStart?:number,voiceEnd?:number,voiceRate?:number, pages?:string[], duration?:number, fade?:boolean, volume?:number,id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
 export const questions:Record<Theme,string[]> = {

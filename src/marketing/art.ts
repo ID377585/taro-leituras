@@ -128,8 +128,9 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
   for(const layer of (style.layers||[]).slice(0,8)){
     ctx.save()
     ctx.translate(540+layer.x*canvas.width,(.5+layer.y)*h)
+    ctx.scale(1,1/ratio)
     ctx.rotate(layer.angle*Math.PI/180)
-    ctx.scale(layer.scale,layer.scale/ratio)
+    ctx.scale(layer.scale,layer.scale)
     ctx.globalAlpha=layer.opacity
     if(layer.src){
       const im=await picture(layer.src)
@@ -138,8 +139,14 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
         ctx.drawImage(im,-im.width*z/2,-im.height*z/2,im.width*z,im.height*z)
       }
     }else{
-      ctx.fillStyle=layer.ink;ctx.font='54px '+font
+      ctx.font=(layer.italic?'italic ':'')+(layer.bold?'bold ':'')+'54px '+font
       const rows=layer.label.split('\n').slice(0,5)
+      if(layer.backdrop){
+        const width=Math.min(880,Math.max(...rows.map(v=>ctx.measureText(v).width)))+48
+        ctx.fillStyle=layer.backdrop
+        ctx.fillRect(-width/2,-rows.length*32-28,width,rows.length*64+20)
+      }
+      ctx.fillStyle=layer.ink
       rows.forEach((v,n)=>ctx.fillText(v,0,(n-(rows.length-1)/2)*64,880))
     }
     ctx.restore()

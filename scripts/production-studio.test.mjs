@@ -118,3 +118,23 @@ test('horários personalizados excluem dias pausados e mantêm duas opções dis
   const list=timeSlots(dates,times,'12:00')
   assert.deepEqual(list.map(x=>x.when.slice(11)),['09:00','12:00','12:00'])
 })
+
+const {simplify,addTags,contrast,calendarFile}=await import(source('organize'))
+test('busca sem acentos e etiquetas em lote preservam as existentes sem duplicar',()=>{
+  assert.equal(simplify('  INTUIÇÃO '),'intuicao')
+  assert.equal(addTags('Verão, Áries','aries, Lua, lua, , '),'Verão, Áries, Lua')
+})
+test('contraste entre cores extremas, intermediárias e iguais',()=>{
+  assert.equal(contrast('#000000','#ffffff'),21)
+  assert.equal(contrast('#888888','#888888'),1)
+  assert.ok(contrast('#ffe6b5','#45305d')>4.5)
+})
+test('agenda exporta o instante certo, mantém linhas curtas e não expõe a legenda',()=>{
+  const row={id:'a',title:'A; B,\nBEGIN:VEVENT '+ '☾'.repeat(55),caption:'privado',networks:['facebook'],scheduled_at:'2030-01-01T22:15:00-03:00',status:'draft'}
+  const out=calendarFile([row,{...row,scheduled_at:'inválido'}],{draft:{txt:'Rascunho'}})
+  assert.ok(out.includes('DTSTART:20300102T011500Z'))
+  assert.ok(out.includes('A\\; B\\,\\nBEGIN:VEVENT'))
+  assert.ok(!out.includes('privado'))
+  assert.ok(out.split('\r\n').every(l=>Buffer.byteLength(l)<=75))
+  assert.equal(out.split('\r\nBEGIN:VEVENT\r\n').length,2)
+})

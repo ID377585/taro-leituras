@@ -1,3 +1,4 @@
+import {addTags,contrast,simplify} from './organize'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {themes,copyDraft,type Brand,type Draft,type Card} from './editorial'
@@ -41,7 +42,7 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
   const [preview,set]=useState<Asset>()
   const [url,show]=useState('')
   const trash=mode==='Lixeira',library=mode==='Biblioteca'
-  const matches=(s:string)=>s.toLowerCase().includes(q.trim().toLowerCase())
+  const matches=(s:string)=>simplify(s).includes(simplify(q))
   function campaign(c:Campaign,patch:Partial<Campaign>){
     change(s=>({...s,campaigns:s.campaigns.map(x=>x.id===c.id?{...x,...patch}:x)}))
   }
@@ -122,7 +123,21 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
         const value=prompt('Nome da pasta para os arquivos selecionados')
         if(value===null)return
         change(s=>({...s,assets:s.assets.map(a=>selected.some(x=>x.id===a.id)?{...a,folder:value.trim().slice(0,45)}:a)}));choose([]);group('')
-      }}>Mover para pasta</button></div>}
+      }}>Mover para pasta</button>
+      <button className="btn sm ghost" disabled={sending||!selected.length} onClick={()=>{
+        const value=prompt('Adicionar etiquetas separadas por vírgula, mantendo as atuais')?.trim()
+        if(!value)return
+        const ids=new Set(selected.map(a=>a.id))
+        if(selected.some(a=>addTags(a.tags||'',value).length>180)){
+          notify('As etiquetas excedem 180 caracteres em um ou mais arquivos. Nenhum foi alterado.');return
+        }
+        change(s=>({...s,assets:s.assets.map(a=>ids.has(a.id)?{...a,tags:addTags(a.tags||'',value)}:a)}))
+        notify('Etiquetas atualizadas em '+ids.size+' arquivo(s).')
+      }}>Adicionar etiquetas</button>
+      <button className="btn sm ghost" disabled={sending||!selected.length} onClick={()=>{
+        const ids=new Set(selected.map(a=>a.id)),favorite=selected.some(a=>!a.favorite)
+        change(s=>({...s,assets:s.assets.map(a=>ids.has(a.id)?{...a,favorite}:a)}));choose([])
+      }}>{selected.every(a=>a.favorite)&&selected.length?'Retirar dos favoritos':'Favoritar seleção'}</button></div>}
     {url&&preview&&<div className="mk-view">{preview.type.startsWith('image')?<img src={url} alt={preview.name}/>:preview.type.startsWith('video')?<video src={url} playsInline controls/>:<audio controls src={url}/>}<a className="btn sm" href={url} download={preview.name}>Baixar</a><button className="btn sm ghost" onClick={()=>set(undefined)}>Fechar</button></div>}
     <div className="mk-shelf">{files.map(a=><article key={a.id}>{library&&/^(image|video)/.test(a.type)&&<Thumbnail asset={a} owner={owner}/>}<small>{a.type} · {Math.ceil(a.size/1024)} KB</small>{library&&<label><input type="checkbox" checked={chosen.includes(a.id)} onChange={e=>choose(e.target.checked?[...chosen,a.id]:chosen.filter(x=>x!==a.id))}/> Selecionar</label>}<strong>{a.name}</strong><small>{[a.folder,a.tags].filter(Boolean).join(' · ')}</small><div className="mk-row">
       {!trash&&<button className="btn sm ghost" onClick={()=>organize(a)}>Organizar</button>}
@@ -189,10 +204,29 @@ export function Identity({owner,w,change,upload,cards,notify}:Tools&{upload:(fil
   const [slug,choose]=useState('')
   const b=w.brand
   const patch=(fields:Partial<Brand>)=>change(s=>({...s,brand:{...s.brand,...fields}}))
+  const score=(tone:string)=>Math.min(contrast(tone,b.color),contrast(tone,b.gradient||'#100e20'))
+  const ink=score(b.ink||'#fff9ee'),accent=score(b.accent||'#ffe6b5')
   const options=w.assets.filter(a=>!a.trash&&a.type.startsWith('image')).map(a=><option key={a.id} value={a.id}>{a.name}</option>)
   return <div className="stack" style={{gridColumn:'1/-1'}}>
+    <div className="mk-row">
+      {[
+        ['Ametista e ouro','#45305d','#100e20','#fff9ee','#ffe6b5'],
+        ['Noite azul','#193783','#080f2b','#ffffff','#ffe7a8'],
+        ['Jardim','#15594c','#092620','#ffffff','#f1dfaf'],
+        ['Terracota','#76392d','#321d24','#fff7ec','#ffd598'],
+        ['Grafite','#292632','#101117','#ffffff','#dbdcfe']
+      ].map(([name,color,gradient,ink,accent])=><button type="button" key={name} className="btn sm"
+        style={{background:'linear-gradient(110deg,'+color+','+gradient+')',color:accent}}
+        onClick={()=>patch({color,gradient,ink,accent})}>{name}</button>)}
+    </div>
+    <small aria-live="polite">Contraste da paleta · texto {ink.toFixed(1)}∶1 · destaques {accent.toFixed(1)}∶1.
+      {Math.min(ink,accent)<4.5?' Atenção ao contraste baixo. Escolha outra paleta ou ajuste as cores.':''} Cálculo nas duas cores de fundo, sem a foto e os efeitos.</small>
     <div className="mk-fields">
       {([['slogan','Slogan'],['specialty','Especialidades'],['whatsapp','WhatsApp'],['watermark','Marca-d’água']] as const).map(([k,label])=><label key={k} className="field">{label}<input value={b[k]||''} maxLength={55} onChange={e=>patch({[k]:e.target.value})}/></label>)}
+      <label className="field">Cor da arte<select value={b.color} onChange={e=>patch({color:e.target.value})}>
+        {!['#45305d','#193783','#15594c','#292632'].includes(b.color)&&<option value={b.color}>Personalizada · {b.color}</option>}
+        <option value="#45305d">Ametista</option><option value="#193783">Azul royal</option><option value="#15594c">Esmeralda</option><option value="#292632">Ônix</option>
+      </select></label>
       <label className="field">Fundo<input type="color" value={b.color} onChange={e=>patch({color:e.target.value})}/></label>
       <label className="field">Hexadecimal<input key={b.color} defaultValue={b.color} maxLength={7} onBlur={e=>{if(/^#[a-f0-9]{6}$/i.test(e.target.value))patch({color:e.target.value});else e.target.value=b.color}}/></label>
       <label className="field">Fim do degradê<input type="color" value={b.gradient||'#100e20'} onChange={e=>patch({gradient:e.target.value})}/></label>
@@ -226,6 +260,9 @@ export function Identity({owner,w,change,upload,cards,notify}:Tools&{upload:(fil
         const {logo,portrait,background,accent,font,slogan,position,watermark,qr,frame,cardArt,color,ink,gradient}=style
         patch({logo,portrait,background,accent,font,slogan,position,watermark,qr,frame,cardArt,color,ink,gradient})
       }}>Aplicar modelo</button>
+      <button className="btn sm ghost" onClick={()=>{
+        if(confirm('Atualizar este modelo com a identidade atual?'))change(s=>({...s,presets:s.presets?.map((p,k)=>i===k?{...s.brand,presetName:p.presetName||p.name}:p)}))
+      }}>Atualizar modelo</button>
       <button className="btn sm ghost" onClick={()=>{if(confirm('Excluir o modelo salvo? A identidade atual permanece.'))change(s=>({...s,presets:s.presets?.filter((_,n)=>n!==i)}))}}>Excluir modelo</button></div>
     </article>)}</div>
   </div>
