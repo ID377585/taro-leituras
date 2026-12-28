@@ -96,3 +96,15 @@ test('estilo de página mantém o formato global',()=>{
   assert.equal(pageDesign(item,0).layout,'orbit')
   assert.deepEqual(pageDesign(item,1),{layout:'arch',format:'square'})
 })
+
+test('recorrência mensal mantém a âncora depois do mês curto',()=>{
+  const items=repeatDates({when:'2032-01-31T10:30'},'2032-01-31',30,3,new Set(),0)
+  assert.deepEqual(items.map(x=>x.when),['2032-01-31T10:30','2032-02-29T10:30','2032-03-31T10:30'])
+})
+test('plano estendido tem datas independentes e identidades únicas',()=>{
+  for(const days of [15,60,90]){
+    const list=prepare(plan(brand,cards,'2031-12-01',days,[],'instagram'),cards,brand,[],[],()=>crypto.randomUUID())
+    assert.equal(new Set(list.map(x=>x.id)).size,days)
+    assert.equal(new Set(list.map(x=>x.when)).size,days)
+  }
+})

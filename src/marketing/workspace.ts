@@ -3,8 +3,8 @@ import {supabase} from '../lib/supabase'
 import {themes,type Brand,type Draft,type Theme} from './editorial'
 
 export type Campaign={id:string,name:string,theme:Theme,items:Draft[],archived?:boolean,trash?:boolean}
-export type Asset={id:string,name:string,type:string,size:number,folder?:string,tags?:string,trash?:boolean,favorite?:boolean}
-export type Workspace={brand:Brand,campaigns:Campaign[],assets:Asset[],presets?:Brand[]}
+export type Asset={id:string,name:string,type:string,size:number,digest?:string,folder?:string,tags?:string,trash?:boolean,favorite?:boolean}
+export type Workspace={templates?:{name:string,pages:string[],design:Draft["design"],pageStyles:Draft["pageStyles"],slug:string}[],brand:Brand,campaigns:Campaign[],assets:Asset[],presets?:Brand[]}
 type Snapshot={payload:Workspace,revision:number,dirty:boolean}
 export function uid(){return crypto.randomUUID()}
 function read<T>(key:string,fallback:T):T{

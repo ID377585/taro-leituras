@@ -8,7 +8,7 @@ const cards=readdirSync('public/cards').filter(x=>x.endsWith('.webp')).map(x=>({
 const mock=`
    export const SUPABASE_URL='https://qa.invalid'
    const mock={select(){return mock},eq(){return mock},order(){return mock},gte(){return mock},lt(){return mock},maybeSingle(){return Promise.resolve({data:null})},then(fn){return Promise.resolve({data:${JSON.stringify(cards)},count:0}).then(fn)}}
-   export const supabase={from(){return mock},rpc:async()=>({data:{rows:[],slots:2,since:'2030-01-01',until:'2030-01-03',previous:0}})}
+   export const supabase={from(){return mock},rpc:async(name)=>({data:name==='studio_ai_budget'?5:name==='studio_meter'?{period:'2030-01-01',remaining:5,bytes:1024,voice:0,ai:2,ai_limit:10,voice_limit:null,storage_mb:15,admin:false}:{rows:[],slots:2,since:'2030-01-01',until:'2030-01-03',previous:0}})}
    `
 const result=await build({stdin:{contents:`
      import React,{useState} from 'react'
@@ -59,6 +59,17 @@ console.log('Built offline fixture',js.length)
      await page.getByLabel('Selo superior').fill('Leitura da semana')
      await page.getByLabel('Numerar páginas').check()
      await button('Cobre').click()
+     await page.getByText('Elementos e camadas',{exact:false}).click()
+     await button('Adicionar texto').click()
+     await page.getByLabel('Texto adicional').fill('Uma pergunta')
+     await button('Bloquear').click()
+     assert.ok(await page.getByLabel('Texto adicional').isDisabled())
+     await button('Desbloquear').click()
+     await button('Duplicar elemento').click()
+     await button('Remover elemento').click()
+     await page.getByLabel('Formato',{exact:false}).selectOption('horizontal')
+     await page.waitForFunction(()=>document.querySelector('.mk-editor canvas')?.width===1920&&document.querySelector('.mk-editor canvas')?.height===1080)
+     await page.getByLabel('Formato',{exact:false}).selectOption('feed')
      await button('Recuar').click()
      assert.equal(await page.getByLabel('Selo superior').inputValue(),'Leitura da semana')
      await button('Avançar').click()
@@ -82,6 +93,7 @@ console.log('Built offline fixture',js.length)
      }
      await button('Calendário').click()
      await page.getByText('Repetir um rascunho no calendário').click()
+     await page.getByLabel('Intervalo').selectOption('30')
      await page.getByLabel('Conteúdo de origem').selectOption({index:1})
      await page.getByRole('button',{name:/Criar cópias/}).click()
      await page.getByText(/rascunhos adicionados em/).waitFor()
@@ -93,7 +105,12 @@ console.log('Built offline fixture',js.length)
      await page.getByLabel('Ordenar arquivos').selectOption('size')
      await button('Resultados').click()
      await page.getByText('Funil das peças identificadas').waitFor()
+     await button('Consumo').click()
+     await page.getByText('Tentativas de IA',{exact:true}).waitFor()
      await button('Helena').click()
+     await page.getByLabel('Categoria',{exact:false}).selectOption('Cristais')
+     await page.getByLabel('Páginas por peça').selectOption('6')
+     console.log('PASS editor layers, horizontal, monthly recurrence, usage, campaign options',device)
      await page.getByText('Estratégia do mês',{exact:false}).waitFor()
      await button('Gravação').click()
      if(device==='Desktop Chrome'){

@@ -20,7 +20,7 @@ export default function Repeat({w,posts,tomorrow,change,notify}:{w:Workspace,pos
       <label className="field">Conteúdo de origem<select value={chosen} onChange={e=>choose(e.target.value)}><option value="">Escolha o rascunho</option>
         {entries.map(({c,d})=><option key={d.id} value={d.id}>{c.name} · {d.network} · {d.title.slice(0,54)}</option>)}</select></label>
       <label className="field">Primeira data<input type="date" min={tomorrow} value={start} onChange={e=>from(e.target.value)}/></label>
-      <label className="field">Intervalo<select value={interval} onChange={e=>every(+e.target.value)}><option value={1}>Diário</option><option value={7}>Semanal</option><option value={14}>Quinzenal</option></select></label>
+      <label className="field">Intervalo<select value={interval} onChange={e=>every(+e.target.value)}><option value={1}>Diário</option><option value={7}>Semanal</option><option value={14}>Quinzenal</option><option value={30}>Mensal</option></select></label>
       <label className="field">Ocorrências<input type="number" min={1} max={12} value={count||''} onChange={e=>amount(+e.target.value)}/></label>
     </div>
     <div className="mk-row">{dates.map(({when,free})=><small key={when}>{when.slice(0,10).split('-').reverse().join('/')} · {free?when.slice(11):'Ignorar'}</small>)}</div>

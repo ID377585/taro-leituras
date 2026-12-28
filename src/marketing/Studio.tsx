@@ -1,4 +1,6 @@
 import {lazy,Suspense} from 'react'
+import Assistant,{Notices} from './Assistant'
+import Usage from './Usage'
 import Repeat from './Repeat'
 import Recorder from './Recorder'
 import {prepare,tones,personalize,audit} from './strategy'
@@ -41,6 +43,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   const [past,undoStack]=useState<Draft[]>([])
   const [future,redoStack]=useState<Draft[]>([])
   const [voice,setVoice]=useState<File>()
+  const uploaded=useRef(new Set<string>())
   const [ready,setReady]=useState(false)
   const [audioURL,setAudioURL]=useState('')
   const [videoURL,setVideoURL]=useState('')
@@ -84,7 +87,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   useEffect(()=>{if(start<today||start===shift(lastDay.current,1))setStart(tomorrow);lastDay.current=today},[today])
   useEffect(()=>{setVoice(undefined)},[d?.id,d?.slug,d?.script,d?.title])
   const appearance=JSON.stringify({...b,theme:undefined,hour:undefined,goal:undefined,price:undefined})
-  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,d?.design,d?.pageStyles,d?.voiceRate,d?.voiceStart,d?.voiceEnd,d?.pages,d?.duration,d?.fade,d?.volume,appearance])
+  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,d?.design,d?.pageStyles,d?.voiceRate,d?.voiceStart,d?.voiceEnd,d?.pages,d?.duration,d?.weights,d?.transition,d?.fade,d?.volume,appearance])
   useEffect(()=>{undoStack([]);redoStack([]);propose(null);setSpeed(0)},[d?.id])
   const stats=summary(posts,now)
   const card=cards.find(c=>c.slug===d?.slug)
@@ -108,10 +111,17 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   const tools={owner,w,change,notify:setMsg}
   async function upload(file:File){
     if(!file.size||file.size>52428800){setMsg('Use um arquivo de até 50 MB.');return}
-    const asset={id:uid(),name:file.name,type:file.type,size:file.size}
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('')
+    const existing=w.assets.find(x=>x.digest===digest)
+    if(!existing&&uploaded.current.has(digest)){setMsg('Este arquivo já foi enviado neste lote.');return}
+    if(existing){setMsg(existing.trash?'Arquivo idêntico encontrado na lixeira. Restaure-o.':'Arquivo já guardado como '+existing.name+'.');return}
+    const {data:fits,error:checkError}=await supabase.rpc('studio_upload_fits',{bytes:file.size})
+    if(checkError||!fits){setMsg(checkError?'Não foi possível conferir a franquia.':'Espaço do plano insuficiente. Verifique Consumo.');return}
+    const asset={id:uid(),name:file.name,type:file.type,size:file.size,digest}
     setMsg('Enviando arquivo privado…')
     const {error}=await supabase.storage.from('studio-assets').upload(owner+'/'+asset.id,file,{contentType:file.type,upsert:false})
     if(error){setMsg('Falha ao enviar. Confira o formato e a conexão.');return}
+    uploaded.current.add(digest)
     change(s=>({...s,assets:[asset,...s.assets]}))
     setMsg('Arquivo adicionado à biblioteca.')
   }
@@ -197,12 +207,6 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       const response=await fetch('/api/helena',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
         body:JSON.stringify({network:d.network,theme,goal:d.goal,slug:d.slug,tone:b.tone||'Natural'})})
       if(!response.ok){
-        if(response.status===409){
-          const fallback=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme,goal:d.goal,slug:d.slug}})
-          if(!fallback.error&&fallback.data?.caption&&!warning(fallback.data.caption)){
-            propose({draft:d,caption:personalize(fallback.data.caption,b),source:'Sugestão da IA · legenda'});return
-          }
-        }
         suggestLocal([409,429].includes(response.status)?'IA sem saldo diário ou desativada neste perfil. Veja a sugestão local.':'Serviço de IA indisponível. Veja a sugestão local.')
         return
       }
@@ -213,21 +217,34 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     }catch{suggestLocal('A IA não retornou uma sugestão válida. Veja a alternativa local.')}
     finally{setGenerating('')}
   }
-  async function narrate(){
+  const [personal,connect]=useState<boolean>()
+  const [rendered,percent]=useState<number>()
+  async function checkVoice(){
+    try{
+      const {data}=await supabase.auth.getSession()
+      if(!data.session)throw Error()
+      const r=await fetch('/api/narracao',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({operation:'status'})})
+      if(!r.ok)throw Error()
+      connect((await r.json()).connected)
+    }catch{setMsg('Não foi possível verificar sua voz.')}
+  }
+  async function narrate(custom=false){
+    if(custom&&!confirm('Enviar o roteiro à ElevenLabs para usar sua voz autorizada? Esta operação consome créditos.'))return
     const version=generation.current
     setGenerating('Gerando voz…')
     try{
-      const text=slides(d).join(' ')
-      if(text.length>320||warning(text))throw Error('Revise o roteiro. Use até 320 caracteres nos quadros.')
+      const text=custom?d.script:slides(d).join(' ')
+      if(text.length>950||warning(text))throw Error('Revise o roteiro. Use até 950 caracteres.')
       const {data}=await supabase.auth.getSession()
       if(!data.session)throw Error('Entre novamente para gerar a voz.')
       const res=await fetch('/api/narracao',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
-        redirect:'error',body:JSON.stringify({text}),signal:AbortSignal.timeout(25000)})
-      if(res.status===422)throw Error('Encurte o roteiro para caber em 29 segundos.')
-      if(!res.ok||!res.headers.get('content-type')?.includes('audio/wav'))throw Error('Voz indisponível. Você pode anexar seu próprio áudio.')
+        redirect:'error',body:JSON.stringify({text,operation:custom?'personal':'speak'}),signal:AbortSignal.timeout(25000)})
+      if(res.status===429)throw Error('Franquia de narração atingida. Confira Consumo.')
+      if(res.status===422)throw Error('Encurte o roteiro para caber em 90 segundos.')
+      if(!res.ok||!res.headers.get('content-type')?.includes(custom?'audio/mpeg':'audio/wav'))throw Error('Voz indisponível. Você pode anexar seu próprio áudio.')
       const wav=await res.blob()
       if(version!==generation.current)return
-      setVoice(new File([wav],'voz-pt.wav',{type:'audio/wav'}))
+      setVoice(new File([wav],custom?'voz-pessoal.mp3':'voz-pt.wav',{type:wav.type}))
       setMsg('Ouça a narração antes de exportar.')
     }catch(e){setMsg(e instanceof Error?e.message:'Falha ao gerar voz.')}
     finally{setGenerating('')}
@@ -235,12 +252,13 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   async function exportVideo(){
     setGenerating('Gravando… Mantenha a aba visível.')
     const version=generation.current
-    try{const file=await video(b,d,voice);if(generation.current!==version)return
+    percent(0)
+    try{const file=await video(b,d,voice,percent);if(generation.current!==version)return
       approveVideo(false);setCheck('Verificando neste dispositivo…');setMovie(file)
       const message=await inspectMovie(file,!!voice,d.duration||30)
       if(generation.current===version){approveVideo(true);setCheck(message);setMsg('Vídeo gerado. Revise antes de compartilhar.')}}
     catch(e){setCheck('Vídeo não validado.');setMsg(e instanceof Error?e.message:'Não foi possível exportar o vídeo.')}
-    finally{setGenerating('')}
+    finally{setGenerating('');percent(undefined)}
   }
   const available=freeDays(windowDays(today),posts,routine?.net||'',today)
     .filter(date=>!w.campaigns.some(c=>!c.trash&&!c.archived&&c.items.some(item=>!item.trash&&item.when.startsWith(date)&&(!routine?.net||item.network===routine.net))))
@@ -288,7 +306,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <p>{waiting.length>0&&<strong>{waiting.length} dias com rascunhos aguardando revisão. </strong>}{stats.gaps.length?'Dias sem agendamento futuro nesta semana móvel: '+stats.gaps.map(k=>k.slice(8)+'/'+k.slice(5,7)).join(', ')+'.':'Há conteúdo agendado para os próximos sete dias.'} {slots!==null&&(slots?slots+' horários marcados como reserváveis nos próximos 7 dias. Confira a agenda antes de divulgar.':'Sem horários reserváveis nos próximos 7 dias. Prefira conteúdos educativos.')}</p>
       <small>Inclui horários importados. Confira a programação no Metricool. Rascunhos não contam como agendamentos.</small>
     </div>
-    <div className="mk-row mk-tabs">{['Planner','Editor visual','Gravação','Helena','Campanhas','Rascunhos','Biblioteca','Calendário','Minha marca','Versões','Lixeira','Plano de crescimento','Resultados','Aprender','Histórico','Contas'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
+    <div className="mk-row mk-tabs">{['Planner','Editor visual','Gravação','Helena','Campanhas','Rascunhos','Biblioteca','Calendário','Minha marca','Versões','Lixeira','Plano de crescimento','Resultados','Consumo','Aprender','Histórico','Contas'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
     {msg&&<p className="mk-note" role="status">{msg}</p>}
     <div hidden={tab!=='Contas'}>{accounts}</div>
     {tab==='Calendário'&&<Repeat w={w} posts={posts} tomorrow={tomorrow} change={change} notify={setMsg}/>}
@@ -314,11 +332,13 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <strong>{current?.name} · {d.title}</strong>
         <button className="btn sm ghost" disabled={!past.length} onClick={()=>{redoStack([d,...future]);update(past[past.length-1],false);undoStack(past.slice(0,-1))}}>Desfazer</button>
       </div>
-      {tab==='Editor visual'?<Suspense fallback={<p>Abrindo editor…</p>}><Editor key={d.id} b={b} d={d} update={update} notify={setMsg} upload={upload}/></Suspense>:
+      {tab==='Editor visual'?<Suspense fallback={<p>Abrindo editor…</p>}><Editor cards={cards} w={w} change={change} key={d.id} b={b} d={d} update={update} notify={setMsg} upload={upload}/></Suspense>:
         <Recorder script={d.script} narrate={setVoice} upload={upload} notify={setMsg}/>}
       </>}
     </>}
     {tab==='Helena'&&<>
+      <Assistant w={w} current={current} open={open} budget={budget} change={change} notify={setMsg}/>
+      <Notices w={w} open={open}/>
       <div className="mk-fields">
         <label className="field">Personalidade<select value={b.tone||''} onChange={e=>setBrand({...b,tone:e.target.value})}><option value="">Natural</option>{tones.map(t=><option key={t}>{t}</option>)}</select></label>
         <label className="field">Saudação ao público<input placeholder="Ex.: Para quem está recomeçando" value={b.audience||''} maxLength={80} onChange={e=>setBrand({...b,audience:e.target.value})}/></label>
@@ -366,6 +386,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <p>{b.goal&&b.price?Math.ceil(b.goal/b.price)+' consultas pagas por mês, cerca de '+Math.ceil(b.goal/b.price/4.33)+' por semana. Simulação antes de custos.':'Preencha os dois valores para simular a meta.'}</p>
     </div>}
     {tab==='Plano de crescimento'&&<Results w={w} compact apply={channel=>{setNet(channel);setTab('Planner');setMsg('Canal selecionado para a próxima campanha: '+channel+'. Confira em Nova campanha.')}}/>}
+    {tab==='Consumo'&&<Usage/>}
     {tab==='Resultados'&&<Results w={w}/>}
     {tab==='Aprender'&&<Academy/>}
     {tab==='Planner'&&<>
@@ -376,7 +397,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <label className="field">Tema da próxima campanha<select value={b.theme} onChange={e=>setBrand({...b,theme:e.target.value as Theme})}>{Object.entries(themes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="field">Início<input type="date" min={day(new Date())} value={start} onChange={e=>setStart(e.target.value)}/></label>
         <label className="field">Hora local<input type="time" value={b.hour} onChange={e=>setBrand({...b,hour:e.target.value})}/></label>
-        <label className="field">Duração<select value={count} onChange={e=>setCount(+e.target.value)}>{[1,7,10,30].map(n=><option key={n} value={n}>{n} dia{n>1?'s':''}</option>)}</select></label>
+        <label className="field">Duração<select value={count} onChange={e=>setCount(+e.target.value)}>{[1,7,10,15,30,60,90].map(n=><option key={n} value={n}>{n} dia{n>1?'s':''}</option>)}</select></label>
         <label className="field">Canal<select value={net} onChange={e=>setNet(e.target.value)}><option value="">Alternar redes</option>{networks.map(n=><option key={n}>{n}</option>)}</select></label>
       </div>
       <div className="mk-row"><button className="btn gold" disabled={!cards.length||!start||start<day(new Date())||!b.hour} onClick={()=>generate()}>Criar plano</button>
@@ -393,6 +414,13 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       {current&&<div className="mk-panel stack">
         <div className="mk-row"><label className="field">Campanha em edição<select value={current.id} onChange={e=>open(w.campaigns.find(c=>c.id===e.target.value)!)}>{w.campaigns.filter(c=>!c.trash&&!c.archived).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <strong>{themes[theme]} · {drafts.length} rascunhos</strong>
+        <button className="btn sm ghost" onClick={()=>{
+          const valid=drafts.filter(x=>!x.approved&&!audit(x,pastDrafts,posts,slots).length&&!pastDrafts.some(y=>y.id!==x.id&&y.when===x.when&&y.network===x.network))
+          if(!valid.length){setMsg('Nenhuma peça sem alertas disponível para aprovação.');return}
+          if(confirm('Aprovar '+valid.length+' rascunhos sem alertas? Nenhum será agendado.')){
+            replaceItems(current.items.map(x=>valid.includes(x)?{...x,approved:true}:x));setMsg(valid.length+' rascunhos aprovados.')
+          }
+        }}>Aprovar peças sem alertas</button>
         <button className="btn sm ghost" onClick={()=>change(s=>({...s,campaigns:s.campaigns.map(c=>c.id===current.id?{...c,archived:true}:c)}))}>Arquivar</button></div>
         {!!expired.length&&<strong role="alert">{expired.length} rascunho(s) com horário vencido. Reprograme antes de agendar.</strong>}
         {!!drafts.length&&<div className="mk-row"><label className="field">Reprogramar a partir de<input type="date" value={batch||tomorrow} min={tomorrow} onChange={e=>setBatch(e.target.value)}/></label>
@@ -459,9 +487,20 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
               <label className="field">Saída (s) · vazio até o fim<input type="number" min=".1" step=".1" value={d.voiceEnd||''} onChange={e=>update({voiceEnd:+e.target.value})}/></label>
               <small>Ouça o original abaixo. Confira o trecho e a velocidade na prévia do vídeo gerado.</small></>}
             <label className="field">Volume da voz<input type="range" min="0" max="1" step=".05" value={d.volume??1} onChange={e=>update({volume:+e.target.value})}/></label>
-            <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
-            <small>A voz sintética de até 29 segundos usa o texto dos quadros acima. Evite informações pessoais.</small>
-            <button className="btn ghost sm" type="button" disabled={!ready||!!generating||!!warning(d.script)} onClick={narrate}>Gerar voz em português</button>
+            <label className="field">Movimento<select value={d.transition||'zoom'} onChange={e=>update({transition:e.target.value})}><option value="zoom">Aproximar</option><option value="static">Fixo</option><option value="out">Afastar</option></select></label>
+            <details><summary>Tempo de cada cena</summary><small>Ajuste o peso relativo. O vídeo mantém a duração total.</small>
+              {slides(d).map((text,i,all)=>{
+                const weights=all.map((_,n)=>d.weights?.[n]||1)
+                const seconds=(d.duration||30)*weights[i]/weights.reduce((a,v)=>a+v,0)
+                return <label key={i} className="field">{i+1} · {seconds.toFixed(1)} s · {text}
+                  <input type="range" min="1" max="8" step="1" value={weights[i]} onChange={e=>{weights[i]=+e.target.value;update({weights})}}/></label>
+              })}</details>
+            {rendered!==undefined&&<label>Gerando vídeo · {rendered}%<progress style={{width:'100%'}} value={rendered} max={100}/></label>}
+            <small>A voz sintética usa o texto dos quadros acima, até 90 s. Evite informações pessoais.</small>
+            <button className="btn ghost sm" type="button" disabled={!ready||!!generating||!!warning(d.script)} onClick={()=>narrate()}>Gerar voz em português</button>
+            <button className="btn ghost sm" onClick={checkVoice}>Verificar minha voz na ElevenLabs</button>
+            {personal===false&&<small>Voz personalizada ainda sem vínculo neste perfil. Use Gravação para narrar com o microfone.</small>}
+            {personal&&<button className="btn sm" disabled={!!generating} onClick={()=>narrate(true)}>Narrar roteiro com minha voz · usa créditos</button>}
             <label className="field">Ou anexar sua narração
               <input key={idx+d.slug+d.script+d.title} disabled={!!generating} type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>
             </label>

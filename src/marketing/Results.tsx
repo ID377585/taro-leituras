@@ -31,9 +31,20 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
   const labels=new Map(w.campaigns.flatMap(c=>c.items.map(d=>[d.id,c.name+' · '+d.title] as const)))
   const selected=w.campaigns.find(c=>c.id===campaign)
   const tokens=new Set(selected?.items.map(d=>d.id))
+  const details=new Map(w.campaigns.flatMap(c=>c.items.map(d=>[d.id,d] as const)))
   const rows=report.rows.filter(r=>(!filter||filter===r.channel)&&(!selected||tokens.has(r.piece)))
   const attributed=total(rows.filter(r=>labels.has(r.piece)))
   const t=total(rows)
+  const by=(kind:'category'|'slug')=>{
+    const groups=new Map<string,typeof rows>()
+    for(const row of rows){
+      const draft=details.get(row.piece)
+      if(!draft)continue
+      const name=kind==='category'?draft.category||({area_love:'Relacionamentos',area_career:'Trabalho',area_spiritual:'Autoconhecimento'}[draft.theme||'area_love']):draft.slug.replaceAll('-',' ')
+      groups.set(name,[...groups.get(name)||[],row])
+    }
+    return Array.from(groups,([name,parts])=>({name,...total(parts)})).sort((a,b)=>b.gross-a.gross||b.hits-a.hits)
+  }
   const header=['Origem','Conteúdo','Visitas','Reservas','Pagas','Estornos','Canceladas','Bruto (R$)']
   const table=rows.map(r=>[r.channel,labels.get(r.piece)||r.piece||'Sem atribuição',r.hits,r.requests,r.paid,r.refunds,r.canceled,money(r.gross)])
   return <section className="stack mk-report">
@@ -63,6 +74,11 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
           :<p>Ainda não há vantagem clara entre os canais. Alterne as redes até ter pelo menos cinco reservas em cada uma de duas redes.</p>}
       </div></>}
     {!compact&&<>
+      {(['category','slug'] as const).map(kind=><details key={kind} className="mk-panel">
+        <summary>Receita por {kind==='category'?'categoria':'carta'}</summary>
+        <small>Com base nos rascunhos atuais que têm atribuição no período.</small>
+        {by(kind).length?by(kind).map(x=><p key={x.name}><strong>{x.name}</strong> · {money(x.gross)} · {x.hits} visitas · {x.requests} reservas · {x.paid} pagas</p>):<p>Sem atribuições no período.</p>}
+      </details>)}
       {rows.length?<div className="mk-table"><table><thead><tr>{header.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
         {table.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>:<p>Sem dados para a seleção.</p>}
       <small>Visitas aproximadas à plataforma pelos novos links, uma por sessão e peça neste navegador. A origem é informada pelo link. Atribuição não comprova causalidade. Somente reservas vinculadas a horários entram no relatório.</small>

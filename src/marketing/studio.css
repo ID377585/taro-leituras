@@ -84,3 +84,12 @@
  .studio .mk-panel,.studio .mk-advice{padding:14px}
  .studio .mk-table{max-width:calc(100vw - 56px)}
 }
+
+.mk-guide:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 49.8%,#fae7ad 49.8% 50.2%,transparent 50.2%),linear-gradient(to bottom,transparent 49.8%,#fae7ad 49.8% 50.2%,transparent 50.2%);outline:1px dashed #ffedbe;outline-offset:-18px}
+.studio fieldset.mk-fields{border:0;min-width:0;margin:0;padding:0}
+.studio .mk-report .mk-shelf progress{height:14px}
+.studio .mk-panel summary{line-height:1.4}
+.studio .mk-panel .field:has(textarea){display:grid;min-width:0}
+.studio .mk-editor>div,.studio .mk-editor .mk-panel{min-width:0}
+@media(min-width:1040px){.mk-editor>div:first-child{position:sticky;top:24px}}
+@media(max-width:720px){.studio .mk-fields{grid-template-columns:minmax(0,1fr)}.studio .mk-editor .mk-row{gap:6px}.studio .mk-panel .mk-fields{max-width:100%}}
