@@ -321,3 +321,13 @@ export function monthFrom(start:string,months:number){
   d.setDate(Math.min(anchor,end))
   return day(d)
 }
+
+export type WeekTime={active:boolean,first:string,second:string}
+export function timeSlots(drafts:Draft[],slots:WeekTime[],defaultTime:string){
+  return drafts.flatMap(d=>{
+    const date=d.when.slice(0,10)
+    const config=slots[new Date(date+'T12:00').getDay()]
+    if(!config?.active)return []
+    return [...new Set([config.first||defaultTime,config.second].filter(Boolean))].sort().map(time=>retime(d,date+'T'+time))
+  })
+}

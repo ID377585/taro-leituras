@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {themes,copyDraft,type Brand,type Draft,type Card} from './editorial'
 import {assetFile,uid,valid,type Campaign,type Asset,type Workspace} from './workspace'
@@ -8,6 +8,26 @@ export function download(blob:Blob,filename:string){
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 type Tools={w:Workspace,owner:string,change:(fn:(w:Workspace)=>Workspace)=>void,notify:(message:string)=>void}
+function Thumbnail({asset,owner}:{asset:Asset,owner:string}){
+  const el=useRef<HTMLDivElement>(null)
+  const [src,set]=useState('')
+  useEffect(()=>{
+    if(!el.current||typeof IntersectionObserver==='undefined')return
+    let live=true
+    const observer=new IntersectionObserver(entries=>{
+      if(!entries.some(e=>e.isIntersecting))return
+      observer.disconnect()
+      void supabase.storage.from('studio-assets').createSignedUrl(owner+'/'+asset.id,300).then(({data})=>{
+        if(live&&data?.signedUrl)set(data.signedUrl)
+      }).catch(()=>{})
+    })
+    observer.observe(el.current)
+    return ()=>{live=false;observer.disconnect()}
+  },[asset.id,owner])
+  return <div ref={el} style={{minHeight:80}}>{src&&(asset.type.startsWith('video')?
+    <video preload="metadata" playsInline muted style={{width:'100%',height:140,objectFit:'contain'}} src={src+'#t=0.1'}/>:
+    <img src={src} alt="" loading="lazy" style={{width:'100%',height:140,objectFit:'contain'}}/>)}</div>
+}
 export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools&{
   open:(c:Campaign,d?:Draft)=>void,mode:string,upload:(f:File)=>Promise<void>,attach?:(a:Asset)=>void
 }){
@@ -104,7 +124,7 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
         change(s=>({...s,assets:s.assets.map(a=>selected.some(x=>x.id===a.id)?{...a,folder:value.trim().slice(0,45)}:a)}));choose([]);group('')
       }}>Mover para pasta</button></div>}
     {url&&preview&&<div className="mk-view">{preview.type.startsWith('image')?<img src={url} alt={preview.name}/>:preview.type.startsWith('video')?<video src={url} playsInline controls/>:<audio controls src={url}/>}<a className="btn sm" href={url} download={preview.name}>Baixar</a><button className="btn sm ghost" onClick={()=>set(undefined)}>Fechar</button></div>}
-    <div className="mk-shelf">{files.map(a=><article key={a.id}><small>{a.type} · {Math.ceil(a.size/1024)} KB</small>{library&&<label><input type="checkbox" checked={chosen.includes(a.id)} onChange={e=>choose(e.target.checked?[...chosen,a.id]:chosen.filter(x=>x!==a.id))}/> Selecionar</label>}<strong>{a.name}</strong><small>{[a.folder,a.tags].filter(Boolean).join(' · ')}</small><div className="mk-row">
+    <div className="mk-shelf">{files.map(a=><article key={a.id}>{library&&/^(image|video)/.test(a.type)&&<Thumbnail asset={a} owner={owner}/>}<small>{a.type} · {Math.ceil(a.size/1024)} KB</small>{library&&<label><input type="checkbox" checked={chosen.includes(a.id)} onChange={e=>choose(e.target.checked?[...chosen,a.id]:chosen.filter(x=>x!==a.id))}/> Selecionar</label>}<strong>{a.name}</strong><small>{[a.folder,a.tags].filter(Boolean).join(' · ')}</small><div className="mk-row">
       {!trash&&<button className="btn sm ghost" onClick={()=>organize(a)}>Organizar</button>}
       <button className="btn sm" onClick={()=>set(a)}>Visualizar</button>
       {!trash&&<><button className="btn sm ghost" onClick={()=>asset(a,{favorite:!a.favorite})}>{a.favorite?'★':'☆'} Favorito</button>

@@ -108,3 +108,13 @@ test('plano estendido tem datas independentes e identidades únicas',()=>{
     assert.equal(new Set(list.map(x=>x.when)).size,days)
   }
 })
+
+test('horários personalizados excluem dias pausados e mantêm duas opções distintas',async()=>{
+  const {timeSlots}=await import(lib)
+  const times=Array.from({length:7},()=>({active:true,first:'',second:'12:00'}))
+  const dates=make().slice(0,3)
+  times[new Date(dates[0].when).getDay()].active=false
+  times[new Date(dates[1].when).getDay()].first='09:00'
+  const list=timeSlots(dates,times,'12:00')
+  assert.deepEqual(list.map(x=>x.when.slice(11)),['09:00','12:00','12:00'])
+})

@@ -5,7 +5,7 @@ import type {Campaign,Workspace} from './workspace'
 import {uid} from './workspace'
 
 const topics=['Carta do dia','Relacionamentos','Trabalho','Autoconhecimento','Numerologia','Astrologia','Mapa astral','Horóscopo diário','Horóscopo semanal','Cristais','Espiritualidade','Baralho cigano','Prosperidade','Fases da Lua','Datas comemorativas','Depoimentos autorizados','Bastidores','Escolha uma carta','Enquetes','Apresentação profissional','Divulgação de consultas','Tema personalizado']
-export default function Assistant({w,change,notify,budget,current,open}:{w:Workspace,change:(fn:(s:Workspace)=>Workspace)=>void,notify:(s:string)=>void,budget?:number,current?:Campaign,open:(c:Campaign)=>void}){
+export default function Assistant({w,change,notify,budget,current,open,reportBudget}:{reportBudget:(n:number)=>void,w:Workspace,change:(fn:(s:Workspace)=>Workspace)=>void,notify:(s:string)=>void,budget?:number,current?:Campaign,open:(c:Campaign)=>void}){
   const [topic,pick]=useState(topics[0]),[brief,write]=useState('')
   const [pages,count]=useState(4)
   const [amount,size]=useState(1)
@@ -45,7 +45,7 @@ export default function Assistant({w,change,notify,budget,current,open}:{w:Works
         if(!response.ok)throw Error(response.status===429?'Franquia atingida.':'A geração foi interrompida.')
         const {piece,left:balance}=await response.json()
         if(!mounted.current||ctrl.signal.aborted)break
-        left(balance)
+        left(balance);reportBudget(balance)
         if(!piece||piece.pages?.length!==pages||titles.includes(piece.title)||[piece.caption,piece.script,...piece.pages].some(v=>!v||warning(v)))throw Error('A IA devolveu uma peça repetida ou incompleta.')
         titles.push(piece.title)
         const draft:Draft={...copyDraft(d,uid()),...piece,category:topic,media:undefined,weights:undefined,pageStyles:[],caption:[w.brand.audience,piece.caption,w.brand.name].filter(Boolean).join('\n\n')}

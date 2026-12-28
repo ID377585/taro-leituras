@@ -4,7 +4,7 @@ import Usage from './Usage'
 import Repeat from './Repeat'
 import Recorder from './Recorder'
 import {prepare,tones,personalize,audit} from './strategy'
-import {contentKey} from './editorial'
+import {contentKey,timeSlots} from './editorial'
 const Editor=lazy(()=>import('./Editor'))
 import {Collection,Identity,Versions,download} from './Collections'
 import {useWorkspace,assetFile,uid,type Campaign,type Asset} from './workspace'
@@ -32,6 +32,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   const today=day(now),tomorrow=shift(today,1)
   const [cards,setCards]=useState<Card[]>([])
   const [start,setStart]=useState(shift(day(new Date()),1))
+  const [times,customize]=useState(()=>Array.from({length:7},()=>({active:true,first:'',second:''})))
   const [count,setCount]=useState(7)
   const [net,setNet]=useState('')
   const [slots,setSlots]=useState<number|null>(null)
@@ -253,26 +254,28 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     setGenerating('Gravando… Mantenha a aba visível.')
     const version=generation.current
     percent(0)
+    const awake=navigator.wakeLock?.request('screen').catch(()=>undefined)
     try{const file=await video(b,d,voice,percent);if(generation.current!==version)return
       approveVideo(false);setCheck('Verificando neste dispositivo…');setMovie(file)
       const message=await inspectMovie(file,!!voice,d.duration||30)
       if(generation.current===version){approveVideo(true);setCheck(message);setMsg('Vídeo gerado. Revise antes de compartilhar.')}}
     catch(e){setCheck('Vídeo não validado.');setMsg(e instanceof Error?e.message:'Não foi possível exportar o vídeo.')}
-    finally{setGenerating('');percent(undefined)}
+    finally{setGenerating('');percent(undefined);void awake?.then(lock=>lock?.release()).catch(()=>{})}
   }
   const available=freeDays(windowDays(today),posts,routine?.net||'',today)
     .filter(date=>!w.campaigns.some(c=>!c.trash&&!c.archived&&c.items.some(item=>!item.trash&&item.when.startsWith(date)&&(!routine?.net||item.network===routine.net))))
   function generate(useWeek=false){
     const scheduled=useWeek&&routine
     const config=scheduled?{...b,theme:scheduled.theme,hour:scheduled.hour}:b
-    const input=plan(config,cards,useWeek?tomorrow:start,useWeek?7:count,posts,scheduled?scheduled.net:net,offset)
+    const baseDrafts=plan(config,cards,useWeek?tomorrow:start,useWeek?7:count,posts,scheduled?scheduled.net:net,offset)
+    const input=(useWeek?baseDrafts:timeSlots(baseDrafts,times,b.hour))
       .filter(x=>Date.parse(x.when)>Date.now()&&(!useWeek||available.includes(x.when.slice(0,10))))
     const next=prepare(input,cards,config,pastDrafts,posts,uid)
     if(!next.length){setMsg('Nenhum horário futuro livre. Confira data, hora e fila.');return}
     const c={id:uid(),name:campaignName.trim()||themes[config.theme]+' · '+next[0].when.slice(0,10),theme:config.theme,items:next}
     change(s=>({...s,campaigns:[c,...s.campaigns]}))
     open(c);rename('');setOffset((offset+1)%10)
-    setMsg(next.length+' rascunhos criados. '+((useWeek?7:count)-next.length)+' dias omitidos. As outras campanhas foram mantidas.')
+    setMsg(next.length+' rascunhos criados. '+new Set(next.map(x=>x.when.slice(0,10))).size+' dias cobertos. As outras campanhas foram mantidas.')
   }
   async function cover(review:boolean,save=false){
     try{
@@ -337,7 +340,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       </>}
     </>}
     {tab==='Helena'&&<>
-      <Assistant w={w} current={current} open={open} budget={budget} change={change} notify={setMsg}/>
+      <Assistant reportBudget={setBudget} w={w} current={current} open={open} budget={budget} change={change} notify={setMsg}/>
       <Notices w={w} open={open}/>
       <div className="mk-fields">
         <label className="field">Personalidade<select value={b.tone||''} onChange={e=>setBrand({...b,tone:e.target.value})}><option value="">Natural</option>{tones.map(t=><option key={t}>{t}</option>)}</select></label>
@@ -400,6 +403,18 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <label className="field">Duração<select value={count} onChange={e=>setCount(+e.target.value)}>{[1,7,10,15,30,60,90].map(n=><option key={n} value={n}>{n} dia{n>1?'s':''}</option>)}</select></label>
         <label className="field">Canal<select value={net} onChange={e=>setNet(e.target.value)}><option value="">Alternar redes</option>{networks.map(n=><option key={n}>{n}</option>)}</select></label>
       </div>
+      <details className="mk-panel"><summary>Dias da semana e horários da campanha</summary>
+        <p>Vale para o plano criado aqui. A rotina automática permanece independente. Deixe o primeiro horário em branco para seguir a hora local.</p>
+        {times.map((t,i)=>{
+          const label=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][i]
+          const patch=(part:Partial<typeof t>)=>customize(list=>list.map((v,j)=>j===i?{...v,...part}:v))
+          return <div className="mk-fields" key={label}>
+            <label><input type="checkbox" checked={t.active} onChange={e=>patch({active:e.target.checked})}/> {label}</label>
+            <label className="field">Primeiro · {t.first||b.hour}<input type="time" disabled={!t.active} aria-label={'Primeiro horário · '+label} value={t.first} onChange={e=>patch({first:e.target.value})}/></label>
+            <label className="field">Segundo, opcional<input type="time" disabled={!t.active} aria-label={'Segundo horário · '+label} value={t.second} onChange={e=>patch({second:e.target.value})}/></label>
+          </div>
+        })}
+      </details>
       <div className="mk-row"><button className="btn gold" disabled={!cards.length||!start||start<day(new Date())||!b.hour} onClick={()=>generate()}>Criar plano</button>
         {!!drafts.length&&<button className="btn ghost sm" onClick={()=>download(new Blob([JSON.stringify(drafts,null,2)],{type:'application/json'}),'planner.json')}>Exportar roteiros</button>}
         <small>{cardError?'Erro ao consultar cartas. Atualize a página.':cards.length?cards.length+' cartas disponíveis':'Carregando cartas…'}</small>

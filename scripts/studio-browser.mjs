@@ -8,7 +8,7 @@ const cards=readdirSync('public/cards').filter(x=>x.endsWith('.webp')).map(x=>({
 const mock=`
    export const SUPABASE_URL='https://qa.invalid'
    const mock={select(){return mock},eq(){return mock},order(){return mock},gte(){return mock},lt(){return mock},maybeSingle(){return Promise.resolve({data:null})},then(fn){return Promise.resolve({data:${JSON.stringify(cards)},count:0}).then(fn)}}
-   export const supabase={from(){return mock},rpc:async(name)=>({data:name==='studio_ai_budget'?5:name==='studio_meter'?{period:'2030-01-01',remaining:5,bytes:1024,voice:0,ai:2,ai_limit:10,voice_limit:null,storage_mb:15,admin:false}:{rows:[],slots:2,since:'2030-01-01',until:'2030-01-03',previous:0}})}
+   export const supabase={auth:{getSession:async()=>({data:{session:{access_token:'offline'}}})},from(){return mock},rpc:async(name)=>({data:name==='studio_ai_budget'?5:name==='studio_meter'?{period:'2030-01-01',remaining:5,bytes:1024,voice:0,ai:2,ai_limit:10,voice_limit:null,storage_mb:15,admin:false}:{rows:[],slots:2,since:'2030-01-01',until:'2030-01-03',previous:0}})}
    `
 const result=await build({stdin:{contents:`
      import React,{useState} from 'react'
@@ -41,6 +41,11 @@ console.log('Built offline fixture',js.length)
      await page.route('**/*',r=>{
        const path=new URL(r.request().url()).pathname
        if(path==='/sandbox.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="app"></div><script src="/bundle.js"></script>'})
+       if(path==='/api/helena'){
+         const opts=r.request().postDataJSON()
+         const title='Exercício para hoje · '+opts.slug
+         return r.fulfill({json:{left:4,piece:{title,script:'Observe sua carta hoje e reflita sobre ela.',caption:'Um pequeno exercício para se conhecer melhor hoje.',pages:[title,...Array.from({length:opts.pages-1},(_,n)=>'Reflita sobre a carta '+n)]}}})
+       }
        if(path==='/bundle.js')return r.fulfill({contentType:'text/javascript; charset=utf-8',body:js})
        if(cards.some(x=>path==='/cards/'+x.slug+'.webp'))return r.fulfill({path:'public'+path,contentType:'image/webp'})
        return r.abort()
@@ -110,6 +115,15 @@ console.log('Built offline fixture',js.length)
      await button('Helena').click()
      await page.getByLabel('Categoria',{exact:false}).selectOption('Cristais')
      await page.getByLabel('Páginas por peça').selectOption('6')
+     page.once('dialog',dialog=>dialog.accept())
+     await button('Gerar campanha alternativa').click()
+     await button('Revisar campanha gerada').click()
+     await page.getByLabel('Campanha em edição').waitFor()
+     assert.match(await page.getByLabel('Campanha em edição').evaluate(el=>el.selectedOptions[0].textContent),/Cristais/)
+     await button('Editar arte e carrossel').click()
+     await page.getByText('Carrossel · 6/10',{exact:true}).waitFor()
+     await button('Helena').click()
+     console.log('PASS campaign creation (simulated AI) '+device)
      console.log('PASS editor layers, horizontal, monthly recurrence, usage, campaign options',device)
      await page.getByText('Estratégia do mês',{exact:false}).waitFor()
      await button('Gravação').click()
