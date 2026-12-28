@@ -44,7 +44,10 @@ export default async function handler(req,res){
     if(!card)return res.status(400).end()
     const {data:left,error}=await db.rpc('studio_ai_budget',{consume:true})
     if(error||!Number.isInteger(left))return res.status(503).end()
-    if(left<0)return res.status(429).end()
+    if(left<0){
+      const {data:access}=await db.rpc('studio_ai_budget',{consume:false})
+      return res.status(access===-1?409:429).end()
+    }
     const response=await fetch('https://ai-gateway.vercel.sh/v1/chat/completions',{
       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential},signal:AbortSignal.timeout(20000),
       body:JSON.stringify({model:'openai/gpt-4.1-nano',max_tokens:750,temperature:.75,response_format:{type:'json_object'},

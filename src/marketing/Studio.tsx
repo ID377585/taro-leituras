@@ -59,7 +59,15 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   },[movie])
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
+  const [budget,setBudget]=useState<number>()
   const [generating,setGenerating]=useState('')
+  useEffect(()=>{
+    let alive=true
+    if(tab==='Helena')void supabase.rpc('studio_ai_budget',{consume:false}).then(({data,error})=>{
+      if(alive)setBudget(!error&&Number.isInteger(data)?data:undefined)
+    })
+    return ()=>{alive=false}
+  },[tab,owner])
   const [proposal,propose]=useState<{draft:Draft,caption:string,source:string,piece?:Pick<Draft,'title'|'caption'|'script'|'pages'>}|null>(null)
   const [variant,changeVariant]=useState(0)
   const [rolling,setRolling]=useState(false)
@@ -88,7 +96,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     if(patch.title!==undefined&&d.pages&&!patch.pages)patch={...patch,pages:[patch.title,...d.pages.slice(1)]}
     if(patch.pages?.length)patch={...patch,title:patch.pages[0]}
     if(remember){undoStack([...past.slice(-49),d]);redoStack([])}
-    replaceItems(current.items.map(v=>v.id===d.id?{...(remember?v:{} as Draft),...patch,approved:false}:v))
+    replaceItems(current.items.map(v=>v.id===d.id?{...(remember?v:{} as Draft),approved:false,...patch}:v))
   }
   function regenerate(c:Card,goal:string,part?:'script'|'caption'|'title'){
     const next=compose(activeBrand,c,d.when.slice(0,10),d.network,idx,goal)
@@ -189,13 +197,13 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       const response=await fetch('/api/helena',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
         body:JSON.stringify({network:d.network,theme,goal:d.goal,slug:d.slug,tone:b.tone||'Natural'})})
       if(!response.ok){
-        if(response.status===429){
+        if(response.status===409){
           const fallback=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme,goal:d.goal,slug:d.slug}})
           if(!fallback.error&&fallback.data?.caption&&!warning(fallback.data.caption)){
             propose({draft:d,caption:personalize(fallback.data.caption,b),source:'Sugestão da IA · legenda'});return
           }
         }
-        suggestLocal(response.status===429?'IA sem saldo diário ou desativada neste perfil. Veja a sugestão local.':'Serviço de IA indisponível. Veja a sugestão local.')
+        suggestLocal([409,429].includes(response.status)?'IA sem saldo diário ou desativada neste perfil. Veja a sugestão local.':'Serviço de IA indisponível. Veja a sugestão local.')
         return
       }
       const {piece,left}=await response.json()
@@ -315,6 +323,11 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <label className="field">Personalidade<select value={b.tone||''} onChange={e=>setBrand({...b,tone:e.target.value})}><option value="">Natural</option>{tones.map(t=><option key={t}>{t}</option>)}</select></label>
         <label className="field">Saudação ao público<input placeholder="Ex.: Para quem está recomeçando" value={b.audience||''} maxLength={80} onChange={e=>setBrand({...b,audience:e.target.value})}/></label>
         <label className="field">Evitar repetir cartas<select value={b.cooldown??7} onChange={e=>setBrand({...b,cooldown:+e.target.value})}>{[1,7,14,30].map(n=><option key={n} value={n}>{n} dia(s)</option>)}</select></label>
+      </div>
+      <div className="mk-panel stack"><strong>Criação com IA</strong>
+        <small>{budget===undefined?'Consultando cota do perfil…':budget<0?'Geração de peças não habilitada neste perfil.':budget+' tentativas disponíveis hoje. A cota é renovada à meia-noite de São Paulo.'}</small>
+        <small>A Helena prepara uma capa, legenda, roteiro e carrossel de quatro páginas. Confira o resultado antes de criar uma cópia. As sugestões locais e a rotina automática não usam a cota.</small>
+        {d&&<button className="btn sm ghost" disabled={!!generating||!card} onClick={()=>{setTab('Planner');void rewrite()}}>Sugerir peça para o rascunho atual</button>}
       </div>
       <div className="mk-panel stack"><strong>Revisão da semana</strong>
         <p>{waiting.length} dias com rascunho e sem agendamento · {stats.gaps.length-waiting.length} dias sem conteúdo ativo · {7-stats.gaps.length} dias agendados.</p>
