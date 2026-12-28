@@ -1,4 +1,5 @@
 import {lazy,Suspense} from 'react'
+import Repeat from './Repeat'
 import Recorder from './Recorder'
 import {prepare,tones,personalize,audit} from './strategy'
 import {contentKey} from './editorial'
@@ -8,7 +9,7 @@ import {useWorkspace,assetFile,uid,type Campaign,type Asset} from './workspace'
 import {editorialSuggestion,windowDays,retime,replan} from './editorial'
 import Academy from './Academy'
 import Results from './Results'
-import {video,slides,inspectMovie} from './video'
+import {video,slides,inspectMovie,sceneCaptions} from './video'
 import {useEffect,useRef,useState} from 'react'
 import type {ScheduledPost} from '../types'
 import {supabase} from '../lib/supabase'
@@ -59,7 +60,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   const [speed,setSpeed]=useState(0)
   const [tab,setTab]=useState('Planner')
   const [generating,setGenerating]=useState('')
-  const [proposal,propose]=useState<{draft:Draft,caption:string,source:string}|null>(null)
+  const [proposal,propose]=useState<{draft:Draft,caption:string,source:string,piece?:Pick<Draft,'title'|'caption'|'script'|'pages'>}|null>(null)
   const [variant,changeVariant]=useState(0)
   const [rolling,setRolling]=useState(false)
   const [routine,configure]=useState<{theme:Theme,hour:string,net:string,tz:string}>()
@@ -75,7 +76,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   useEffect(()=>{if(start<today||start===shift(lastDay.current,1))setStart(tomorrow);lastDay.current=today},[today])
   useEffect(()=>{setVoice(undefined)},[d?.id,d?.slug,d?.script,d?.title])
   const appearance=JSON.stringify({...b,theme:undefined,hour:undefined,goal:undefined,price:undefined})
-  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,d?.design,d?.pages,d?.duration,d?.fade,d?.volume,appearance])
+  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,d?.design,d?.pageStyles,d?.voiceRate,d?.voiceStart,d?.voiceEnd,d?.pages,d?.duration,d?.fade,d?.volume,appearance])
   useEffect(()=>{undoStack([]);redoStack([]);propose(null);setSpeed(0)},[d?.id])
   const stats=summary(posts,now)
   const card=cards.find(c=>c.slug===d?.slug)
@@ -87,7 +88,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     if(patch.title!==undefined&&d.pages&&!patch.pages)patch={...patch,pages:[patch.title,...d.pages.slice(1)]}
     if(patch.pages?.length)patch={...patch,title:patch.pages[0]}
     if(remember){undoStack([...past.slice(-49),d]);redoStack([])}
-    replaceItems(current.items.map(v=>v.id===d.id?{...v,approved:false,...patch}:v))
+    replaceItems(current.items.map(v=>v.id===d.id?{...(remember?v:{} as Draft),...patch,approved:false}:v))
   }
   function regenerate(c:Card,goal:string,part?:'script'|'caption'|'title'){
     const next=compose(activeBrand,c,d.when.slice(0,10),d.network,idx,goal)
@@ -141,7 +142,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       target.getContext('2d')!.drawImage(off,0,0);setReady(true)
     }).catch(()=>{if(live)setMsg('Arte indisponível. Verifique a imagem da carta.')}),180)
     return ()=>{live=false;clearTimeout(renderTimer)}
-  },[d?.slug,d?.title,d?.network,d?.when,d?.design,appearance,tab,cards,tomorrow])
+  },[d?.slug,d?.title,d?.network,d?.when,d?.design,d?.pageStyles,d?.pages,appearance,tab,cards,tomorrow])
   useEffect(()=>{
     if(!speed)return
     const t=setInterval(()=>{const el=prompter.current
@@ -183,16 +184,25 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   async function rewrite(){
     setGenerating('Preparando sugestão…');propose(null)
     try{
-      const {data,error}=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme,goal:d.goal,slug:d.slug}})
-      if(error){
-        const status=error.context?.status
-        suggestLocal(status===409?'IA não configurada neste perfil. Veja a alternativa local.':status===429?'Cota da IA atingida. Veja a alternativa local.':'IA indisponível. Veja a alternativa local.')
+      const {data}=await supabase.auth.getSession()
+      if(!data.session?.access_token)throw Error()
+      const response=await fetch('/api/helena',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+        body:JSON.stringify({network:d.network,theme,goal:d.goal,slug:d.slug,tone:b.tone||'Natural'})})
+      if(!response.ok){
+        if(response.status===429){
+          const fallback=await supabase.functions.invoke('helena-marketing',{body:{operation:'copy',network:d.network,theme,goal:d.goal,slug:d.slug}})
+          if(!fallback.error&&fallback.data?.caption&&!warning(fallback.data.caption)){
+            propose({draft:d,caption:personalize(fallback.data.caption,b),source:'Sugestão da IA · legenda'});return
+          }
+        }
+        suggestLocal(response.status===429?'IA sem saldo diário ou desativada neste perfil. Veja a sugestão local.':'Serviço de IA indisponível. Veja a sugestão local.')
         return
       }
-      if(!data?.caption||warning(data.caption+'\n\n'+b.name))throw Error()
-      propose({draft:d,caption:personalize(data.caption,b),source:'Sugestão da IA'})
+      const {piece,left}=await response.json()
+      if(!piece?.caption||[piece.caption,piece.script,...piece.pages].some(x=>warning(x)))throw Error()
+      propose({draft:d,caption:[b.audience,piece.caption].filter(Boolean).join('\n\n'),piece,source:'Helena · IA generativa · '+left+' tentativas restantes hoje'})
       setMsg('')
-    }catch{suggestLocal('A IA não retornou uma legenda válida. Veja a alternativa local.')}
+    }catch{suggestLocal('A IA não retornou uma sugestão válida. Veja a alternativa local.')}
     finally{setGenerating('')}
   }
   async function narrate(){
@@ -247,6 +257,9 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     }catch{setMsg('Não foi possível preparar a imagem.')}
   }
   const pastDrafts=w.campaigns.filter(c=>!c.trash).flatMap(c=>c.items.filter(x=>!x.trash))
+  const week=windowDays(today)
+  const pendingWeek=w.campaigns.filter(c=>!c.trash&&!c.archived).flatMap(c=>c.items.filter(x=>!x.trash&&week.includes(x.when.slice(0,10))))
+  const waiting=stats.gaps.filter(date=>pendingWeek.some(x=>x.when.startsWith(date)))
   const issues=d?audit(d,pastDrafts,posts,slots):[]
   const tip=d&&(warning(d.caption)||warning(d.title)||d.pages?.map(warning).find(Boolean))
   const url=d&&tracked(b.url,d.network,contentKey(d),d.when.slice(0,10))
@@ -264,12 +277,13 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     <div className="mk-stats">{[[stats.pending,'Agendados na semana'],[7-stats.gaps.length,'Dias cobertos de 7'],[stats.alerts.length,'Revisar · total'],[stats.published,'Confirmados · total']].map(([n,l])=><div key={l}><strong>{n}</strong>{l}</div>)}</div>
     <div className="mk-advice"><div className="kicker">Helena · Planejamento assistido</div>
       {stats.alerts.length>0?<p role="alert">Confira os envios atrasados ou incompletos antes de repetir uma publicação.</p>:null}
-      <p>{stats.gaps.length?'Dias sem agendamento futuro nesta semana móvel: '+stats.gaps.map(k=>k.slice(8)+'/'+k.slice(5,7)).join(', ')+'.':'Há conteúdo agendado para os próximos sete dias.'} {slots!==null&&(slots?slots+' horários marcados como reserváveis nos próximos 7 dias. Confira a agenda antes de divulgar.':'Sem horários reserváveis nos próximos 7 dias. Prefira conteúdos educativos.')}</p>
+      <p>{waiting.length>0&&<strong>{waiting.length} dias com rascunhos aguardando revisão. </strong>}{stats.gaps.length?'Dias sem agendamento futuro nesta semana móvel: '+stats.gaps.map(k=>k.slice(8)+'/'+k.slice(5,7)).join(', ')+'.':'Há conteúdo agendado para os próximos sete dias.'} {slots!==null&&(slots?slots+' horários marcados como reserváveis nos próximos 7 dias. Confira a agenda antes de divulgar.':'Sem horários reserváveis nos próximos 7 dias. Prefira conteúdos educativos.')}</p>
       <small>Inclui horários importados. Confira a programação no Metricool. Rascunhos não contam como agendamentos.</small>
     </div>
     <div className="mk-row mk-tabs">{['Planner','Editor visual','Gravação','Helena','Campanhas','Rascunhos','Biblioteca','Calendário','Minha marca','Versões','Lixeira','Plano de crescimento','Resultados','Aprender','Histórico','Contas'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
     {msg&&<p className="mk-note" role="status">{msg}</p>}
     <div hidden={tab!=='Contas'}>{accounts}</div>
+    {tab==='Calendário'&&<Repeat w={w} posts={posts} tomorrow={tomorrow} change={change} notify={setMsg}/>}
     {tab==='Calendário'&&calendar((cid,id,date)=>{
       const campaign=w.campaigns.find(c=>c.id===cid)
       const item=campaign?.items.find(x=>x.id===id)
@@ -279,6 +293,9 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       if(Date.parse(when)<=Date.now()){setMsg('Escolha um horário futuro.');return}
       if(posts.some(p=>p.networks.includes(item.network)&&day(new Date(p.scheduled_at))===date&&['scheduled','publishing'].includes(p.status))){
         setMsg('Já existe agendamento nessa rede e data. Escolha outro dia.');return
+      }
+      if(w.campaigns.some(c=>!c.trash&&!c.archived&&c.items.some(x=>x.id!==id&&!x.trash&&x.network===item.network&&x.when===when))){
+        setMsg('Outro rascunho já ocupa este horário nessa rede.');return
       }
       change(s=>({...s,campaigns:s.campaigns.map(c=>c.id===cid?{...c,items:c.items.map(x=>x.id===id?retime(x,when):x)}:c)}))
       setMsg('Data do rascunho alterada. A fila de agendamentos não mudou.')
@@ -298,6 +315,14 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         <label className="field">Personalidade<select value={b.tone||''} onChange={e=>setBrand({...b,tone:e.target.value})}><option value="">Natural</option>{tones.map(t=><option key={t}>{t}</option>)}</select></label>
         <label className="field">Saudação ao público<input placeholder="Ex.: Para quem está recomeçando" value={b.audience||''} maxLength={80} onChange={e=>setBrand({...b,audience:e.target.value})}/></label>
         <label className="field">Evitar repetir cartas<select value={b.cooldown??7} onChange={e=>setBrand({...b,cooldown:+e.target.value})}>{[1,7,14,30].map(n=><option key={n} value={n}>{n} dia(s)</option>)}</select></label>
+      </div>
+      <div className="mk-panel stack"><strong>Revisão da semana</strong>
+        <p>{waiting.length} dias com rascunho e sem agendamento · {stats.gaps.length-waiting.length} dias sem conteúdo ativo · {7-stats.gaps.length} dias agendados.</p>
+        {waiting.length>0&&<button className="btn sm ghost" onClick={()=>{
+          const next=pendingWeek.find(x=>x.when.startsWith(waiting[0]))!
+          open(w.campaigns.find(c=>c.items.includes(next))!,next)
+        }}>Revisar próximo rascunho</button>}
+        <small>{slots===0?'Priorize educação enquanto não há vagas.':slots===null?'Confira a disponibilidade na agenda.':'Inclua o link de reserva nos conteúdos de agendamento.'}</small>
       </div>
       <div className="mk-panel stack"><strong>Planejamento automático</strong>
         <label><input type="checkbox" checked={!!b.autoDrafts} onChange={e=>setBrand({...b,autoDrafts:e.target.checked})}/> Preencher dias livres com rascunhos educativos</label>
@@ -383,11 +408,20 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
             <button disabled={!!generating||!card} className="btn ghost sm" onClick={()=>suggestLocal()}>Sugerir legenda local</button>
             <button disabled={!!generating} className="btn ghost sm" onClick={rewrite}>Sugerir legenda com IA</button>
           </div>
-          <small>A opção local funciona sem API. A IA recebe apenas carta, tema, objetivo e rede. A legenda atual só muda se você aceitar.</small>
+          <small>A opção local funciona sem API. A IA recebe carta, tema, objetivo, rede e tom. A geração usa a cota do perfil. A legenda atual só muda se você aceitar.</small>
           {proposal?.draft===d&&<div className="mk-advice"><strong>{proposal.source}</strong><p style={{whiteSpace:'pre-line'}}>{proposal.caption}</p>
+            {proposal.piece&&<details open><summary>Roteiro e quatro páginas</summary>
+              <p>{proposal.piece.script}</p><ol>{proposal.piece.pages?.map((page,n)=><li key={n}>{page}</li>)}</ol>
+              <button className="btn sm" onClick={()=>{
+                const next=proposal.piece!
+                const copy={...d,...next,id:uid(),media:undefined,caption:proposal.caption+'\n\n'+b.name,pageStyles:[],approved:false}
+                replaceItems([...current!.items,copy]);select(copy.id);propose(null);setMsg('Cópia criada. O original foi preservado.')
+              }}>Criar rascunho com a peça completa</button></details>}
             <button className="btn sm" onClick={()=>{update({caption:proposal.caption+'\n\n'+b.name});propose(null)}}>Usar sugestão</button>
             <button className="btn ghost sm" onClick={()=>propose(null)}>Descartar</button>
           </div>}
+          {url&&<div className="mk-row"><button className="btn sm ghost" onClick={()=>navigator.clipboard?.writeText(url).then(()=>setMsg('Link copiado.')).catch(()=>setMsg('Selecione o link para copiar.'))}>Copiar link rastreável</button>
+            <button className="btn sm ghost" disabled={d.caption.includes(url)} onClick={()=>update({caption:d.caption.trim()+'\n\n'+url})}>Incluir link na legenda</button></div>}
           {url&&<label className="field">Link de campanha<input readOnly value={url} onFocus={e=>e.target.select()}/></label>}
           <details><summary>Roteiro e teleprompter</summary>
             <textarea aria-label="Roteiro" rows={5} value={d.script} onChange={e=>update({script:e.target.value})}/>
@@ -405,6 +439,12 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
           <details><summary>Estúdio de vídeo · vertical</summary>
             <label className="field">Duração do vídeo<select value={d.duration||30} disabled={!!generating} onChange={e=>update({duration:+e.target.value})}>{[15,30,60,90].map(n=><option key={n} value={n}>{n} s</option>)}</select></label>
             <label><input type="checkbox" checked={!!d.fade} onChange={e=>update({fade:e.target.checked})}/> Transição suave</label>
+            <button className="btn sm ghost" onClick={()=>download(new Blob([sceneCaptions(d)],{type:'text/plain;charset=utf-8'}),d.slug+'.srt')}>Baixar textos das cenas (.srt)</button>
+            <small>Os tempos acompanham as páginas do vídeo. O arquivo não transcreve a voz.</small>
+            {voice&&<><label className="field">Velocidade da voz · {d.voiceRate||1}×<input type="range" min=".75" max="1.5" step=".05" value={d.voiceRate||1} onChange={e=>update({voiceRate:+e.target.value})}/></label>
+              <label className="field">Entrada (s)<input type="number" min="0" step=".1" value={d.voiceStart??''} onChange={e=>update({voiceStart:e.target.value?+e.target.value:undefined})}/></label>
+              <label className="field">Saída (s) · vazio até o fim<input type="number" min=".1" step=".1" value={d.voiceEnd||''} onChange={e=>update({voiceEnd:+e.target.value})}/></label>
+              <small>Ouça o original abaixo. Confira o trecho e a velocidade na prévia do vídeo gerado.</small></>}
             <label className="field">Volume da voz<input type="range" min="0" max="1" step=".05" value={d.volume??1} onChange={e=>update({volume:+e.target.value})}/></label>
             <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
             <small>A voz sintética de até 29 segundos usa o texto dos quadros acima. Evite informações pessoais.</small>

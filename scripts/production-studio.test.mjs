@@ -75,3 +75,24 @@ test('similaridade desconsidera diferenças de pontuação, acentuação e links
  assert.equal(overlap(text+' https://a.example',text.toUpperCase().replace('DECISÃO','DECISAO')+' #taro'),1)
  assert.equal(overlap(text,'outra pergunta'),0)
 })
+
+const {copyDraft,repeatDates,pageDesign,tracked}=await import(lib)
+test('recorrência respeita ocupação, limite e virada de ano',()=>{
+  const d={when:'2026-12-28T12:00'}
+  const dates=repeatDates(d,'2026-12-29',7,3,new Set(['2027-01-05']),0)
+  assert.deepEqual(dates.filter(x=>x.free).map(x=>x.when),['2026-12-29T12:00','2027-01-12T12:00'])
+  assert.deepEqual(repeatDates(d,'2026-12-29',1,13,new Set()),[])
+})
+test('cópia tem seu próprio link de conversão e preserva outros links',()=>{
+  const d=make()[0]
+  d.caption='Texto https://example.org/x '+tracked(brand.url,d.network,contentKey(d),d.when.slice(0,10))
+  const copy=copyDraft({...d,approved:true},crypto.randomUUID(),'2031-01-02T13:00')
+  assert.ok(copy.caption.startsWith('Texto https://example.org/x '))
+  assert.ok(copy.caption.includes('p-'+copy.id+'-2031-01-02'))
+  assert.ok(!copy.approved&&d.caption.includes(d.id))
+})
+test('estilo de página mantém o formato global',()=>{
+  const item={design:{layout:'orbit',format:'square'},pageStyles:[null,{layout:'arch',format:'story'}]}
+  assert.equal(pageDesign(item,0).layout,'orbit')
+  assert.deepEqual(pageDesign(item,1),{layout:'arch',format:'square'})
+})

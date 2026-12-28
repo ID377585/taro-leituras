@@ -8,14 +8,14 @@ export type Card = Pick<CardRow,'slug'|'name'|'area_love'|'area_career'|'area_sp
 export const networks = ['instagram','facebook','tiktok']
 export const goals = ['Atrair','Conversar','Ensinar','Agendar']
 export type Brand = {
-  tone?:string, audience?:string, cooldown?:number, autoDrafts?:boolean,
+  presetName?:string, tone?:string, audience?:string, cooldown?:number, autoDrafts?:boolean,
   logo?:string, portrait?:string, background?:string, accent?:string, font?:string, slogan?:string,
   position?:'left'|'center'|'right', watermark?:string, whatsapp?:string, qr?:boolean, frame?:boolean,
   specialty?:string, cardArt?:Record<string,string>,
   name:string, url:string, service:string, color:string, hour:string, goal:number, price:number, theme:Theme}
 export type Layer={x:number,y:number,scale:number,angle:number,opacity:number}
-export type Design={color?:string,accent?:string,font?:string,layout?:string,format?:string,card?:Layer,text?:Layer,front?:boolean,ink?:string}
-export type Draft = {design?:Design, pages?:string[], duration?:number, fade?:boolean, volume?:number,id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
+export type Design={color?:string,accent?:string,font?:string,layout?:string,format?:string,card?:Layer,text?:Layer,front?:boolean,ink?:string,badge?:string,numbered?:boolean,shade?:number,align?:'left'|'center'|'right'}
+export type Draft = {design?:Design, pageStyles?:(Design|null)[], voiceStart?:number,voiceEnd?:number,voiceRate?:number, pages?:string[], duration?:number, fade?:boolean, volume?:number,id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
 export const questions:Record<Theme,string[]> = {
   area_love:[
     'A mensagem não veio. O que você sabe e o que está imaginando?',
@@ -286,4 +286,28 @@ export function editorialSuggestion(d:Draft,c:Card,theme:Theme,variant:number){
   const caption=text.filter(Boolean).join('\n\n')+(d.network==='instagram'?'\n\n#Tarô #'+themes[theme]:'')
   if(!title||!reading||d.slug!==c.slug||warning(caption)||/https?:|www\./i.test(caption))return ''
   return caption
+}
+
+export function copyDraft(d:Draft,id:string,when=d.when){
+  const old=contentKey(d)+'-'+d.when.slice(0,10)
+  const copy=retime({...d,id},when)
+  copy.caption=copy.caption.replace(/https:\/\/[^\s]+/g,raw=>{
+    try{
+      const url=new URL(raw)
+      if(url.searchParams.get('utm_medium')==='organic_social'&&url.searchParams.get('utm_content')===old)
+        return tracked(raw,d.network,contentKey(copy),when.slice(0,10))
+    }catch{/* manter texto livre */}
+    return raw
+  })
+  return copy
+}
+export function pageDesign(d:Draft,index:number){
+  return {...d.design,...d.pageStyles?.[index],format:d.design?.format}
+}
+export function repeatDates(d:Draft,start:string,interval:number,count:number,busy:Set<string>,now=Date.now()){
+  if(!Number.isFinite(Date.parse(start+'T12:00'))||![1,7,14].includes(interval)||!Number.isInteger(count)||count<1||count>12)return []
+  return Array.from({length:count},(_,i)=>{
+    const date=shift(start,i*interval),when=date+d.when.slice(10)
+    return {when,free:Date.parse(when)>now&&!busy.has(date)}
+  })
 }

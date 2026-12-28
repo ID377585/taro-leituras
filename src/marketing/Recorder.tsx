@@ -8,6 +8,8 @@ export default function Recorder({script,narrate,upload,notify}:{script:string,n
   const [size,font]=useState(26)
   const [speed,rate]=useState(28)
   const [phase,set]=useState('idle')
+  const [report,reportTake]=useState('')
+  const [confirmed,confirmTake]=useState(false)
   const [secs,elapsed]=useState(0)
   const [take,save]=useState<File>()
   const [url,show]=useState('')
@@ -29,6 +31,7 @@ export default function Recorder({script,narrate,upload,notify}:{script:string,n
   }
   useEffect(()=>()=>{epoch.current++;close()},[])
   useEffect(()=>{
+    reportTake('');confirmTake(false)
     const u=take?URL.createObjectURL(take):''
     show(u)
     return ()=>{if(u)URL.revokeObjectURL(u)}
@@ -50,7 +53,7 @@ export default function Recorder({script,narrate,upload,notify}:{script:string,n
     const id=++epoch.current
     try{
       set('permission');elapsed(0)
-      const input=await navigator.mediaDevices.getUserMedia({audio:true,video:camera?{facingMode:rear?'environment':'user',width:{ideal:1080},height:{ideal:1920}}:false})
+      const input=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:camera?{facingMode:rear?'environment':'user',width:{ideal:1080},height:{ideal:1920}}:false})
       if(id!==epoch.current){input.getTracks().forEach(t=>t.stop());return}
       stream.current=input
       if(camera&&screen.current){screen.current.srcObject=input;await screen.current.play()}
@@ -92,6 +95,7 @@ export default function Recorder({script,narrate,upload,notify}:{script:string,n
       <label className="field">Fonte · {size}px<input type="range" min="16" max="48" value={size} onChange={e=>font(+e.target.value)}/></label>
       <label className="field">Rolagem · {speed}px/s<input type="range" min="0" max="65" disabled={live} value={speed} onChange={e=>rate(+e.target.value)}/></label>
     </div>
+    <small>{script.trim().split(/\s+/).length} palavras · cerca de {Math.ceil(script.trim().split(/\s+/).length*60/135)} s a 135 palavras/minuto.</small>
     <div className="mk-capture">
       <video muted playsInline ref={screen} style={{transform:rear?'':'scaleX(-1)'}}/>
       <div ref={words} style={{fontSize:size,transform:mirror?'scaleX(-1)':''}}>{script}</div>
@@ -99,6 +103,33 @@ export default function Recorder({script,narrate,upload,notify}:{script:string,n
     <small>Até 90 segundos. O texto serve de guia e fica fora da gravação. Mantenha esta tela aberta. Salve a tomada antes de sair.</small>
     <button className="btn gold" onClick={()=>live?end():begin()}>{live?(phase==='recording'?'Parar · '+secs+' s':phase==='permission'?'Cancelar':'Cancelar · '+phase):camera?'Gravar com câmera':'Gravar minha voz'}</button>
     {url&&take&&<div className="stack">{take.type.startsWith('audio')?<audio controls src={url}/>:<video style={{maxHeight:340,width:'100%'}} controls playsInline src={url}/>}
+      <button className="btn ghost sm" onClick={async()=>{
+        reportTake('Analisando localmente…');confirmTake(false)
+        const player=document.createElement(take.type.startsWith('video')?'video':'audio')
+        player.preload='metadata';player.muted=true
+        try{
+          await new Promise<void>((resolve,reject)=>{
+            const timeout=setTimeout(()=>reject(),8000)
+            player.onloadedmetadata=()=>{clearTimeout(timeout);resolve()}
+            player.onerror=()=>{clearTimeout(timeout);reject()}
+            player.src=url
+          })
+          const result=[take.type,Math.ceil(take.size/1024)+' KB']
+          if(player instanceof HTMLVideoElement)result.push(player.videoWidth+' × '+player.videoHeight,player.videoHeight>player.videoWidth?'Vertical':'Confira a orientação')
+          if(Number.isFinite(player.duration))result.push(player.duration.toFixed(1)+' s')
+          try{
+            const ctx=new AudioContext()
+            try{
+              const decoded=await ctx.decodeAudioData(await take.arrayBuffer())
+              result.push(decoded.getChannelData(0).some(v=>Math.abs(v)>.002)?'Som detectado':'Possível silêncio')
+            }finally{await ctx.close()}
+          }catch{result.push('Confira a voz na reprodução')}
+          reportTake(result.join(' · '))
+        }catch{reportTake('Não foi possível verificar o arquivo. Confira a reprodução.')}
+        finally{player.removeAttribute('src');player.load()}
+      }}>Verificar tomada neste aparelho</button>
+      {report&&<small role="status">{report}</small>}
+      <label><input type="checkbox" checked={confirmed} onChange={e=>confirmTake(e.target.checked)}/> Reproduzi esta tomada e conferi o áudio e o enquadramento.</label>
       <div className="mk-row"><button className="btn sm" onClick={()=>download(take,take.name)}>Baixar tomada</button>
       <button className="btn ghost sm" onClick={()=>upload(take)}>Guardar na biblioteca</button>
       {navigator.canShare?.({files:[take]})&&<button className="btn ghost sm" onClick={()=>navigator.share({files:[take]}).catch(()=>notify('Compartilhamento cancelado.'))}>Compartilhar</button>}</div>

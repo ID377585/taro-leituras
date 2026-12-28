@@ -11,6 +11,7 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
   const [report,put]=useState<Report>()
   const [error,fail]=useState(false)
   const [count,refresh]=useState(0)
+  const [campaign,group]=useState('')
   const [filter,choose]=useState('')
   useEffect(()=>{
     let alive=true
@@ -28,7 +29,10 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
   const {remaining,count:needed,tips}=guidance(report,b)
   const suggestion=recommendChannel(report.rows)
   const labels=new Map(w.campaigns.flatMap(c=>c.items.map(d=>[d.id,c.name+' · '+d.title] as const)))
-  const rows=report.rows.filter(r=>!filter||filter===r.channel)
+  const selected=w.campaigns.find(c=>c.id===campaign)
+  const tokens=new Set(selected?.items.map(d=>d.id))
+  const rows=report.rows.filter(r=>(!filter||filter===r.channel)&&(!selected||tokens.has(r.piece)))
+  const attributed=total(rows.filter(r=>labels.has(r.piece)))
   const t=total(rows)
   const header=['Origem','Conteúdo','Visitas','Reservas','Pagas','Estornos','Canceladas','Bruto (R$)']
   const table=rows.map(r=>[r.channel,labels.get(r.piece)||r.piece||'Sem atribuição',r.hits,r.requests,r.paid,r.refunds,r.canceled,money(r.gross)])
@@ -37,6 +41,8 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
       {!compact&&<><select aria-label="Período" value={days} onChange={e=>{period(+e.target.value);choose('')}}>
         <option value={0}>Mês atual</option>{[7,30,90].map(n=><option key={n} value={n}>Últimos {n} dias</option>)}
       </select>
+      <select aria-label="Filtrar campanha" value={campaign} onChange={e=>group(e.target.value)}><option value="">Todas as campanhas</option>
+        {w.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <select aria-label="Origem" value={filter} onChange={e=>choose(e.target.value)}><option value="">Todas as origens</option>
         {[...new Set(report.rows.map(r=>r.channel))].map(s=><option key={s}>{s}</option>)}</select></>}
       <button className="btn sm ghost" onClick={()=>refresh(count+1)}>Atualizar</button>
@@ -44,7 +50,11 @@ export default function Results({w,compact=false,apply}:{w:Workspace,compact?:bo
     <small>{report.since} a {report.until} · São Paulo · Reservas criadas no período e situação atual de pagamento. Bruto em reais de reservas pagas, antes das taxas.</small>
     <div className="mk-stats">{[[t.hits,'Visitas aos links'],[t.requests,'Reservas'],[t.paid,'Pagas'],[money(t.gross),'Bruto']].map(([n,k])=><div key={k}><strong>{n}</strong>{k}</div>)}</div>
     <p>Reservas pagas · {percent(t.paid,t.requests)} · {t.refunds} estornos · {t.canceled} cancelamentos</p>
-    {!filter&&<><small>Bruto nos {days||Number(report.until.slice(-2))} dias anteriores a este período · {money(report.previous)}. Horários livres nos próximos 7 dias, a partir de amanhã · {report.slots}.</small>
+    {!compact&&<div className="mk-advice"><strong>Funil das peças identificadas</strong>
+      <p>{attributed.hits} visitas · {attributed.requests} reservas · {attributed.paid} pagas · {money(attributed.gross)}</p>
+      <small>Reservas por visita · {percent(attributed.requests,attributed.hits)}. Ticket médio pago · {attributed.paid?money(attributed.gross/attributed.paid):'—'}. Visitas e reservas são contadas no período e podem ocorrer em datas diferentes.</small>
+    </div>}
+    {!filter&&!selected&&<><small>Bruto nos {days||Number(report.until.slice(-2))} dias anteriores a este período · {money(report.previous)}. Horários livres nos próximos 7 dias, a partir de amanhã · {report.slots}.</small>
       {!days&&b.goal>0&&<><progress max={b.goal*100} value={Math.min(t.gross,b.goal*100)}/>
         <strong>{percent(t.gross,b.goal*100)} da meta de {money(Math.round(b.goal*100))} · {remaining?'Faltam '+money(remaining)+(needed?' ou '+needed+' consultas pelo preço de referência.':''):'Meta atingida.'}</strong></>}
       <div className="mk-advice"><div className="kicker">Recomendações da Helena</div>{tips.map(x=><p key={x}>{x}</p>)}

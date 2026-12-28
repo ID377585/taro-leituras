@@ -1,6 +1,6 @@
 import qrCode from '../vendor/pix/qrcode.mjs'
 import {supabase} from '../lib/supabase'
-import {tracked,contentKey} from './editorial'
+import {tracked,contentKey,pageDesign} from './editorial'
 async function picture(id?:string){
   if(!id)return
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Arquivo inválido')
@@ -13,8 +13,8 @@ async function picture(id?:string){
 }
 import type {Brand,Draft} from './editorial'
 
-export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,vertical:boolean){
-  const style=d.design||{}
+export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,vertical:boolean,page=0){
+  const style=pageDesign(d,page)
   const wide=style.format==='horizontal'&&!vertical
   vertical=vertical||style.format==='story'
   b={...b,color:style.color||b.color,font:style.font||b.font,accent:style.accent||b.accent}
@@ -41,7 +41,7 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
     const scale=Math.max(canvas.width/wall.width,h/wall.height)
     ctx.drawImage(wall,(1080-wall.width*scale)/2,(h-wall.height*scale)/2,wall.width*scale,wall.height*scale)
   }
-  ctx.fillStyle='rgba(10,7,24,.34)'
+  ctx.fillStyle='rgba(10,7,24,'+(style.shade??.34)+')'
   ctx.fillRect(-origin,0,canvas.width,h)
   if(style.layout==='orbit'){
     ctx.save();ctx.strokeStyle=accent;ctx.globalAlpha=.4
@@ -97,10 +97,15 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
     }
     if(lines.length<=4) break
   }
-  lines.forEach((line,i)=>ctx.fillText(line,540,y+(vertical?840:615)+242+(i-(lines.length-1)/2)*83,875))
+  ctx.textAlign=style.align||'center'
+  const textX=style.align==='left'?104:style.align==='right'?976:540
+  lines.forEach((line,i)=>ctx.fillText(line,textX,y+(vertical?840:615)+242+(i-(lines.length-1)/2)*83,875))
   ctx.restore()
   if(style.front)drawCard()
   ctx.fillStyle=accent
+  ctx.font='26px '+font
+  if(style.badge)ctx.fillText(style.badge,540,y-44,580)
+  if(style.numbered&&d.pages?.length)ctx.fillText((page+1)+' / '+d.pages.length,540,h-57,240)
   ctx.font='30px '+font
   const footer=h-(vertical?220:112)
   ctx.fillText(b.service,540,footer,580)

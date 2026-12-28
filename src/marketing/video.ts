@@ -25,9 +25,9 @@ export async function video(b:Brand,d:Draft,voice?:File){
   try{
   if(audio)await audio.resume()
   const frames:HTMLCanvasElement[]=[]
-  for(const title of slides(d)){
+  for(const [i,title] of slides(d).entries()){
     const canvas=document.createElement('canvas')
-    await renderCover(canvas,b,{...d,title},true)
+    await renderCover(canvas,b,{...d,title},true,i)
     frames.push(canvas)
   }
   const screen=document.createElement('canvas')
@@ -36,11 +36,16 @@ export async function video(b:Brand,d:Draft,voice?:File){
   const duration=[15,30,60,90].includes(d.duration||0)?d.duration!:30
   stream=screen.captureStream(25)
   let source:AudioBufferSourceNode|undefined
+  let offset=0,length=0
   if(audio&&voice){
     const buffer=await audio.decodeAudioData(await voice.arrayBuffer())
-    if(buffer.duration>duration)throw Error('A narração excede a duração selecionada. Escolha um vídeo mais longo.')
+    offset=Math.max(0,d.voiceStart||0)
+    length=Math.min(buffer.duration,d.voiceEnd||buffer.duration)-offset
+    const rate=Math.min(1.5,Math.max(.75,d.voiceRate||1))
+    if(length<=0)throw Error('Confira os tempos de entrada e saída da narração.')
+    if(length/rate>duration+.05)throw Error('A narração excede a duração selecionada. Ajuste o trecho ou a velocidade.')
     source=audio.createBufferSource()
-    source.buffer=buffer
+    source.buffer=buffer;source.playbackRate.value=rate
     const output=audio.createMediaStreamDestination()
     const gain=audio.createGain();gain.gain.value=d.volume??1;source.connect(gain);gain.connect(output)
     stream.addTrack(output.stream.getAudioTracks()[0])
@@ -60,7 +65,7 @@ export async function video(b:Brand,d:Draft,voice?:File){
       const start=performance.now()
       ctx.drawImage(frames[0],0,0)
       rec.start()
-      source?.start()
+      source?.start(0,offset,length)
       timer=window.setInterval(()=>{
         const elapsed=(performance.now()-start)*frames.length/(duration*1000)
         hidden=hidden||document.hidden
@@ -108,4 +113,10 @@ export async function inspectMovie(file:File,narrated:boolean,expected?:number){
     }
     return details.join(' · ')
   }finally{el.removeAttribute('src');el.load();URL.revokeObjectURL(url)}
+}
+
+export function sceneCaptions(d:Draft){
+  const frames=slides(d)
+  const stamp=(i:number)=>new Date(Math.round(i*(d.duration||30)*1000/frames.length)).toISOString().slice(11,23).replace('.',',')
+  return frames.map((text,i)=>[i+1,stamp(i)+' --> '+stamp(i+1),text.trim().replace(/\s+/g,' ')].join('\r\n')).join('\r\n\r\n')+'\r\n'
 }

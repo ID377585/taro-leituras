@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {themes,type Brand,type Draft,type Card} from './editorial'
+import {themes,copyDraft,type Brand,type Draft,type Card} from './editorial'
 import {assetFile,uid,valid,type Campaign,type Asset,type Workspace} from './workspace'
 
 export function download(blob:Blob,filename:string){
@@ -11,6 +11,9 @@ type Tools={w:Workspace,owner:string,change:(fn:(w:Workspace)=>Workspace)=>void,
 export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools&{
   open:(c:Campaign,d?:Draft)=>void,mode:string,upload:(f:File)=>Promise<void>,attach?:(a:Asset)=>void
 }){
+  const [folder,group]=useState('')
+  const [sending,busy]=useState(false)
+  const [order,sort]=useState('recent')
   const [q,search]=useState('')
   const [kind,filter]=useState('')
   const [favorites,toggle]=useState(false)
@@ -40,12 +43,29 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
   },[preview,owner])
   const groups=w.campaigns.filter(c=>!!c.trash===trash&&matches(c.name))
   const drafts=w.campaigns.filter(c=>!c.trash).flatMap(c=>c.items.filter(d=>!!d.trash===trash&&(!favorites||d.favorite)&&matches([c.name,d.caption,d.title,d.script].join(' '))).map(d=>({c,d})))
-  const files=w.assets.filter(a=>!!a.trash===trash&&(!favorites||a.favorite)&&matches(a.name)&&a.type.startsWith(kind))
+  const files=w.assets.filter(a=>!!a.trash===trash&&(!favorites||a.favorite)&&matches([a.name,a.tags,a.folder].join(' '))&&a.type.startsWith(kind)&&(!folder||a.folder===folder))
+  if(order==='name')files.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))
+  if(order==='size')files.sort((a,b)=>b.size-a.size)
+  const folders=[...new Set(w.assets.filter(a=>!a.trash).map(a=>a.folder).filter(Boolean))]
+  function organize(a:Asset){
+    const name=prompt('Nome do arquivo',a.name)?.trim()
+    if(!name)return
+    const folder=prompt('Pasta (deixe vazio para retirar da pasta)',a.folder||'')
+    if(folder===null)return
+    const tags=prompt('Etiquetas separadas por vírgula',a.tags||'')
+    if(tags!==null)asset(a,{name:name.slice(0,120),folder:folder.trim().slice(0,45),tags:tags.trim().slice(0,180)})
+  }
   return <div className="stack">
     <div className="mk-row"><input type="search" aria-label="Buscar" placeholder="Buscar por nome ou texto" value={q} onChange={e=>search(e.target.value)}/>
     {mode!=='Campanhas'&&!trash&&<button className="btn sm ghost" aria-pressed={favorites} onClick={()=>toggle(!favorites)}>{favorites?'Mostrar todos':'☆ Favoritos'}</button>}
     {library&&<><select aria-label="Formato" value={kind} onChange={e=>filter(e.target.value)}><option value="">Todos os formatos</option><option value="image">Imagens</option><option value="video">Vídeos</option><option value="audio">Áudios</option><option value="text">Textos</option></select>
-      <label className="btn gold sm">Adicionar mídia<input hidden type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/*" onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f);e.target.value=''}}/></label></>}
+      <select aria-label="Pasta" value={folder} onChange={e=>group(e.target.value)}><option value="">Todas as pastas</option>{folders.map(f=><option key={f}>{f}</option>)}</select>
+      <select aria-label="Ordenar arquivos" value={order} onChange={e=>sort(e.target.value)}><option value="recent">Mais recentes</option><option value="name">Nome</option><option value="size">Maior tamanho</option></select>
+      <label className="btn gold sm">{sending?'Enviando…':'Adicionar mídias'}<input hidden type="file" multiple disabled={sending} accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/*" onChange={async e=>{
+        const selected=Array.from(e.target.files||[]);e.target.value=''
+        busy(true)
+        try{for(const f of selected)await upload(f)}catch{notify('Envio interrompido. Confira os arquivos na biblioteca.')}finally{busy(false)}
+      }}/></label></>}
     </div>
     {trash&&<p>Restaurar uma campanha recupera seus rascunhos. Os agendamentos permanecem independentes.</p>}
     {(mode==='Campanhas'||trash)&&<><h3>Campanhas · {groups.length}</h3><div className="mk-shelf">{groups.map(c=>{
@@ -55,13 +75,14 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
       <div className="mk-row">{!trash&&<>
         {!c.archived&&<button className="btn sm" onClick={()=>open(c)}>Abrir</button>}
         <button className="btn sm ghost" onClick={()=>{const name=prompt('Nome da campanha',c.name)?.trim();if(name)campaign(c,{name:name.slice(0,90)})}}>Renomear</button>
-        <button className="btn sm ghost" onClick={()=>change(s=>({...s,campaigns:[{...c,id:uid(),name:c.name+' · Cópia',archived:false,items:c.items.filter(d=>!d.trash).map(d=>({...d,id:uid(),approved:false}))},...s.campaigns]}))}>Duplicar</button>
+        <button className="btn sm ghost" onClick={()=>change(s=>({...s,campaigns:[{...c,id:uid(),name:c.name+' · Cópia',archived:false,items:c.items.filter(d=>!d.trash).map(d=>copyDraft(d,uid()))},...s.campaigns]}))}>Duplicar</button>
         <button className="btn sm ghost" onClick={()=>campaign(c,{archived:!c.archived})}>{c.archived?'Reativar':'Arquivar'}</button></>}
         <button className="btn sm ghost" onClick={()=>campaign(c,{trash:!trash})}>{trash?'Restaurar':'Mover para lixeira'}</button>
       </div></article>})}</div></>}
     {(library||trash)&&<><h3>Arquivos · {files.length} · {(files.reduce((n,a)=>n+a.size,0)/1048576).toFixed(1)} MB</h3>
     {url&&preview&&<div className="mk-view">{preview.type.startsWith('image')?<img src={url} alt={preview.name}/>:preview.type.startsWith('video')?<video src={url} playsInline controls/>:<audio controls src={url}/>}<a className="btn sm" href={url} download={preview.name}>Baixar</a><button className="btn sm ghost" onClick={()=>set(undefined)}>Fechar</button></div>}
-    <div className="mk-shelf">{files.map(a=><article key={a.id}><small>{a.type} · {Math.ceil(a.size/1024)} KB</small><strong>{a.name}</strong><div className="mk-row">
+    <div className="mk-shelf">{files.map(a=><article key={a.id}><small>{a.type} · {Math.ceil(a.size/1024)} KB</small><strong>{a.name}</strong><small>{[a.folder,a.tags].filter(Boolean).join(' · ')}</small><div className="mk-row">
+      {!trash&&<button className="btn sm ghost" onClick={()=>organize(a)}>Organizar</button>}
       <button className="btn sm" onClick={()=>set(a)}>Visualizar</button>
       {!trash&&<><button className="btn sm ghost" onClick={()=>asset(a,{favorite:!a.favorite})}>{a.favorite?'★':'☆'} Favorito</button>
       {attach&&<button className="btn sm ghost" onClick={()=>attach(a)}>Usar no rascunho</button>}</>}
@@ -74,7 +95,7 @@ export function Collection({w,owner,change,notify,open,mode,upload,attach}:Tools
         {!c.archived&&<button className="btn sm" onClick={()=>open(c,d)}>Editar</button>}
         <button className="btn sm ghost" onClick={()=>item(c,d,{favorite:!d.favorite})}>{d.favorite?'★':'☆'} Favorito</button>
         <button className="btn sm ghost" onClick={()=>download(new Blob([[d.title,d.caption,d.script].join('\n\n')]),d.slug+'.txt')}>Baixar</button>
-        <button className="btn sm ghost" onClick={()=>campaign(c,{items:[...c.items,{...d,id:uid(),approved:false}]})}>Duplicar</button></>}
+        <button className="btn sm ghost" onClick={()=>campaign(c,{items:[...c.items,copyDraft(d,uid())]})}>Duplicar</button></>}
         <button className="btn sm ghost" onClick={()=>item(c,d,{trash:!trash})}>{trash?'Restaurar':'Mover para lixeira'}</button>
       </div></article>)}</div></>}
   </div>
@@ -121,6 +142,7 @@ export function Identity({owner,w,change,upload,cards,notify}:Tools&{upload:(fil
     }catch{notify('Não foi possível recortar neste dispositivo. A foto original foi mantida.')}
     finally{wait(false)}
   }
+  const [presetName,label]=useState('')
   const [slug,choose]=useState('')
   const b=w.brand
   const patch=(fields:Partial<Brand>)=>change(s=>({...s,brand:{...s.brand,...fields}}))
@@ -145,8 +167,21 @@ export function Identity({owner,w,change,upload,cards,notify}:Tools&{upload:(fil
     <label className="field">Personalizar carta<select value={slug} onChange={e=>choose(e.target.value)}><option value="">Escolha a carta</option>{cards.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
     {slug&&<label className="field">Imagem da carta<select value={b.cardArt?.[slug]||''} onChange={e=>patch({cardArt:{...b.cardArt,[slug]:e.target.value}})}><option value="">Original</option>{options}</select></label>}
     </div>
-    <div className="mk-row"><button className="btn sm" onClick={()=>change(s=>({...s,presets:[s.brand,...s.presets||[]].slice(0,10)}))}>Salvar modelo visual</button>
-      {w.presets?.map(({price,goal,theme,hour,...style},i)=><button key={i} className="btn sm ghost" style={{borderLeft:'6px solid '+style.color}} onClick={()=>change(s=>({...s,brand:{...style,theme:b.theme,hour:b.hour,goal:b.goal,price:b.price}}))}>Aplicar {style.name} · {i+1}</button>)}
+    <div className="mk-row">
+      <label className="field">Nome do modelo<input maxLength={40} value={presetName} onChange={e=>label(e.target.value)} placeholder="Ex. Leituras de janeiro"/></label>
+      <button className="btn sm" disabled={(w.presets?.length||0)>=10} onClick={()=>{
+        change(s=>({...s,presets:[{...s.brand,presetName:presetName.trim()||s.brand.name},...s.presets||[]]}));label('')
+      }}>Salvar modelo visual</button>
+      <small>{w.presets?.length||0}/10 · Os modelos mantêm sua rotina, endereço, personalidade e metas atuais.</small>
     </div>
+    <div className="mk-shelf">{w.presets?.map((style,i)=><article key={i}>
+      <strong>{style.presetName||style.name}</strong>
+      <div className="mk-row"><span style={{background:style.color,width:36,height:22}}/><span style={{background:style.accent||'#ffe6b5',width:36,height:22}}/>{style.font||'Georgia'}</div>
+      <div className="mk-row"><button className="btn sm ghost" onClick={()=>{
+        const {logo,portrait,background,accent,font,slogan,position,watermark,qr,frame,cardArt,color}=style
+        patch({logo,portrait,background,accent,font,slogan,position,watermark,qr,frame,cardArt,color})
+      }}>Aplicar modelo</button>
+      <button className="btn sm ghost" onClick={()=>{if(confirm('Excluir o modelo salvo? A identidade atual permanece.'))change(s=>({...s,presets:s.presets?.filter((_,n)=>n!==i)}))}}>Excluir modelo</button></div>
+    </article>)}</div>
   </div>
 }

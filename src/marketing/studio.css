@@ -71,3 +71,16 @@
  .mk-report button,.mk-report select{display:none}
  .mk-table{overflow:visible;max-height:none;font-size:10px}
 }
+
+.studio .mk-shelf article,.studio .mk-row>*{overflow-wrap:anywhere;min-width:0}
+.studio :is(input[type=checkbox],input[type=radio]){width:auto;accent-color:#593c70}
+@media(max-width:720px){
+ .studio .btn,.studio summary{min-height:44px}
+ .studio input,.studio textarea,.studio select{font-size:16px}
+ .studio .mk-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:8px}
+ .studio .mk-tabs button{flex:0 0 auto;scroll-snap-align:start}
+ .studio .mk-capture video{height:min(52svh,490px)}
+ .studio .mk-capture div{max-height:60%;padding:8px}
+ .studio .mk-panel,.studio .mk-advice{padding:14px}
+ .studio .mk-table{max-width:calc(100vw - 56px)}
+}
