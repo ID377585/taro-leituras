@@ -14,7 +14,15 @@ begin
     values (a,date_trunc('day',now())+interval '75 days 15 hours',date_trunc('day',now())+interval '75 days 15 hours 45 minutes',12345,'brl') returning id into s;
   insert into public.consultation_bookings(slot_id,client_user_id,client_name,client_email,marketing_source,marketing_content)
     values (s,b,'Ensaio reversível','qa@example.invalid','instagram','p-'||t::text||'-2026-12-28') returning id,amount_cents into booking,amount;
+  if not exists(select 1 from public.consultation_bookings where id=booking and marketing_source='instagram' and marketing_content='p-'||t::text||'-2026-12-28') then raise exception 'valid campaign missing';end if;
   if amount<=0 then raise exception 'booking price missing';end if;
+  update public.consultation_bookings set marketing_source='facebook' where id=booking;
+  if exists(select 1 from public.consultation_bookings where id=booking and (marketing_source is not null or marketing_content is not null)) then raise exception 'wrong channel';end if;
+  update public.studio_links set owner_id=b where token=t;
+  update public.consultation_bookings set marketing_source='instagram',marketing_content='p-'||t::text||'-2026-12-28' where id=booking;
+  if exists(select 1 from public.consultation_bookings where id=booking and (marketing_source is not null or marketing_content is not null)) then raise exception 'wrong practitioner';end if;
+  update public.studio_links set owner_id=a where token=t;
+  update public.consultation_bookings set marketing_source='instagram',marketing_content='p-'||t::text||'-2026-12-28' where id=booking;
   foreach state in array array['unpaid','pending','paid','refunded'] loop
     if state<>'unpaid' then update public.consultation_bookings set payment_status=state,status=case when state='refunded' then 'canceled' else status end where id=booking;end if;
     perform set_config('request.jwt.claim.sub',a::text,true);
