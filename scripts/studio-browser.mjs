@@ -1,52 +1,52 @@
 // Run with Playwright installed separately. No live credentials or requests.
 import {chromium,webkit,devices} from 'playwright'
-import {createServer} from 'vite'
+import {build} from 'esbuild'
+import {readFileSync} from 'node:fs'
 import {readdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const cards=readdirSync('public/cards').filter(x=>x.endsWith('.webp')).map(x=>({slug:x.slice(0,-5),name:x.slice(0,-5),light_short:'Espaço para pensar'}))
-const server=await createServer({configFile:false,esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port:5197},plugins:[{
- name:'test-studio',
- configureServer(app){
-  app.middlewares.use('/sandbox.html',(_,res)=>{
-    res.setHeader('Content-Type','text/html; charset=utf-8')
-    res.end('<meta name="viewport" content="width=device-width,initial-scale=1"/><div id="app"></div><script type="module" src="/fixture.jsx"></script>')
-  })
- },
- resolveId(id){
-   if(id==='/fixture.jsx')return id
-   if(id.endsWith('/lib/supabase'))return '/fake-supabase.js'
- },
- load(id){
-   if(id==='/fake-supabase.js')return `
+const mock=`
    export const SUPABASE_URL='https://qa.invalid'
    const mock={select(){return mock},eq(){return mock},order(){return mock},gte(){return mock},lt(){return mock},maybeSingle(){return Promise.resolve({data:null})},then(fn){return Promise.resolve({data:${JSON.stringify(cards)},count:0}).then(fn)}}
    export const supabase={from(){return mock},rpc:async()=>({data:{rows:[],slots:2,since:'2030-01-01',until:'2030-01-03',previous:0}})}
    `
-   if(id==='/fixture.jsx')return `
+const result=await build({stdin:{contents:`
      import React,{useState} from 'react'
      import {createRoot} from 'react-dom/client'
-     import Studio from '/src/marketing/Studio'
-     import '/src/theme.css'
+     import Studio from './src/marketing/Studio'
+     import './src/theme.css'
      function Test(){
        const [w,change]=useState({brand:{name:'QA',theme:'area_love',hour:'12:00',color:'#45305d',url:'https://qa.invalid',qr:true,goal:0,price:0,service:'Leitura'},assets:[],campaigns:[]})
        return <Studio owner="test" name="QA" cloud={{w,change,loaded:true,status:'QA',revision:1}} posts={[]} calendar={()=>null} history={null} accounts={null} onReview={(_,file)=>window.review=file.type}/>
      }
      createRoot(document.querySelector('#app')).render(<Test/>)
-   `
- }
-}]})
-try{
- await server.listen()
- const base=server.resolvedUrls.local[0]
+   `,loader:'jsx',resolveDir:process.cwd()},
+ bundle:true,jsx:'automatic',outdir:'qa-dist',write:false,loader:{'.css':'empty'},
+ define:{'process.env.NODE_ENV':'"production"'},
+ plugins:[{name:'isolate',setup(builder){
+  builder.onResolve({filter:/\/lib\/supabase$/},()=>({path:'mock',namespace:'fake'}))
+  builder.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:mock}))
+ }}]})
+const base='https://qa.invalid/'
+const css=['src/theme.css','src/styles/platform-internal.css','src/marketing/studio.css'].map(path=>readFileSync(path,'utf8')).join('\n')
+const js=result.outputFiles.find(file=>file.path.endsWith('.js')).text
+console.log('Built offline fixture',js.length)
  for(const [engine,device] of [[chromium,'Desktop Chrome'],[chromium,'Pixel 7'],[webkit,'iPhone 13']]){
    const browser=await engine.launch()
    try{
      const page=await browser.newPage(devices[device])
      page.setDefaultTimeout(15000)
      const errors=[]
-     page.on('pageerror',e=>errors.push(e.message))
-     await page.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort())
+     page.on('pageerror',e=>{console.error(device,e.message);errors.push(e.message)})
+     await page.route('**/*',r=>{
+       const path=new URL(r.request().url()).pathname
+       if(path==='/sandbox.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="app"></div><script src="/bundle.js"></script>'})
+       if(path==='/bundle.js')return r.fulfill({contentType:'text/javascript; charset=utf-8',body:js})
+       if(cards.some(x=>path==='/cards/'+x.slug+'.webp'))return r.fulfill({path:'public'+path,contentType:'image/webp'})
+       return r.abort()
+     })
      await page.goto(base+'sandbox.html')
+     console.log(device,(await page.locator('body').innerText()).slice(0,160))
      const button=name=>page.getByRole('button',{name,exact:true})
      await button('Criar plano').click()
      await page.waitForFunction(()=>document.querySelector('canvas')?.width===1080)
@@ -73,4 +73,3 @@ try{
      console.log('PASS',device)
    }finally{await browser.close()}
  }
-}finally{await server.close()}
