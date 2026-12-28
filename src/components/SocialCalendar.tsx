@@ -1,3 +1,4 @@
+import type {Campaign} from '../marketing/workspace'
 import { useMemo, useState } from 'react'
 import type { ScheduledPost } from '../types'
 
@@ -47,6 +48,10 @@ interface Props {
   mediaUrl: (path: string) => string
   statusLabel: Record<string, { txt: string; cls: string }>
   onCreateOnDate: (date: string) => void
+  campaigns:Campaign[]
+  onDraft:(cid:string,id:string,date?:string)=>void
+  onMove:(p:ScheduledPost,date:string)=>void
+  onDuplicate:(p:ScheduledPost)=>void
   onEditPost: (p: ScheduledPost) => void
   onPublishNow: (p: ScheduledPost) => void
   onRemove: (p: ScheduledPost) => void
@@ -58,7 +63,7 @@ export default function SocialCalendar({
   mediaUrl,
   statusLabel,
   onCreateOnDate,
-  onEditPost,
+  onEditPost,onMove,onDuplicate,campaigns,onDraft,
   onPublishNow,
   onRemove,
   onTiktok,
@@ -68,9 +73,20 @@ export default function SocialCalendar({
   const [selected, setSelected] = useState<string>(dayKey(today))
   const [netFilter, setNetFilter] = useState<string>('all')
 
+  const [view,mode]=useState('Mês')
+  const [state,filter]=useState('')
+  const [format,media]=useState('')
+  const [query,search]=useState('')
+  const [campaign,choose]=useState('')
+  const draftRows:ScheduledPost[]=campaigns.flatMap(c=>c.items.filter(d=>!d.trash).map(d=>({
+    id:'local:'+c.id+':'+d.id,created_by:'',title:d.title,caption:d.caption,scheduled_at:d.when,
+    media_path:'',media_type:'none' as const,networks:[d.network],status:'draft' as const,results:{},created_at:''
+  })))
+  const pool=[...posts,...draftRows].filter(p=>!campaign||p.id.startsWith('local:'+campaign+':'))
+  const edit=(p:ScheduledPost)=>p.id.startsWith('local:')?onDraft(p.id.split(':')[1],p.id.split(':')[2]):onEditPost(p)
   const filtered = useMemo(
-    () => (netFilter === 'all' ? posts : posts.filter(p => p.networks.includes(netFilter))),
-    [posts, netFilter],
+    () => (netFilter === 'all' ? pool : pool.filter(p => p.networks.includes(netFilter))).filter(p=>(!state||p.status===state)&&(!format||p.media_type===format)&&(p.title+" "+p.caption).toLowerCase().includes(query.toLowerCase())),
+    [pool, netFilter,state,format,query],
   )
 
   const byDay = useMemo(() => {
@@ -79,7 +95,7 @@ export default function SocialCalendar({
       const k = dayKey(new Date(p.scheduled_at))
       map.set(k, [...(map.get(k) ?? []), p])
     }
-    map.forEach(list => list.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)))
+    map.forEach(list => list.sort((a, b) => Date.parse(a.scheduled_at)-Date.parse(b.scheduled_at)))
     return map
   }, [filtered])
 
@@ -98,7 +114,19 @@ export default function SocialCalendar({
   const selPosts = byDay.get(selected) ?? []
   const selDate = new Date(`${selected}T12:00:00`)
 
+  const week=Array.from({length:7},(_,i)=>{
+    const d=new Date(selDate)
+    d.setDate(d.getDate()-d.getDay()+i)
+    return d
+  })
+  function navigate(n:number){
+    const date=new Date(selDate)
+    if(view==='Semana'||view==='Dia')date.setDate(date.getDate()+n*(view==='Semana'?7:1))
+    else date.setFullYear(month.getFullYear(),month.getMonth()+n,1)
+    setMonth(new Date(date.getFullYear(),date.getMonth(),1));setSelected(dayKey(date))
+  }
   const chipColor = (p: ScheduledPost) => {
+    if (p.id.startsWith('local:')) return '#75668a'
     if (p.status === 'failed') return 'var(--vermelho)'
     const first = p.networks.find(n => PATHS[n])
     return first ? PATHS[first].color : 'var(--teal-700)'
@@ -106,14 +134,21 @@ export default function SocialCalendar({
 
   const handleDayKey = (k: string) => {
     setSelected(k)
+    const date=new Date(k+"T12:00");setMonth(new Date(date.getFullYear(),date.getMonth(),1))
   }
 
   return (
     <div className="stack">
+      <div className="mk-row">{['Mês','Semana','Dia','Lista'].map(v=><button key={v} className={'btn sm '+(v===view?'':'ghost')} aria-pressed={v===view} onClick={()=>mode(v)}>{v}</button>)}
+        <select aria-label="Rascunhos por campanha" value={campaign} onChange={e=>choose(e.target.value)}><option value="">Fila e rascunhos</option>{campaigns.map(c=><option key={c.id} value={c.id}>Rascunhos · {c.name}</option>)}</select>
+        <select aria-label="Situação" value={state} onChange={e=>filter(e.target.value)}><option value="">Todas as situações</option>{Object.entries(statusLabel).map(([k,s])=><option key={k} value={k}>{s.txt}</option>)}</select>
+        <select aria-label="Tipo de mídia" value={format} onChange={e=>media(e.target.value)}><option value="">Qualquer mídia</option><option value="image">Imagem</option><option value="video">Vídeo</option><option value="none">Texto</option></select>
+        <input type="search" placeholder="Buscar publicação" value={query} onChange={e=>search(e.target.value)}/>
+      </div>
       <div className="cal-head">
-        <button className="cal-nav" onClick={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button>
+        <button className="cal-nav" aria-label="Anterior" onClick={()=>navigate(-1)}>‹</button>
         <h3 className="font-title">{monthName}</h3>
-        <button className="cal-nav" onClick={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button>
+        <button className="cal-nav" aria-label="Seguinte" onClick={()=>navigate(1)}>›</button>
         <button className="btn ghost sm" onClick={() => { setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelected(dayKey(today)) }}>Hoje</button>
         <div className="cal-filters">
           <button className={netFilter === 'all' ? 'on' : ''} onClick={() => setNetFilter('all')}>Todas</button>
@@ -126,13 +161,18 @@ export default function SocialCalendar({
         </div>
       </div>
 
-      <div className="cal-shell">
-        <div>
+      <div className="cal-shell" style={view==='Dia'?{gridTemplateColumns:'1fr'}:undefined}>
+        {view==='Lista'&&<div className="mk-list">
+          {Array.from(byDay.keys()).sort().filter(k=>k.slice(0,7)===dayKey(month).slice(0,7)).map(k=>byDay.get(k)!.map(p=><button key={p.id} aria-pressed={selected===k} onClick={()=>handleDayKey(k)}>{k.split('-').reverse().join('/')} · {new Date(p.scheduled_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · {p.title||p.caption.slice(0,32)} · {statusLabel[p.status]?.txt}</button>))}
+          {!Array.from(byDay.keys()).some(k=>k.slice(0,7)===dayKey(month).slice(0,7))&&<p>Sem registros neste mês.</p>}
+        </div>}
+        {(view==='Mês'||view==='Semana')&&<div>
+          <small>Rascunhos em roxo não estão na fila. Arraste para mover. Agendamentos exigem confirmação.</small>
           <div className="cal-grid" style={{ marginBottom: 4 }}>
             {DOW.map(d => <div key={d} className="cal-dow">{d}</div>)}
           </div>
           <div className="cal-grid">
-            {cells.map(d => {
+            {(view==='Semana'?week:cells).map(d => {
               const k = dayKey(d)
               const list = byDay.get(k) ?? []
               const out = d.getMonth() !== month.getMonth()
@@ -140,6 +180,8 @@ export default function SocialCalendar({
               return (
                 <div
                   key={k}
+                  onDragOver={e=>e.preventDefault()}
+                  onDrop={e=>{e.preventDefault();const post=filtered.find(p=>p.id===e.dataTransfer.getData('text/x-agendamento'));if(post?.id.startsWith('local:'))onDraft(post.id.split(':')[1],post.id.split(':')[2],k);else if(post)onMove(post,k)}}
                   className={`cal-day ${out ? 'out' : ''} ${isToday ? 'today' : ''} ${selected === k ? 'sel' : ''}`}
                   role="button"
                   tabIndex={0}
@@ -155,17 +197,19 @@ export default function SocialCalendar({
                   {list.slice(0, 3).map(p => (
                     <span
                       key={p.id}
+                      draggable={p.id.startsWith('local:')||p.status==='scheduled'&&!p.id.startsWith('metricool:')}
+                      onDragStart={e=>e.dataTransfer.setData('text/x-agendamento',p.id)}
                       className={`cal-chip ${p.status}`}
                       style={{ background: chipColor(p) }}
                       title={`${p.title || p.caption.slice(0, 40)} — ${new Date(p.scheduled_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
                       role="button"
                       tabIndex={0}
-                      onClick={e => { e.stopPropagation(); onEditPost(p) }}
+                      onClick={e => { e.stopPropagation(); edit(p) }}
                       onKeyDown={e => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault()
                           e.stopPropagation()
-                          onEditPost(p)
+                          edit(p)
                         }
                       }}
                     >
@@ -178,7 +222,7 @@ export default function SocialCalendar({
               )
             })}
           </div>
-        </div>
+        </div>}
 
         {/* ---------- painel do dia ---------- */}
         <aside className="card day-panel" style={{ padding: 16 }}>
@@ -190,7 +234,7 @@ export default function SocialCalendar({
           </div>
           <button className="btn gold sm" onClick={() => onCreateOnDate(selected)}>+ Novo post neste dia</button>
           {selPosts.length === 0 && <p className="muted">Nenhuma publicação neste dia.</p>}
-          {selPosts.map(p => p.id.startsWith('metricool:') ? (
+          {selPosts.map(p => p.id.startsWith('local:')?<button key={p.id} className="btn ghost sm" onClick={()=>edit(p)}>Rascunho · {p.scheduled_at.slice(11,16)} · {p.title}</button>:p.id.startsWith('metricool:') ? (
             <div className="day-post" key={p.id}>
               <strong>{p.title}</strong>
               <div>{p.networks[0]} · {new Date(p.scheduled_at).toLocaleTimeString('pt-BR')} · Externo, sem confirmação</div>
@@ -231,6 +275,7 @@ export default function SocialCalendar({
                 <div key={k2} className="err-line">{k2}: {String(v)}</div>
               ))}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button className="btn sm ghost" onClick={e=>{e.stopPropagation();onDuplicate(p)}}>Duplicar texto</button>
                 {p.status === 'scheduled' && (
                   <button className="btn sm" onClick={e => { e.stopPropagation(); onPublishNow(p) }}>Publicar agora</button>
                 )}

@@ -7,8 +7,15 @@ export type Theme = keyof typeof themes
 export type Card = Pick<CardRow,'slug'|'name'|'area_love'|'area_career'|'area_spiritual'|'light_short'>
 export const networks = ['instagram','facebook','tiktok']
 export const goals = ['Atrair','Conversar','Ensinar','Agendar']
-export type Brand = {name:string, url:string, service:string, color:string, hour:string, goal:number, price:number, theme:Theme}
-export type Draft = {when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
+export type Brand = {
+  tone?:string, audience?:string, cooldown?:number, autoDrafts?:boolean,
+  logo?:string, portrait?:string, background?:string, accent?:string, font?:string, slogan?:string,
+  position?:'left'|'center'|'right', watermark?:string, whatsapp?:string, qr?:boolean, frame?:boolean,
+  specialty?:string, cardArt?:Record<string,string>,
+  name:string, url:string, service:string, color:string, hour:string, goal:number, price:number, theme:Theme}
+export type Layer={x:number,y:number,scale:number,angle:number,opacity:number}
+export type Design={color?:string,accent?:string,font?:string,layout?:string,format?:string,card?:Layer,text?:Layer,front?:boolean,ink?:string}
+export type Draft = {design?:Design, pages?:string[], duration?:number, fade?:boolean, volume?:number,id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
 export const questions:Record<Theme,string[]> = {
   area_love:[
     'A mensagem não veio. O que você sabe e o que está imaginando?',
@@ -53,6 +60,9 @@ export function shift(key:string, n:number){
   d.setDate(d.getDate()+n)
   return day(d)
 }
+export function contentKey(d:Draft){
+  return d.id&&/^[a-f0-9-]{36}$/.test(d.id)?'p-'+d.id:d.slug
+}
 export function tracked(raw:string,network:string,slug:string,date:string){
   try {
     const url=new URL(raw)
@@ -85,7 +95,7 @@ export function compose(b:Brand,c:Card,date:string,network:string,i:number,goal=
   const intro=network==='facebook'?'Na leitura de hoje, a carta que escolhi foi '+c.name+'.':network==='tiktok'?'Uma carta, uma pergunta · '+c.name:'✦ '+c.name+'  /  '+themes[b.theme]
   const body=goal==='Conversar' ? steps[2] : action
   const caption=[title,intro,reading,body,cta,b.name+(network==='facebook'?'':'\n#Tarô #'+themes[b.theme])].join('\n\n')
-  return {title,caption,goal,slug:c.slug,network,when:date+'T'+b.hour,
+  return {theme:b.theme,title,caption,goal,slug:c.slug,network,when:date+'T'+b.hour,
     script:[title,'Hoje eu trouxe a carta '+c.name+'.',reading,body,cta.split('https://')[0].replace(/Consulte horários em $/,'Consulte os horários no meu perfil.')].join('\n\n')}
 }
 export function plan(b:Brand,cards:Card[],start:string,count:number,posts:ScheduledPost[],network:string,offset=0){
@@ -96,7 +106,7 @@ export function plan(b:Brand,cards:Card[],start:string,count:number,posts:Schedu
   for(let i=0;i<count;i++){
     const date=shift(start,i)
     const net=network||networks[i%3]
-    if(posts.some(p=>(!network||p.networks.includes(net))&&p.status!=='draft'&&day(new Date(p.scheduled_at))===date)) continue
+    if(posts.some(p=>(!network||p.networks.includes(net))&&occupies(p)&&day(new Date(p.scheduled_at))===date)) continue
     const j=seed+i
     const extra=cards.filter(c=>!series[b.theme].some(([slug])=>slug===c.slug))
     const card=(i<10?cards.find(c=>c.slug===series[b.theme][j%10][0]):extra[j%extra.length])||cards[j%cards.length]
@@ -118,9 +128,37 @@ export function warning(text:string){
     return 'Reformule a promessa de resultado antes de agendar.'
   return ''
 }
+export function occupies(p:ScheduledPost){
+  return ['scheduled','publishing','published','partial'].includes(p.status)
+}
+export function windowDays(today:string){
+  return Array.from({length:7},(_,i)=>shift(today,i+1))
+}
+export function retime(d:Draft,when:string){
+  const old=d.when.slice(0,10), date=when.slice(0,10)
+  const caption=d.caption.replace(/https:\/\/[^\s]+/g,raw=>{
+    try {
+      const link=new URL(raw)
+      if(link.searchParams.get('utm_content')!==contentKey(d)+'-'+old && link.searchParams.get('utm_content')!==d.slug+'-'+old || link.searchParams.get('utm_medium')!=='organic_social')return raw
+      return tracked(raw,d.network,contentKey(d),date)
+    }catch{return raw}
+  })
+  return {...d,when,caption,approved:false}
+}
+export function replan(items:Draft[],posts:ScheduledPost[],now:Date,start:string,all=false){
+  let date=start
+  const busy=new Set(items.filter(d=>!d.trash&&!all&&Date.parse(d.when)>+now).map(d=>d.when.slice(0,10)))
+  return items.map(d=>{
+    if(d.trash||(!all&&Date.parse(d.when)>+now))return d
+    while(busy.has(date)||posts.some(p=>occupies(p)&&day(new Date(p.scheduled_at))===date))date=shift(date,1)
+    const next=retime(d,date+d.when.slice(10))
+    date=shift(date,1)
+    return next
+  })
+}
 export function summary(posts:ScheduledPost[],now:Date){
-  const days=new Set(Array.from({length:7},(_,i)=>shift(day(now),i)))
-  const pending=posts.filter(p=>p.status==='scheduled'&&Date.parse(p.scheduled_at)>+now)
+  const days=new Set(windowDays(day(now)))
+  const pending=posts.filter(p=>p.status==='scheduled'&&days.has(day(new Date(p.scheduled_at))))
   for(const p of pending) days.delete(day(new Date(p.scheduled_at)))
   return {pending:pending.length, gaps:[...days],alerts:posts.filter(p=>!p.id?.startsWith('metricool:')).filter(p=>['failed','partial'].includes(p.status)||
     (['scheduled','publishing'].includes(p.status)&&Date.parse(p.scheduled_at)<+now-15*60000)),
@@ -185,7 +223,7 @@ export function importSchedule(input:unknown,owner:string):ScheduledPost[]{
 export function freeDays(week:string[],posts:ScheduledPost[],network:string,today:string){
   const end=shift(today,7)
   return week.filter(date=>date>today&&date<=end&&!posts.some(post=>
-    post.status!=='draft'&&(!network||post.networks.includes(network))&&day(new Date(post.scheduled_at))===date
+    occupies(post)&&(!network||post.networks.includes(network))&&day(new Date(post.scheduled_at))===date
   ))
 }
 
