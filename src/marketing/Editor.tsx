@@ -3,7 +3,7 @@ import {zipSync} from 'fflate'
 import {renderCover,jpeg} from './art'
 import {slides} from './video'
 import {download} from './Collections'
-import type {Draft,Brand,Design,Layer} from './editorial'
+import {pageDesign,type Draft,type Brand,type Design,type Layer} from './editorial'
 
 const looks=[
  ['Ametista','#593361','#ffeece'],['Petróleo','#104d59','#bce7e1'],['Cobre','#642d2b','#ffce94'],
@@ -16,25 +16,32 @@ const clamp=(n:number,max:number)=>Math.max(-max,Math.min(max,n))
 export default function Editor({b,d,update,notify,upload}:{b:Brand,d:Draft,update:(x:Partial<Draft>)=>void,notify:(s:string)=>void,upload:(file:File)=>Promise<void>}){
   const [index,choose]=useState(0)
   const [layer,pick]=useState<'card'|'text'>('card')
-  const [layout,setLayout]=useState(0)
+  const [single,only]=useState(false)
   const [pending,wait]=useState(false)
   const [ready,show]=useState(false)
   const view=useRef<HTMLCanvasElement>(null)
   const origin=useRef<{x:number,y:number}|null>(null)
   const [movement,move]=useState<Layer>()
-  const design=d.design||{}
   const pages=d.pages?.length?d.pages:[d.title]
   const i=Math.min(index,pages.length-1)
+  const design=pageDesign(d,i)
+  const keys=['classic','orbit','arch','split','minimal']
+  const layout=Math.max(0,keys.indexOf(design.layout||'classic'))
+  const local=single||!!d.pageStyles?.[i]
+  const styles=pages.map((_,n)=>d.pageStyles?.[n]||null)
   const layerValue=design[layer]||base
-  function style(part:Design){update({design:{...design,...part}})}
+  function style(part:Design){
+    if(!local||part.format){update({design:{...d.design,...part}});return}
+    update({pageStyles:styles.map((a,n)=>n===i?{...a,...part}:a)})
+  }
   function transform(part:Partial<Layer>){style({[layer]:{...layerValue,...part}})}
-  function change(next:string[],at:number){choose(Math.max(0,at));update({pages:next})}
-  const preview={...d,title:pages[i],design:movement?{...design,[layer]:movement}:design}
+  function change(next:string[],at:number,pageStyles=styles){choose(Math.max(0,at));update({pages:next,pageStyles})}
+  const preview={...d,title:pages[i],pageStyles:movement?styles.map((a,n)=>n===i?{...a,[layer]:movement}:a):styles}
   useEffect(()=>{
     let live=true
     show(false)
     const off=document.createElement('canvas')
-    const id=setTimeout(()=>renderCover(off,b,preview,design.format==='story').then(()=>{
+    const id=setTimeout(()=>renderCover(off,b,preview,design.format==='story',i).then(()=>{
       if(!live||!view.current)return
       const c=view.current;c.width=off.width;c.height=off.height
       c.getContext('2d')!.drawImage(off,0,0);show(true)
@@ -50,7 +57,7 @@ export default function Editor({b,d,update,notify,upload}:{b:Brand,d:Draft,updat
         const c=document.createElement('canvas')
         const pdf=mode==='pdf'?new (await import('jspdf')).jsPDF({unit:'px',format:[view.current!.width,view.current!.height]}):null
         for(const [n,title] of pages.entries()){
-          await renderCover(c,b,{...d,title},design.format==='story')
+          await renderCover(c,b,{...d,title},design.format==='story',n)
           const data=new Uint8Array(await (await jpeg(c)).arrayBuffer())
           if(pdf){
             if(n)pdf.addPage([c.width,c.height])
@@ -86,10 +93,22 @@ export default function Editor({b,d,update,notify,upload}:{b:Brand,d:Draft,updat
     <fieldset disabled={pending} className="stack">
       <div className="mk-fields">
         <label className="field">Formato<select value={design.format||'feed'} onChange={e=>style({format:e.target.value})}>{Object.entries(formats).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="field">Modelos · 30 combinações<select value={layout} onChange={e=>{setLayout(+e.target.value);style({layout:['classic','orbit','arch','split','minimal'][+e.target.value]})}}>{layouts.map((name,k)=><option key={name} value={k}>{name}</option>)}</select></label>
+        <label className="field">Modelos · 30 combinações<select value={layout} onChange={e=>{style({layout:['classic','orbit','arch','split','minimal'][+e.target.value]})}}>{layouts.map((name,k)=><option key={name} value={k}>{name}</option>)}</select></label>
       </div>
+      <div className="mk-row">
+        <label><input type="checkbox" checked={local} onChange={e=>{
+          only(e.target.checked)
+          if(!e.target.checked&&styles[i])update({pageStyles:styles.map((a,n)=>n===i?null:a)})
+        }}/> Estilo próprio da página {i+1}</label>
+        {local&&<button className="btn sm ghost" onClick={()=>{if(confirm('Usar o estilo atual em todas as páginas?')){only(false);update({design,pageStyles:[]})}}}>Aplicar a todas</button>}
+      </div>
+      <small>{local?'Desmarque para voltar ao estilo geral.':'Alterações afetam as páginas sem estilo próprio.'} O formato é comum a todas.</small>
       <div className="mk-row">{looks.map(([name,color,accent])=><button key={name} className="btn sm" style={{background:color,color:accent}} onClick={()=>style({color,accent,layout:['classic','orbit','arch','split','minimal'][layout]})}>{name}</button>)}</div>
       <div className="mk-fields">
+        <label className="field">Selo superior<input maxLength={40} value={design.badge||''} placeholder="Ex. Carta do dia" onChange={e=>style({badge:e.target.value})}/></label>
+        <label className="field">Alinhamento<select value={design.align||'center'} onChange={e=>style({align:e.target.value as Design['align']})}><option value="center">Centralizado</option><option value="left">Esquerda</option><option value="right">Direita</option></select></label>
+        <label className="field">Escurecer fundo<input type="range" min="0" max=".9" step=".01" value={design.shade??.34} onChange={e=>style({shade:+e.target.value})}/></label>
+        <label><input type="checkbox" checked={!!design.numbered} onChange={e=>style({numbered:e.target.checked})}/> Numerar páginas</label>
         <label className="field">Camada<select value={layer} onChange={e=>pick(e.target.value as 'card'|'text')}><option value="card">Carta</option><option value="text">Texto</option></select></label>
         <label className="field">Fonte<select value={design.font||b.font||'Georgia'} onChange={e=>style({font:e.target.value})}>{['Georgia','Arial','Verdana','Times New Roman'].map(v=><option key={v}>{v}</option>)}</select></label>
         <label className="field">Texto<input type="color" value={design.ink||'#fff9ee'} onChange={e=>style({ink:e.target.value})}/></label>
@@ -97,9 +116,9 @@ export default function Editor({b,d,update,notify,upload}:{b:Brand,d:Draft,updat
       </div>
       <div className="mk-row"><button className="btn sm ghost" onClick={()=>style({front:!design.front})}>{design.front?'Carta para trás':'Carta para frente'}</button>
         <button className="btn sm ghost" onClick={()=>transform(base)}>Centralizar camada</button>
-        <button className="btn sm ghost" onClick={()=>update({design:{}})}>Voltar à marca</button></div>
+        <button className="btn sm ghost" onClick={()=>{if(confirm('Remover os estilos de todas as páginas?')){only(false);update({design:{},pageStyles:[]})}}}>Voltar à marca</button></div>
       <div className="mk-row"><strong>Carrossel · {pages.length}/10</strong>
-        <button className="btn sm" onClick={()=>{if(!d.pages||confirm('Substituir as páginas pelo roteiro?'))change(slides(d).map(t=>t.slice(0,160)),0)}}>Criar pelo roteiro</button>
+        <button className="btn sm" onClick={()=>{if(!d.pages||confirm('Substituir as páginas pelo roteiro?'))change(slides({...d,pages:undefined}).map(t=>t.slice(0,160)),0,[])}}>Criar pelo roteiro</button>
       </div>
       <div className="mk-row">{pages.map((_,n)=><button key={n} className={'btn sm '+(i===n?'':'ghost')} onClick={()=>choose(n)}>{n+1}</button>)}</div>
       <label className="field">Página {i+1}<textarea rows={3} maxLength={160} value={pages[i]} onChange={e=>{
@@ -108,9 +127,9 @@ export default function Editor({b,d,update,notify,upload}:{b:Brand,d:Draft,updat
       }}/></label>
       <div className="mk-row">
         <button className="btn sm" disabled={pages.length>=10} onClick={()=>change([...pages,''],pages.length)}>Adicionar</button>
-        <button className="btn sm ghost" disabled={pages.length>=10} onClick={()=>change([...pages,pages[i]],pages.length)}>Duplicar página</button>
-        {[-1,1].map(step=><button key={step} className="btn sm ghost" disabled={!pages[i+step]&&pages[i+step]!==''} onClick={()=>{const a=[...pages];a.splice(i+step,0,...a.splice(i,1));change(a,i+step)}}>{step===1?'Avançar':'Recuar'}</button>)}
-        <button className="btn sm ghost" disabled={pages.length===1} onClick={()=>change(pages.filter((_,n)=>n!==i),i-1)}>Excluir página</button>
+        <button className="btn sm ghost" disabled={pages.length>=10} onClick={()=>change([...pages,pages[i]],pages.length,[...styles,styles[i]])}>Duplicar página</button>
+        {[-1,1].map(step=><button key={step} className="btn sm ghost" disabled={!pages[i+step]&&pages[i+step]!==''} onClick={()=>{const a=[...pages];a.splice(i+step,0,...a.splice(i,1));styles.splice(i+step,0,...styles.splice(i,1));change(a,i+step,styles)}}>{step===1?'Avançar':'Recuar'}</button>)}
+        <button className="btn sm ghost" disabled={pages.length===1} onClick={()=>change(pages.filter((_,n)=>n!==i),i-1,styles.filter((_,n)=>n!==i))}>Excluir página</button>
       </div>
     </fieldset>
   </div>
