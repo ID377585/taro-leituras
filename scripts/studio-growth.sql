@@ -1,0 +1,31 @@
+begin;
+do $$
+declare a uuid; b uuid; doc jsonb; report jsonb; token uuid; created integer; r integer;
+begin
+  select id into strict a from public.profiles where active and role='tarologist' and not exists(select 1 from public.studio_workspaces where owner_id=profiles.id) limit 1;
+  select id into strict b from public.profiles where active and role in ('tarologist','admin') and id<>a limit 1;
+  if exists(select 1 from public.studio_workspaces where payload#>>'{brand,autoDrafts}'='true') then raise exception 'Use isolated QA database';end if;
+  doc:='{"brand":{"theme":"area_love","tone":"Direto","autoDrafts":true},"campaigns":[],"assets":[]}';
+  insert into public.studio_workspaces(owner_id,payload) values(a,doc);
+  insert into public.helena_plans(owner_id,enabled,theme,channel) values(a,true,'area_love','instagram') on conflict(owner_id) do update set enabled=true,channel='instagram',timezone='America/Sao_Paulo';
+  created:=public.studio_plan_week();
+  if created<1 or created>7 or public.studio_plan_week()<>0 then raise exception 'planner %',created; end if;
+  select l.token into strict token from public.studio_links l where l.owner_id=a limit 1;
+  if has_function_privilege('authenticated','public.studio_plan_week()','execute') or has_function_privilege('anon','public.studio_growth(integer)','execute') then raise exception 'grants'; end if;
+  set local role anon;
+  perform public.studio_visit(token,'instagram');
+  perform public.studio_visit(token,'facebook');
+  perform public.studio_visit(token,'tiktok');
+  reset role;
+  perform set_config('request.jwt.claim.sub',a::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+  set local role authenticated;
+  report:=public.studio_growth(0);
+  if not exists(select 1 from jsonb_array_elements(report->'rows') j where j->>'piece'=token::text and j->>'hits'='1') then raise exception 'missing visit';end if;
+  perform set_config('request.jwt.claim.sub',b::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',b,'role','authenticated')::text,true);
+  if public.studio_growth(7)::text like '%'||token::text||'%' then raise exception 'leak';end if;
+  reset role;
+end $$;
+select 'PASS planning, deduplication, attribution, access' as result;
+rollback;

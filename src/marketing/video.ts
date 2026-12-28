@@ -3,6 +3,7 @@ import type {Brand,Draft} from './editorial'
 import {renderCover} from './art'
 
 export function slides(d:Draft){
+  if(d.pages?.length)return d.pages.filter(x=>x.trim())
   const parts=d.script.split(/\n\s*\n/).map(x=>x.trim())
   if(parts.length===5&&parts[0]===d.title&&parts[1].startsWith('Hoje eu trouxe a carta ')){
     const exercise=parts[3].startsWith('Leve essa pergunta para uma leitura individual.')?exerciseFor(d):
@@ -18,32 +19,33 @@ export async function video(b:Brand,d:Draft,voice?:File){
     .find(t=>typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported(t))
   if(!mime)throw Error('Navegador sem suporte à gravação.')
   if(voice&&voice.size>15000000)throw Error('A narração deve ter até 15 MB.')
+  if(!slides(d).length||d.pages?.some(p=>!p.trim()))throw Error('Preencha as páginas antes de gravar.')
   const audio=voice?new AudioContext():null
   let stream:MediaStream|undefined
   try{
   if(audio)await audio.resume()
-  const frames=await Promise.all(slides(d).map(async title=>{
+  const frames:HTMLCanvasElement[]=[]
+  for(const title of slides(d)){
     const canvas=document.createElement('canvas')
     await renderCover(canvas,b,{...d,title},true)
-    return canvas
-  }))
+    frames.push(canvas)
+  }
   const screen=document.createElement('canvas')
   screen.width=1080;screen.height=1920
   const ctx=screen.getContext('2d')!
-  let duration=Math.max(16,frames.length*5)
+  const duration=[15,30,60,90].includes(d.duration||0)?d.duration!:30
   stream=screen.captureStream(25)
   let source:AudioBufferSourceNode|undefined
   if(audio&&voice){
     const buffer=await audio.decodeAudioData(await voice.arrayBuffer())
-    if(buffer.duration>29)throw Error('A narração deve durar até 29 segundos.')
-    duration=Math.max(duration,Math.min(29.6,buffer.duration+0.5))
+    if(buffer.duration>duration)throw Error('A narração excede a duração selecionada. Escolha um vídeo mais longo.')
     source=audio.createBufferSource()
     source.buffer=buffer
     const output=audio.createMediaStreamDestination()
-    source.connect(output)
+    const gain=audio.createGain();gain.gain.value=d.volume??1;source.connect(gain);gain.connect(output)
     stream.addTrack(output.stream.getAudioTracks()[0])
   }
-    const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4200000})
+    const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:duration>60?3200000:4200000})
     return await new Promise<File>((resolve,reject)=>{
       const chunks:Blob[]=[]
       let timer=0
@@ -65,13 +67,18 @@ export async function video(b:Brand,d:Draft,voice?:File){
         if(hidden||elapsed>=frames.length){clearInterval(timer);if(rec.state==='recording')rec.stop();return}
         const pad=16*(elapsed%1)
         ctx.drawImage(frames[Math.floor(elapsed)],-pad,-pad*16/9,1080+2*pad,1920+2*pad*16/9)
+        if(d.fade&&elapsed%1>.82&&Math.floor(elapsed)+1<frames.length){
+          ctx.globalAlpha=(elapsed%1-.82)/.18
+          ctx.drawImage(frames[Math.floor(elapsed)+1],0,0)
+          ctx.globalAlpha=1
+        }
       },40)
     })
   }finally{stream?.getTracks().forEach(t=>t.stop());await audio?.close()}
 }
 
 // Check the exported bytes on the device that recorded them, before sharing.
-export async function inspectMovie(file:File,narrated:boolean){
+export async function inspectMovie(file:File,narrated:boolean,expected?:number){
   const el=document.createElement('video')
   el.muted=true
   el.playsInline=true
@@ -84,10 +91,10 @@ export async function inspectMovie(file:File,narrated:boolean){
       el.onerror=()=>{clearTimeout(timeout);reject(Error('Não foi possível reproduzir neste dispositivo.'))}
       el.src=url
     })
-    if(el.videoWidth!==1080||el.videoHeight!==1920)throw Error('Confira a resolução antes de publicar.')
-    const details=['1080 × 1920',file.type==='video/mp4'?'MP4':'WebM']
+    if(el.videoWidth<1||el.videoHeight<=el.videoWidth||(expected&&(el.videoWidth!==1080||el.videoHeight!==1920)))throw Error('Confira a resolução antes de publicar.')
+    const details=[el.videoWidth+' × '+el.videoHeight,file.type==='video/mp4'?'MP4':'WebM']
     if(Number.isFinite(el.duration)){
-      if(el.duration<15||el.duration>30)throw Error('O arquivo está fora da faixa de 15 a 30 segundos.')
+      if(expected?Math.abs(el.duration-expected)>1.5:(el.duration<1||el.duration>92))throw Error('Confira a duração do arquivo antes de publicar.')
       details.push(el.duration.toFixed(1).replace('.',',')+' s')
     }else details.push('duração não confirmada')
     if(narrated){

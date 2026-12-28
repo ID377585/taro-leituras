@@ -1,6 +1,6 @@
 import qrCode from '../vendor/pix/qrcode.mjs'
 import {supabase} from '../lib/supabase'
-import {tracked} from './editorial'
+import {tracked,contentKey} from './editorial'
 async function picture(id?:string){
   if(!id)return
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Arquivo inválido')
@@ -14,28 +14,49 @@ async function picture(id?:string){
 import type {Brand,Draft} from './editorial'
 
 export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,vertical:boolean){
+  const style=d.design||{}
+  const wide=style.format==='horizontal'&&!vertical
+  vertical=vertical||style.format==='story'
+  b={...b,color:style.color||b.color,font:style.font||b.font,accent:style.accent||b.accent}
   const [logo,photo,wall,custom]=await Promise.all([b.logo,b.portrait,b.background,b.cardArt?.[d.slug]].map(picture))
   const image=custom||new Image()
   if(!custom){image.src='/cards/'+encodeURIComponent(d.slug)+'.webp';await image.decode()}
   const font=['Arial','Verdana','Georgia','Times New Roman'].includes(b.font||'')?b.font:'Georgia'
   const accent=b.accent||'#ffe6b5'
   canvas.width=1080
-  const h=canvas.height=vertical?1920:1350
+  const h=vertical?1920:1350
+  canvas.height=vertical?1920:style.format==='square'?1080:wide?608:1350
+  if(wide)canvas.width=1920
   const ctx=canvas.getContext('2d')!
+  const ratio=canvas.height/h
+  const origin=(canvas.width-1080)/2
+  ctx.translate(origin,0)
+  ctx.scale(1,ratio)
   const bg=ctx.createRadialGradient(540,420,100,540,500,1400)
   bg.addColorStop(0,b.color)
   bg.addColorStop(1,'#100e20')
   ctx.fillStyle=bg
-  ctx.fillRect(0,0,1080,h)
+  ctx.fillRect(-origin,0,canvas.width,h)
   if(wall){
-    const scale=Math.max(1080/wall.width,h/wall.height)
+    const scale=Math.max(canvas.width/wall.width,h/wall.height)
     ctx.drawImage(wall,(1080-wall.width*scale)/2,(h-wall.height*scale)/2,wall.width*scale,wall.height*scale)
   }
   ctx.fillStyle='rgba(10,7,24,.34)'
-  ctx.fillRect(0,0,1080,h)
+  ctx.fillRect(-origin,0,canvas.width,h)
+  if(style.layout==='orbit'){
+    ctx.save();ctx.strokeStyle=accent;ctx.globalAlpha=.4
+    for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(540,h*.39,338+i*42,0,Math.PI*2);ctx.stroke()}
+    for(let i=0;i<38;i++){ctx.fillStyle=accent;ctx.fillRect((i*373)%998+40,(i*217)%(h-120)+60,4,4)}
+    ctx.restore()
+  }
+  if(style.layout==='arch'){
+    ctx.fillStyle=accent+'33';ctx.beginPath();ctx.arc(540,h*.36,331,Math.PI,2*Math.PI);ctx.lineTo(871,h*.66);ctx.lineTo(209,h*.66);ctx.fill()
+  }
+  if(style.layout==='split'){ctx.fillStyle=accent+'35';ctx.fillRect(-origin,0,canvas.width*.45,h)}
+  if(style.layout==='minimal'){ctx.fillStyle=accent;ctx.fillRect(340,h*.65,400,3)}
   ctx.strokeStyle=accent
   ctx.lineWidth=2
-  if(b.frame!==false)ctx.strokeRect(42,42,996,h-84)
+  if(b.frame!==false)ctx.strokeRect(42-origin,42,canvas.width-84,h-84)
   ctx.textAlign='center'
   ctx.fillStyle=accent
   ctx.font='32px '+font
@@ -45,12 +66,26 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
   const centered=!!logo&&b.position==='center'
   const height=(vertical?840:615)-(centered?110:0)
   const width=Math.min(620,height*image.width/image.height)
-  ctx.save()
+  function transform(layer:'text'|'card',cx:number,cy:number){
+    const t=style[layer]
+    ctx.save()
+    ctx.translate(cx+(t?.x||0)*canvas.width,cy+(t?.y||0)*h)
+    ctx.globalAlpha=t?.opacity??1
+    ctx.rotate((t?.angle||0)*Math.PI/180)
+    const z=t?.scale??1
+    ctx.scale(z,z)
+    ctx.translate(-cx,-cy)
+  }
+  function drawCard(){
+  transform('card',540,y+(centered?175:65)+height/2)
   ctx.shadowBlur=45
   ctx.shadowColor='#100e20'
   ctx.drawImage(image,540-width/2,y+(centered?175:65),width,height)
   ctx.restore()
-  ctx.fillStyle='#fff9ee'
+  }
+  if(!style.front)drawCard()
+  transform('text',540,y+(vertical?840:615)+242)
+  ctx.fillStyle=style.ink||'#fff9ee'
   let lines:string[]=[]
   for(let size=72;size>=24;size-=2){
     ctx.font=size+'px '+font
@@ -63,6 +98,8 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
     if(lines.length<=4) break
   }
   lines.forEach((line,i)=>ctx.fillText(line,540,y+(vertical?840:615)+242+(i-(lines.length-1)/2)*83,875))
+  ctx.restore()
+  if(style.front)drawCard()
   ctx.fillStyle=accent
   ctx.font='30px '+font
   const footer=h-(vertical?220:112)
@@ -75,14 +112,17 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
     ctx.drawImage(photo,(photo.width-size)/2,(photo.height-size)/2,size,size,77,footer-65,130,130);ctx.restore()
   }
   if(b.watermark){ctx.save();ctx.globalAlpha=.65;ctx.translate(95,h/2);ctx.rotate(-Math.PI/2);ctx.fillText(b.watermark,0,0,570);ctx.restore()}
-  const url=tracked(b.url,d.network,d.slug,d.when.slice(0,10))
+  const url=tracked(b.url,d.network,contentKey(d),d.when.slice(0,10))
   if(b.qr&&url){
+    ctx.save()
+    ctx.scale(1,1/ratio)
     const qr=qrCode(0,'M');qr.addData(url);qr.make()
     const n=qr.getModuleCount(), pixel=Math.floor(190/(n+8))
     if(pixel<1)throw Error('Link longo demais')
-    const side=(n+8)*pixel,x=925-Math.floor(side/2),top=h-side-55
+    const side=(n+8)*pixel,x=925-Math.floor(side/2),top=canvas.height-side-33
     ctx.fillStyle='white';ctx.fillRect(x,top,side,side);ctx.fillStyle='black'
     for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))ctx.fillRect(x+(c+4)*pixel,top+(r+4)*pixel,pixel,pixel)
+    ctx.restore()
   }
 }
 export function jpeg(canvas:HTMLCanvasElement){

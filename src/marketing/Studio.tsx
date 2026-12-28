@@ -1,3 +1,8 @@
+import {lazy,Suspense} from 'react'
+import Recorder from './Recorder'
+import {prepare,tones,personalize,audit} from './strategy'
+import {contentKey} from './editorial'
+const Editor=lazy(()=>import('./Editor'))
 import {Collection,Identity,Versions,download} from './Collections'
 import {useWorkspace,assetFile,uid,type Campaign,type Asset} from './workspace'
 import {editorialSuggestion,windowDays,retime,replan} from './editorial'
@@ -70,7 +75,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   useEffect(()=>{if(start<today||start===shift(lastDay.current,1))setStart(tomorrow);lastDay.current=today},[today])
   useEffect(()=>{setVoice(undefined)},[d?.id,d?.slug,d?.script,d?.title])
   const appearance=JSON.stringify({...b,theme:undefined,hour:undefined,goal:undefined,price:undefined})
-  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,appearance])
+  useEffect(()=>{generation.current++;setMovie(undefined);approveVideo(false)},[voice,d?.id,d?.slug,d?.script,d?.title,d?.when,d?.design,d?.pages,d?.duration,d?.fade,d?.volume,appearance])
   useEffect(()=>{undoStack([]);redoStack([]);propose(null);setSpeed(0)},[d?.id])
   const stats=summary(posts,now)
   const card=cards.find(c=>c.slug===d?.slug)
@@ -79,6 +84,8 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   }
   function update(patch:Partial<Draft>,remember=true){
     if(!current||!d)return
+    if(patch.title!==undefined&&d.pages&&!patch.pages)patch={...patch,pages:[patch.title,...d.pages.slice(1)]}
+    if(patch.pages?.length)patch={...patch,title:patch.pages[0]}
     if(remember){undoStack([...past.slice(-49),d]);redoStack([])}
     replaceItems(current.items.map(v=>v.id===d.id?{...v,approved:false,...patch}:v))
   }
@@ -127,14 +134,14 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     if(!sample||!canvas.current||!['Planner','Minha marca'].includes(tab))return
     let live=true
     const off=document.createElement('canvas')
-    const renderTimer=setTimeout(()=>renderCover(off,b,sample,sample.network==='tiktok').then(()=>{
+    const renderTimer=setTimeout(()=>renderCover(off,b,sample,sample.design?.format?sample.design.format==='story':sample.network==='tiktok').then(()=>{
       if(!live||!canvas.current)return
       const target=canvas.current
       target.width=off.width;target.height=off.height
       target.getContext('2d')!.drawImage(off,0,0);setReady(true)
     }).catch(()=>{if(live)setMsg('Arte indisponível. Verifique a imagem da carta.')}),180)
     return ()=>{live=false;clearTimeout(renderTimer)}
-  },[d?.slug,d?.title,d?.network,d?.when,appearance,tab,cards,tomorrow])
+  },[d?.slug,d?.title,d?.network,d?.when,d?.design,appearance,tab,cards,tomorrow])
   useEffect(()=>{
     if(!speed)return
     const t=setInterval(()=>{const el=prompter.current
@@ -169,7 +176,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     if(!caption||warning(caption+'\n\n'+b.name)){
       propose(null);setMsg('Confira a carta e o texto antes de gerar a sugestão.');return
     }
-    propose({draft:d,caption,source:'Sugestão editorial local'})
+    propose({draft:d,caption:personalize(caption,b),source:'Sugestão editorial local'})
     changeVariant(v=>v+1)
     setMsg(reason)
   }
@@ -183,7 +190,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         return
       }
       if(!data?.caption||warning(data.caption+'\n\n'+b.name))throw Error()
-      propose({draft:d,caption:data.caption,source:'Sugestão da IA'})
+      propose({draft:d,caption:personalize(data.caption,b),source:'Sugestão da IA'})
       setMsg('')
     }catch{suggestLocal('A IA não retornou uma legenda válida. Veja a alternativa local.')}
     finally{setGenerating('')}
@@ -212,7 +219,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
     const version=generation.current
     try{const file=await video(b,d,voice);if(generation.current!==version)return
       approveVideo(false);setCheck('Verificando neste dispositivo…');setMovie(file)
-      const message=await inspectMovie(file,!!voice)
+      const message=await inspectMovie(file,!!voice,d.duration||30)
       if(generation.current===version){approveVideo(true);setCheck(message);setMsg('Vídeo gerado. Revise antes de compartilhar.')}}
     catch(e){setCheck('Vídeo não validado.');setMsg(e instanceof Error?e.message:'Não foi possível exportar o vídeo.')}
     finally{setGenerating('')}
@@ -222,9 +229,9 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
   function generate(useWeek=false){
     const scheduled=useWeek&&routine
     const config=scheduled?{...b,theme:scheduled.theme,hour:scheduled.hour}:b
-    const next=plan(config,cards,useWeek?tomorrow:start,useWeek?7:count,posts,scheduled?scheduled.net:net,offset)
+    const input=plan(config,cards,useWeek?tomorrow:start,useWeek?7:count,posts,scheduled?scheduled.net:net,offset)
       .filter(x=>Date.parse(x.when)>Date.now()&&(!useWeek||available.includes(x.when.slice(0,10))))
-      .map(x=>({...x,id:uid()}))
+    const next=prepare(input,cards,config,pastDrafts,posts,uid)
     if(!next.length){setMsg('Nenhum horário futuro livre. Confira data, hora e fila.');return}
     const c={id:uid(),name:campaignName.trim()||themes[config.theme]+' · '+next[0].when.slice(0,10),theme:config.theme,items:next}
     change(s=>({...s,campaigns:[c,...s.campaigns]}))
@@ -239,8 +246,10 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       else download(file,d.slug+'-'+d.network+'.jpg')
     }catch{setMsg('Não foi possível preparar a imagem.')}
   }
-  const tip=d&&warning(d.caption+' '+d.title)
-  const url=d&&tracked(b.url,d.network,d.slug,d.when.slice(0,10))
+  const pastDrafts=w.campaigns.filter(c=>!c.trash).flatMap(c=>c.items.filter(x=>!x.trash))
+  const issues=d?audit(d,pastDrafts,posts,slots):[]
+  const tip=d&&(warning(d.caption)||warning(d.title)||d.pages?.map(warning).find(Boolean))
+  const url=d&&tracked(b.url,d.network,contentKey(d),d.when.slice(0,10))
   const blocked=!!tip||!d?.title.trim()||!d?.caption.trim()||Date.parse(d?.when)<=+now
   if(!cloud.loaded)return <section className="card">Abrindo o estúdio…</section>
   return <section className="card stack studio">
@@ -258,7 +267,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <p>{stats.gaps.length?'Dias sem agendamento futuro nesta semana móvel: '+stats.gaps.map(k=>k.slice(8)+'/'+k.slice(5,7)).join(', ')+'.':'Há conteúdo agendado para os próximos sete dias.'} {slots!==null&&(slots?slots+' horários marcados como reserváveis nos próximos 7 dias. Confira a agenda antes de divulgar.':'Sem horários reserváveis nos próximos 7 dias. Prefira conteúdos educativos.')}</p>
       <small>Inclui horários importados. Confira a programação no Metricool. Rascunhos não contam como agendamentos.</small>
     </div>
-    <div className="mk-row mk-tabs">{['Planner','Campanhas','Rascunhos','Biblioteca','Calendário','Minha marca','Versões','Lixeira','Plano de crescimento','Resultados','Aprender','Histórico','Contas'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
+    <div className="mk-row mk-tabs">{['Planner','Editor visual','Gravação','Helena','Campanhas','Rascunhos','Biblioteca','Calendário','Minha marca','Versões','Lixeira','Plano de crescimento','Resultados','Aprender','Histórico','Contas'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghost')} aria-pressed={tab===t} onClick={()=>{setTab(t);setSpeed(0);setMsg('')}}>{t}</button>)}</div>
     {msg&&<p className="mk-note" role="status">{msg}</p>}
     <div hidden={tab!=='Contas'}>{accounts}</div>
     {tab==='Calendário'&&calendar((cid,id,date)=>{
@@ -274,6 +283,30 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       change(s=>({...s,campaigns:s.campaigns.map(c=>c.id===cid?{...c,items:c.items.map(x=>x.id===id?retime(x,when):x)}:c)}))
       setMsg('Data do rascunho alterada. A fila de agendamentos não mudou.')
     })}
+    {['Editor visual','Gravação'].includes(tab)&&<>
+      {!d?<button className="btn gold" onClick={()=>setTab('Planner')}>Crie uma campanha no Planner para começar</button>:<>
+      <div className="mk-row"><button className="btn ghost sm" onClick={()=>setTab('Planner')}>← Voltar ao rascunho</button>
+        <strong>{current?.name} · {d.title}</strong>
+        <button className="btn sm ghost" disabled={!past.length} onClick={()=>{redoStack([d,...future]);update(past[past.length-1],false);undoStack(past.slice(0,-1))}}>Desfazer</button>
+      </div>
+      {tab==='Editor visual'?<Suspense fallback={<p>Abrindo editor…</p>}><Editor key={d.id} b={b} d={d} update={update} notify={setMsg} upload={upload}/></Suspense>:
+        <Recorder script={d.script} narrate={setVoice} upload={upload} notify={setMsg}/>}
+      </>}
+    </>}
+    {tab==='Helena'&&<>
+      <div className="mk-fields">
+        <label className="field">Personalidade<select value={b.tone||''} onChange={e=>setBrand({...b,tone:e.target.value})}><option value="">Natural</option>{tones.map(t=><option key={t}>{t}</option>)}</select></label>
+        <label className="field">Saudação ao público<input placeholder="Ex.: Para quem está recomeçando" value={b.audience||''} maxLength={80} onChange={e=>setBrand({...b,audience:e.target.value})}/></label>
+        <label className="field">Evitar repetir cartas<select value={b.cooldown??7} onChange={e=>setBrand({...b,cooldown:+e.target.value})}>{[1,7,14,30].map(n=><option key={n} value={n}>{n} dia(s)</option>)}</select></label>
+      </div>
+      <div className="mk-panel stack"><strong>Planejamento automático</strong>
+        <label><input type="checkbox" checked={!!b.autoDrafts} onChange={e=>setBrand({...b,autoDrafts:e.target.checked})}/> Preencher dias livres com rascunhos educativos</label>
+        <small>{rolling?'Rotina semanal ativa.':'Ative também o planejamento semanal no Planner.'} A cada hora, o servidor confere os próximos sete dias. Nada é enviado às redes. Dias com uma peça arquivada ou na lixeira também ficam reservados.</small>
+        <small>Planejamento, personalidade, recomendações e revisão usam regras editoriais. A opção de legenda com IA depende da configuração do perfil.</small>
+        <button className="btn gold" disabled={!cards.length} onClick={()=>generate()}>Criar campanha · {themes[b.theme]} · {count} dia(s)</button>
+      </div>
+      <Results w={w} compact/>
+    </>}
     {tab==='Histórico'&&history}
     {['Campanhas','Rascunhos','Biblioteca','Lixeira'].includes(tab)&&<>
       {tab==='Biblioteca'&&d&&<small>Rascunho selecionado · {d.title}</small>}
@@ -294,7 +327,8 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
       <label className="field">Valor por consulta (R$)<input type="number" min="0" value={b.price} onChange={e=>setBrand({...b,price:Math.max(0,+e.target.value)})}/></label>
       <p>{b.goal&&b.price?Math.ceil(b.goal/b.price)+' consultas pagas por mês, cerca de '+Math.ceil(b.goal/b.price/4.33)+' por semana. Simulação antes de custos.':'Preencha os dois valores para simular a meta.'}</p>
     </div>}
-    {tab==='Resultados'&&<Results/>}
+    {tab==='Plano de crescimento'&&<Results w={w} compact/>}
+    {tab==='Resultados'&&<Results w={w}/>}
     {tab==='Aprender'&&<Academy/>}
     {tab==='Planner'&&<>
       <details className="mk-create" open={!current||undefined}>
@@ -329,6 +363,7 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
             replaceItems(replan(current.items,posts,now,batch||tomorrow,all));setMsg('Datas atualizadas. Confira os horários antes de agendar.')
           }}}>{all?'Mover todos':'Mover vencidos'}</button>)}</div>}
       </div>}
+      {d&&<div className="mk-advice"><div className="kicker">Revisão da Helena · {issues.length} pontos</div>{issues.map(x=><p key={x}>{x}</p>)}{!issues.length&&<small>Sem alertas automáticos. Confira a prévia e o destino.</small>}</div>}
       {d&&<div className="mk-grid">
         <div className="mk-list">{drafts.map((p,i)=><button key={p.id} aria-pressed={idx===i} onClick={()=>{select(p.id!);setSpeed(0);setMsg('');if(prompter.current)prompter.current.scrollTop=0}}>
           <small>{p.when.slice(8,10)}/{p.when.slice(5,7)} · {p.network} · {p.goal} {Date.parse(p.when)<=+now?'· Vencido':p.approved?'· Aprovado':''}</small>{p.title}</button>)}</div>
@@ -362,12 +397,17 @@ export default function Studio({cloud,owner,name,posts,onReview,calendar,history
         </div>
         <div className="stack">
           <canvas ref={canvas} aria-label="Prévia da capa" style={{visibility:ready?'visible':'hidden'}}/>
+          <button className="btn sm" onClick={()=>setTab('Editor visual')}>Editar arte e carrossel</button>
+          <button className="btn ghost sm" onClick={()=>setTab('Gravação')}>Gravar com teleprompter</button>
           <button className="btn ghost sm" disabled={!ready} onClick={()=>cover(false)}>Baixar JPG</button>
           <button className="btn ghost sm" disabled={!ready} onClick={()=>cover(false,true)}>Guardar JPG na biblioteca</button>
           {media&&<div className="stack"><small>{media.name}</small><button className="btn sm" disabled={blocked&&!media.type.startsWith('audio')} onClick={()=>useAsset(media)}>{media.type.startsWith('audio')?'Usar narração':'Revisar arquivo'}</button><button className="btn sm ghost" onClick={()=>update({media:''})}>Desvincular</button></div>}
-          <details><summary>Vídeo vertical · até 30 s</summary>
+          <details><summary>Estúdio de vídeo · vertical</summary>
+            <label className="field">Duração do vídeo<select value={d.duration||30} disabled={!!generating} onChange={e=>update({duration:+e.target.value})}>{[15,30,60,90].map(n=><option key={n} value={n}>{n} s</option>)}</select></label>
+            <label><input type="checkbox" checked={!!d.fade} onChange={e=>update({fade:e.target.checked})}/> Transição suave</label>
+            <label className="field">Volume da voz<input type="range" min="0" max="1" step=".05" value={d.volume??1} onChange={e=>update({volume:+e.target.value})}/></label>
             <ol>{slides(d).map(x=><li key={x}>{x}</li>)}</ol>
-            <small>A voz sintética usa o texto dos quadros acima. Evite informações pessoais.</small>
+            <small>A voz sintética de até 29 segundos usa o texto dos quadros acima. Evite informações pessoais.</small>
             <button className="btn ghost sm" type="button" disabled={!ready||!!generating||!!warning(d.script)} onClick={narrate}>Gerar voz em português</button>
             <label className="field">Ou anexar sua narração
               <input key={idx+d.slug+d.script+d.title} disabled={!!generating} type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>

@@ -8,11 +8,14 @@ export type Card = Pick<CardRow,'slug'|'name'|'area_love'|'area_career'|'area_sp
 export const networks = ['instagram','facebook','tiktok']
 export const goals = ['Atrair','Conversar','Ensinar','Agendar']
 export type Brand = {
+  tone?:string, audience?:string, cooldown?:number, autoDrafts?:boolean,
   logo?:string, portrait?:string, background?:string, accent?:string, font?:string, slogan?:string,
   position?:'left'|'center'|'right', watermark?:string, whatsapp?:string, qr?:boolean, frame?:boolean,
   specialty?:string, cardArt?:Record<string,string>,
   name:string, url:string, service:string, color:string, hour:string, goal:number, price:number, theme:Theme}
-export type Draft = {id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
+export type Layer={x:number,y:number,scale:number,angle:number,opacity:number}
+export type Design={color?:string,accent?:string,font?:string,layout?:string,format?:string,card?:Layer,text?:Layer,front?:boolean,ink?:string}
+export type Draft = {design?:Design, pages?:string[], duration?:number, fade?:boolean, volume?:number,id?:string, theme?:Theme, trash?:boolean, favorite?:boolean, approved?:boolean, media?:string, when:string,network:string,slug:string,goal:string,title:string,caption:string,script:string}
 export const questions:Record<Theme,string[]> = {
   area_love:[
     'A mensagem não veio. O que você sabe e o que está imaginando?',
@@ -56,6 +59,9 @@ export function shift(key:string, n:number){
   const d=new Date(key+'T12:00')
   d.setDate(d.getDate()+n)
   return day(d)
+}
+export function contentKey(d:Draft){
+  return d.id&&/^[a-f0-9-]{36}$/.test(d.id)?'p-'+d.id:d.slug
 }
 export function tracked(raw:string,network:string,slug:string,date:string){
   try {
@@ -133,8 +139,8 @@ export function retime(d:Draft,when:string){
   const caption=d.caption.replace(/https:\/\/[^\s]+/g,raw=>{
     try {
       const link=new URL(raw)
-      if(link.searchParams.get('utm_content')!==d.slug+'-'+old || link.searchParams.get('utm_medium')!=='organic_social')return raw
-      return tracked(raw,d.network,d.slug,date)
+      if(link.searchParams.get('utm_content')!==contentKey(d)+'-'+old && link.searchParams.get('utm_content')!==d.slug+'-'+old || link.searchParams.get('utm_medium')!=='organic_social')return raw
+      return tracked(raw,d.network,contentKey(d),date)
     }catch{return raw}
   })
   return {...d,when,caption,approved:false}
