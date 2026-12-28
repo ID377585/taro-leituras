@@ -19,3 +19,36 @@
 .channel-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
 .channel-list>div{border:1px solid #ae905e66;padding:16px;border-radius:14px;overflow-wrap:anywhere;line-height:1.7}
 .channel-list small{opacity:.82}
+.studio .mk-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.studio .mk-top h2{font:clamp(25px,3vw,36px) Georgia;margin:6px 0 0;color:#372640}
+.studio .mk-top small,.mk-shelf small{color:#665776}
+.mk-tabs{padding-block:12px;border-block:1px solid #ede7f2}
+.studio .mk-tabs .ghost{border-color:transparent}
+.studio .mk-tabs .btn:hover,.mk-shelf article:hover{border-color:#b69b67}
+.mk-panel,.mk-create,.mk-shelf article{padding:16px;border:1px solid #e8deed;border-radius:14px;min-width:0;background:#fffeff}
+.mk-create[open] summary{margin-bottom:18px}
+.mk-create[open] .mk-row{margin-top:12px}
+.mk-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr));gap:14px}
+.mk-shelf article{display:flex;flex-direction:column;gap:12px;border-top:3px solid #c3a672}
+.mk-shelf h3{margin:0}
+.mk-shelf .mk-row{margin-top:auto}
+.mk-view{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.mk-view img,.mk-view video,.mk-view audio{max-width:100%;max-height:360px}
+.studio .mk-row>input,.studio .mk-row>select{width:auto;max-width:100%;border:1px solid #d3c6de;padding:9px;background:white;color:#392b44}
+.studio .mk-row .field{min-width:0;max-width:100%}
+.studio input[type=checkbox]{width:auto}
+.studio input[type=color]{height:44px;padding:3px}
+.mk-note{background:#f6f2fb;padding:12px;border-left:3px solid #634675}
+.studio .mk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1.1fr)}
+.studio .stack,.studio .cal-shell,.studio .cal-shell>*{min-width:0}
+.studio .btn{white-space:normal;max-width:100%}
+@media(max-width:850px){
+  .studio .mk-grid,.studio .cal-shell{grid-template-columns:minmax(0,1fr)}
+  .studio .mk-tabs{flex-wrap:nowrap;overflow-x:auto}
+  .studio .mk-tabs .btn{flex:none}
+  .studio .cal-head{flex-wrap:wrap}
+  .studio .mk-row input,.studio .mk-row select{font-size:16px}
+  .studio .mk-stats strong{font-size:25px}
+  .studio .mk-advice{font-size:14px;padding:12px}
+  .studio .mk-stats{font-size:12px}
+}

@@ -1,9 +1,24 @@
+import qrCode from '../vendor/pix/qrcode.mjs'
+import {supabase} from '../lib/supabase'
+import {tracked} from './editorial'
+async function picture(id?:string){
+  if(!id)return
+  if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Arquivo inválido')
+  const owner=(await supabase.auth.getSession()).data.session?.user.id
+  if(!owner)throw Error('Perfil desconectado')
+  const {data,error}=await supabase.storage.from('studio-assets').download(owner+'/'+id)
+  if(error||!data)throw Error('Imagem privada indisponível')
+  const url=URL.createObjectURL(data)
+  try{const im=new Image();im.src=url;await im.decode();return im}finally{URL.revokeObjectURL(url)}
+}
 import type {Brand,Draft} from './editorial'
 
 export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,vertical:boolean){
-  const image=new Image()
-  image.src='/cards/'+encodeURIComponent(d.slug)+'.webp'
-  await image.decode()
+  const [logo,photo,wall,custom]=await Promise.all([b.logo,b.portrait,b.background,b.cardArt?.[d.slug]].map(picture))
+  const image=custom||new Image()
+  if(!custom){image.src='/cards/'+encodeURIComponent(d.slug)+'.webp';await image.decode()}
+  const font=['Arial','Verdana','Georgia','Times New Roman'].includes(b.font||'')?b.font:'Georgia'
+  const accent=b.accent||'#ffe6b5'
   canvas.width=1080
   const h=canvas.height=vertical?1920:1350
   const ctx=canvas.getContext('2d')!
@@ -12,25 +27,33 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
   bg.addColorStop(1,'#100e20')
   ctx.fillStyle=bg
   ctx.fillRect(0,0,1080,h)
-  ctx.strokeStyle='#e7ca87'
+  if(wall){
+    const scale=Math.max(1080/wall.width,h/wall.height)
+    ctx.drawImage(wall,(1080-wall.width*scale)/2,(h-wall.height*scale)/2,wall.width*scale,wall.height*scale)
+  }
+  ctx.fillStyle='rgba(10,7,24,.34)'
+  ctx.fillRect(0,0,1080,h)
+  ctx.strokeStyle=accent
   ctx.lineWidth=2
-  ctx.strokeRect(42,42,996,h-84)
+  if(b.frame!==false)ctx.strokeRect(42,42,996,h-84)
   ctx.textAlign='center'
-  ctx.fillStyle='#ffe6b5'
-  ctx.font='32px Georgia'
+  ctx.fillStyle=accent
+  ctx.font='32px '+font
   const y=vertical?205:125
-  ctx.fillText('✦     '+b.name.toUpperCase()+'     ✦',540,y,870)
-  const height=vertical?840:615
+  ctx.fillText('✦     '+b.name.toUpperCase()+'     ✦',540,y,640)
+  if(logo){const scale=Math.min(120/logo.width,100/logo.height);ctx.drawImage(logo,(b.position==='right'?940:b.position==='center'?540:140)-logo.width*scale/2,(b.position==='center'?y+106:y-16)-logo.height*scale/2,logo.width*scale,logo.height*scale)}
+  const centered=!!logo&&b.position==='center'
+  const height=(vertical?840:615)-(centered?110:0)
   const width=Math.min(620,height*image.width/image.height)
   ctx.save()
   ctx.shadowBlur=45
   ctx.shadowColor='#100e20'
-  ctx.drawImage(image,540-width/2,y+65,width,height)
+  ctx.drawImage(image,540-width/2,y+(centered?175:65),width,height)
   ctx.restore()
   ctx.fillStyle='#fff9ee'
   let lines:string[]=[]
   for(let size=72;size>=24;size-=2){
-    ctx.font=size+'px Georgia'
+    ctx.font=size+'px '+font
     lines=['']
     for(const word of d.title.split(/\s+/)){
       const i=lines.length-1, next=(lines[i]+' '+word).trim()
@@ -39,10 +62,28 @@ export async function renderCover(canvas:HTMLCanvasElement,b:Brand,d:Draft,verti
     }
     if(lines.length<=4) break
   }
-  lines.forEach((line,i)=>ctx.fillText(line,540,y+height+260+(i-(lines.length-1)/2)*83,875))
-  ctx.fillStyle='#ffe6b5'
-  ctx.font='30px Georgia'
-  ctx.fillText(b.service,540,h-(vertical?225:105),880)
+  lines.forEach((line,i)=>ctx.fillText(line,540,y+(vertical?840:615)+242+(i-(lines.length-1)/2)*83,875))
+  ctx.fillStyle=accent
+  ctx.font='30px '+font
+  const footer=h-(vertical?220:112)
+  ctx.fillText(b.service,540,footer,580)
+  ctx.font='24px '+font
+  ctx.fillText([b.slogan,b.specialty,b.whatsapp].filter(Boolean).join(' · '),540,footer+40,580)
+  if(photo){
+    ctx.save();ctx.beginPath();ctx.arc(142,footer,65,0,Math.PI*2);ctx.clip()
+    const size=Math.min(photo.width,photo.height)
+    ctx.drawImage(photo,(photo.width-size)/2,(photo.height-size)/2,size,size,77,footer-65,130,130);ctx.restore()
+  }
+  if(b.watermark){ctx.save();ctx.globalAlpha=.65;ctx.translate(95,h/2);ctx.rotate(-Math.PI/2);ctx.fillText(b.watermark,0,0,570);ctx.restore()}
+  const url=tracked(b.url,d.network,d.slug,d.when.slice(0,10))
+  if(b.qr&&url){
+    const qr=qrCode(0,'M');qr.addData(url);qr.make()
+    const n=qr.getModuleCount(), pixel=Math.floor(190/(n+8))
+    if(pixel<1)throw Error('Link longo demais')
+    const side=(n+8)*pixel,x=925-Math.floor(side/2),top=h-side-55
+    ctx.fillStyle='white';ctx.fillRect(x,top,side,side);ctx.fillStyle='black'
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))ctx.fillRect(x+(c+4)*pixel,top+(r+4)*pixel,pixel,pixel)
+  }
 }
 export function jpeg(canvas:HTMLCanvasElement){
   return new Promise<File>((resolve,reject)=>canvas.toBlob(blob=>blob?

@@ -212,3 +212,31 @@ export async function createVirtualBackgroundStream(
     },
   }
 }
+
+// Reuse the local video model. Keep the original photo intact.
+export async function portraitCutout(photo:File):Promise<File>{
+  const Model=await loadSelfieSegmentation()
+  const segmentation=new Model({locateFile:file=>'/mediapipe/selfie_segmentation/'+file})
+  const image=new Image()
+  image.src=URL.createObjectURL(photo)
+  try{
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    const scale=Math.min(1,1024/Math.max(image.width,image.height))
+    canvas.width=Math.max(1,Math.round(image.width*scale))
+    canvas.height=Math.max(1,Math.round(image.height*scale))
+    const ctx=canvas.getContext('2d')!
+    segmentation.setOptions({modelSelection:0,selfieMode:false})
+    let ready=false
+    segmentation.onResults(({segmentationMask})=>{
+      ctx.drawImage(segmentationMask,0,0,canvas.width,canvas.height)
+      ctx.globalCompositeOperation='source-in'
+      ctx.drawImage(image,0,0,canvas.width,canvas.height)
+      ready=true
+    })
+    await segmentation.send({image})
+    if(!ready)throw Error('Recorte indisponível')
+    return await new Promise<File>((resolve,reject)=>canvas.toBlob(blob=>blob?
+      resolve(new File([blob],'retrato-sem-fundo.png',{type:'image/png'})):reject(Error('Imagem inválida')),'image/png'))
+  }finally{URL.revokeObjectURL(image.src);await segmentation.close()}
+}

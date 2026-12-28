@@ -1,3 +1,5 @@
+import {useWorkspace,uid} from '../marketing/workspace'
+import {shift,day} from '../marketing/editorial'
 import Channels from '../marketing/Channels'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase, SUPABASE_URL } from '../lib/supabase'
@@ -38,6 +40,7 @@ export default function SchedulePage() {
 }
 function Workspace({owner}:{owner:string}) {
   const { session, profile } = useAuth()
+  const cloud=useWorkspace(owner,profile?.full_name||'')
   const isAdmin = profile?.role === 'admin'
   const [posts, setPosts] = useState<ScheduledPost[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -157,7 +160,10 @@ function Workspace({owner}:{owner:string}) {
   const toggleNet = (id: string) =>
     setNets(prev => (prev.includes(id) ? prev.filter(n => n !== id) : [...prev, id]))
 
+  const reviewOnly=nets.includes('tiktok')||file?.type==='video/webm'
   const closeForm = () => {
+    if(busy)return
+    setFile(null)
     setShowForm(false)
     setEditingPost(null)
     setMsg('')
@@ -191,10 +197,25 @@ function Workspace({owner}:{owner:string}) {
     setShowForm(true)
   }
 
+  const saveDraft=async()=>{
+    if(busy||!cloud.loaded||(!caption.trim()&&!title.trim()))return
+    setBusy(true)
+    try{
+      const asset=file?{id:uid(),type:file.type,name:file.name,size:file.size}:undefined
+      if(file&&asset){
+        const {error}=await supabase.storage.from('studio-assets').upload(owner+'/'+asset.id,file,{contentType:file.type})
+        if(error)throw Error('Não foi possível salvar o arquivo privado. Verifique formato e tamanho.')
+      }
+      const {theme,hour}=cloud.w.brand
+      const items=(nets.length?nets:['instagram']).map(network=>({id:uid(),network,title:title||'Sem título',caption,theme,when:when||shift(day(new Date()),1)+'T'+(hour||'12:00'),goal:'Atrair',slug:'a-lua',script:caption,media:asset?.id}))
+      cloud.change(w=>({...w,assets:asset?[asset,...w.assets]:w.assets,campaigns:[{id:uid(),name:'Manual · '+(title||'Novo post'),theme,items},...w.campaigns]}))
+      setShowForm(false);setFile(null);setNotice('Cópia em Rascunhos, uma por canal. Confira a sincronização. A carta inicial é A Lua.')
+    }catch(e){setMsg((e as Error).message)}finally{setBusy(false)}
+  }
   const savePost = async (e: FormEvent) => {
     e.preventDefault()
     if (!session?.user || !when || nets.length === 0) return
-    if(busy)return
+    if(busy||reviewOnly||session.user.id!==owner)return
     if(nets.some(n=>!channels?.includes(n)))return setMsg('Integração não confirmada para este perfil.')
     if(new Date(when).getTime()<=Date.now())return setMsg('Escolha um horário futuro.')
     if(warning(caption))return setMsg(warning(caption))
@@ -223,7 +244,7 @@ function Workspace({owner}:{owner:string}) {
         status: 'scheduled',
       }
       const { error } = editingPost
-        ? await supabase.from('scheduled_posts').update(payload).eq('id', editingPost.id).eq('created_by',owner).eq('status',editingPost.status).select('id').single()
+        ? await supabase.from('scheduled_posts').update(payload).eq('id', editingPost.id).eq('created_by',owner).eq('status',editingPost.status).eq('scheduled_at',editingPost.scheduled_at).eq('caption',editingPost.caption).select('id').single()
         : await supabase.from('scheduled_posts').insert({ ...payload, created_by: session.user.id })
       if (error) throw new Error(error.code==='23505'?'Já existe uma publicação neste horário.':error.message)
       setNotice('Agendamento salvo na fila interna. A entrega ainda não foi confirmada.')
@@ -285,9 +306,13 @@ function Workspace({owner}:{owner:string}) {
       </section>
 
       <div className="muted" role="status">{channels===null?'Configuração de envio não confirmada.':channels.length?'Configuração cadastrada para '+channels.join(', ')+'. A entrega depende das permissões da rede.':'Sem integração individual. Você já pode criar e baixar conteúdos.'}</div>
-      <Channels onManaged={managedByServer} owner={owner} channels={channels} refresh={()=>{void refreshChannels();refresh(x=>x+1)}}/>
       {loadError&&<div role="alert">{loadError}</div>}
       {notice&&<div role="status">{notice}</div>}
+      <Studio cloud={cloud} owner={owner} name={profile?.full_name||''} posts={allPosts} onReview={(draft,art)=>{
+        openCreatePost();setTitle(draft.title);setCaption(draft.caption);setWhen(draft.when);setNets([draft.network]);setFile(art)
+      }}
+      accounts={<>
+      <Channels onManaged={managedByServer} owner={owner} channels={channels} refresh={()=>{void refreshChannels();refresh(x=>x+1)}}/>
       <details className="card">
         <summary>Metricool · {external.length} horários externos {snapshotDate&&'· Cópia de '+snapshotDate}</summary>
         {snapshotDate&&<p>Agenda compartilhada com seu perfil, somente para consulta. Confira a entrega de cada publicação no Metricool.</p>}
@@ -301,9 +326,8 @@ function Workspace({owner}:{owner:string}) {
         <input aria-label="Importar agenda externa" type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void importMirror(file);e.target.value=''}}/>
         {external.length>0&&<button className="btn ghost sm" onClick={()=>{localStorage.setItem(mirrorKey,JSON.stringify({origin:'Metricool',events:[]}));setSnapshotDate('');setExternal([])}}>Ocultar neste navegador</button>}
       </details>
-      <Studio owner={owner} name={profile?.full_name||''} posts={allPosts} onReview={(d,art)=>{
-        openCreatePost();setTitle(d.title);setCaption(d.caption);setWhen(d.when);setNets([d.network]);setFile(art)
-      }}/>
+      </>}
+      calendar={editDraft=>
       <section className="card stack">
         <div className="session-row">
           <div className="grow">
@@ -312,17 +336,23 @@ function Workspace({owner}:{owner:string}) {
           </div>
         </div>
         <SocialCalendar
+          campaigns={cloud.w.campaigns.filter(c=>!c.trash&&!c.archived)}
+          onDraft={editDraft}
           posts={allPosts}
           mediaUrl={mediaUrl}
           statusLabel={statusLabel}
           onCreateOnDate={openCreatePost}
           onEditPost={openEditPost}
+          onMove={(p,date)=>{if(p.status==='scheduled'&&!p.id.startsWith('metricool:')){openEditPost(p);setWhen(date+toDatetimeLocal(p.scheduled_at).slice(10))}}}
+          onDuplicate={p=>{openCreatePost();setTitle(p.title);setCaption(p.caption);setNets(p.networks.filter(n=>n!=='tiktok'));setMsg('Cópia de texto. Escolha uma nova data e anexe a mídia.')}}
           onPublishNow={publishNow}
           onRemove={removePost}
           onTiktok={tiktokHelper}
         />
       </section>
 
+      }
+      history={
       <section className="card stack">
         <div className="kicker">Histórico ({history.length})</div>
         {history.map(p => (
@@ -362,14 +392,15 @@ function Workspace({owner}:{owner:string}) {
         {history.length === 0 && <p className="muted">Nenhum post publicado ainda.</p>}
       </section>
 
+      }/>
       {/* ---------- novo post ---------- */}
       {showForm && (
-        <div className="modal-back" onClick={closeForm}>
+        <div className="modal-back">
           <form className="card modal stack" onClick={e => e.stopPropagation()} onSubmit={savePost}>
             <div className="session-row">
               <div className="grow">
                 <div className="kicker">{editingPost ? 'Editar agendamento' : 'Agendar'}</div>
-                <h2>{editingPost ? 'Editar post' : 'Novo post'}</h2>
+                <h2>{editingPost ? 'Editar post' : file?.type.startsWith('video/')?'Revisar vídeo':'Novo post'}</h2>
               </div>
               <button type="button" className="btn ghost sm" onClick={closeForm}>Fechar</button>
             </div>
@@ -383,6 +414,8 @@ function Workspace({owner}:{owner:string}) {
             <label className="field">Imagem ou vídeo
               <input type="file" accept="image/*,video/mp4,video/quicktime" onChange={e => setFile(e.target.files?.[0] ?? null)} />
             </label>
+            {preview&&file?.type.startsWith('video/')&&<video key={preview} src={preview} controls playsInline style={{width:'100%',maxHeight:320}}/>}
+            {file&&<small>{file.name} · {file.type} · {Math.ceil(file.size/1024)} KB</small>}
             {preview&&file?.type.startsWith('image/')&&<img src={preview} alt="Imagem selecionada" style={{width:110}}/>}
             {editingPost?.media_path && !file && (
               <div className="media-preview">
@@ -398,11 +431,11 @@ function Workspace({owner}:{owner:string}) {
             <div className="field">
               <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--teal-900)' }}>Redes</span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {NETWORKS.filter(n=>n.auto).map(n => (
+                {NETWORKS.filter(n=>n.auto||nets.includes(n.id)).map(n => (
                   <button key={n.id} type="button"
                     className={`btn sm ${nets.includes(n.id) ? 'gold' : 'ghost'}`}
                     onClick={() => toggleNet(n.id)}>
-                    {n.icon} {n.label}{!n.auto && ' (lembrete)'}
+                    {n.icon} {n.label}{!n.auto && ' (revisão)'}
                   </button>
                 ))}
               </div>
@@ -410,9 +443,13 @@ function Workspace({owner}:{owner:string}) {
             <label className="field">Data e hora da publicação
               <input type="datetime-local" required value={when} onChange={e => setWhen(e.target.value)} />
             </label>
-            {nets.some(n=>!channels?.includes(n))&&<p role="alert">Configure as redes selecionadas neste perfil antes de agendar.</p>}
+            {!editingPost&&<button type="button" className="btn ghost" disabled={!cloud.loaded||busy||(!title.trim()&&!caption.trim())} onClick={saveDraft}>Guardar cópia em Rascunhos</button>}
+            {reviewOnly&&<p>Revisão local. Para TikTok, use o fluxo próprio de vídeo. Para agendar em outras redes use MP4.</p>}
+            {preview&&file&&<a href={preview} download={file.name}>Baixar arquivo revisado</a>}
+            {file&&!reviewOnly&&<small>Ao agendar, a mídia será copiada para uma URL pública de distribuição. A biblioteca permanece privada.</small>}
+            {!reviewOnly&&nets.some(n=>!channels?.includes(n))&&<p role="alert">Configure as redes selecionadas neste perfil antes de agendar.</p>}
             {msg && <div className="alert err">{msg}</div>}
-            <div><button className="btn gold" disabled={busy || !when || nets.length === 0 || nets.some(n=>!channels?.includes(n))}>{busy ? 'Salvando…' : editingPost ? 'Salvar alterações' : 'Agendar post'}</button></div>
+            <div><button className="btn gold" disabled={reviewOnly || busy || !when || nets.length === 0 || nets.some(n=>!channels?.includes(n))}>{busy ? 'Salvando…' : editingPost ? 'Salvar alterações' : 'Agendar post'}</button></div>
             <p className="muted" style={{ fontSize: 12 }}>O agendamento entra na fila interna. Confira a confirmação no histórico.</p>
           </form>
         </div>
