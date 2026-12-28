@@ -18,3 +18,12 @@ test('não permite acesso público nem chamadas sem autenticação',async()=>{
   assert.equal(await handler({method:'GET'},res),405)
   assert.equal(await handler({method:'POST',headers:{}},res),401)
 })
+
+test('orientações e tamanho do carrossel são validados antes de gastar',()=>{
+  assert.equal(editorialInput({...data,pages:11}),null)
+  assert.equal(editorialInput({...data,brief:'https://example.org'}),null)
+  assert.equal(editorialInput({...data,pages:8,brief:'Cristais'}).pages,8)
+  const piece={title:'Conheça a carta',caption:'Uma pergunta prática para entender os sinais da semana.',script:'Hoje vou apresentar um exercício de observação.',pages:['O que você percebeu?']}
+  assert.equal(parsePiece(JSON.stringify(piece),2).pages.length,2)
+  assert.throws(()=>parsePiece(JSON.stringify(piece),3))
+})

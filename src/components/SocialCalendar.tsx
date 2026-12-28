@@ -1,3 +1,4 @@
+import {calendarFile,simplify} from '../marketing/organize'
 import type {Campaign} from '../marketing/workspace'
 import { useMemo, useState } from 'react'
 import type { ScheduledPost } from '../types'
@@ -85,7 +86,7 @@ export default function SocialCalendar({
   const pool=[...posts,...draftRows].filter(p=>!campaign||p.id.startsWith('local:'+campaign+':'))
   const edit=(p:ScheduledPost)=>p.id.startsWith('local:')?onDraft(p.id.split(':')[1],p.id.split(':')[2]):onEditPost(p)
   const filtered = useMemo(
-    () => (netFilter === 'all' ? pool : pool.filter(p => p.networks.includes(netFilter))).filter(p=>(!state||p.status===state)&&(!format||p.media_type===format)&&(p.title+" "+p.caption).toLowerCase().includes(query.toLowerCase())),
+    () => (netFilter === 'all' ? pool : pool.filter(p => p.networks.includes(netFilter))).filter(p=>(!state||p.status===state)&&(!format||p.media_type===format)&&simplify(p.title+" "+p.caption).includes(simplify(query))),
     [pool, netFilter,state,format,query],
   )
 
@@ -119,6 +120,16 @@ export default function SocialCalendar({
     d.setDate(d.getDate()-d.getDay()+i)
     return d
   })
+  const period=view==='Semana'?week.map(dayKey):view==='Dia'?[selected]:
+    Array.from(byDay.keys()).filter(k=>k.slice(0,7)===dayKey(month).slice(0,7)).sort()
+  const visible=period.flatMap(k=>byDay.get(k)||[])
+  function exportCalendar(){
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([calendarFile(visible,statusLabel)],{type:'text/calendar;charset=utf-8'}))
+    a.download='editorial-'+selected+'.ics'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  }
   function navigate(n:number){
     const date=new Date(selDate)
     if(view==='Semana'||view==='Dia')date.setDate(date.getDate()+n*(view==='Semana'?7:1))
@@ -144,6 +155,12 @@ export default function SocialCalendar({
         <select aria-label="Situação" value={state} onChange={e=>filter(e.target.value)}><option value="">Todas as situações</option>{Object.entries(statusLabel).map(([k,s])=><option key={k} value={k}>{s.txt}</option>)}</select>
         <select aria-label="Tipo de mídia" value={format} onChange={e=>media(e.target.value)}><option value="">Qualquer mídia</option><option value="image">Imagem</option><option value="video">Vídeo</option><option value="none">Texto</option></select>
         <input type="search" placeholder="Buscar publicação" value={query} onChange={e=>search(e.target.value)}/>
+      </div>
+      <div className="mk-row">
+        <label className="field">Ir para a data<input type="date" value={selected} onChange={e=>{if(e.target.value)handleDayKey(e.target.value)}}/></label>
+        <button className="btn sm ghost" onClick={()=>{search('');filter('');media('');choose('');setNetFilter('all')}}>Limpar filtros</button>
+        <button className="btn sm" disabled={!visible.length} onClick={exportCalendar}>Exportar agenda (.ics)</button>
+        <small>{visible.length} no período · {visible.filter(p=>p.status==='draft').length} rascunhos · {visible.filter(p=>p.status==='scheduled'&&!p.id.startsWith('metricool:')).length} agendados na fila. A exportação segue os filtros e não publica nada.</small>
       </div>
       <div className="cal-head">
         <button className="cal-nav" aria-label="Anterior" onClick={()=>navigate(-1)}>‹</button>

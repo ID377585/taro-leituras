@@ -14,7 +14,12 @@ export function slides(d:Draft){
   const middle=segments.slice(0,-1).filter(s=>s.length<=100)
   return [...new Set([d.title,...middle.slice(0,2),segments[segments.length-1]||'Salve para reler.'])]
 }
-export async function video(b:Brand,d:Draft,voice?:File){
+export function boundaries(d:Draft,n:number){
+  const marks=[0]
+  for(let i=0;i<n;i++)marks.push(marks[i]+Math.min(8,Math.max(1,d.weights?.[i]||1)))
+  return marks.map(x=>x/marks[n])
+}
+export async function video(b:Brand,d:Draft,voice?:File,progress?:(value:number)=>void){
   const mime=[voice?'video/mp4;codecs=avc1.42E028,mp4a.40.2':'video/mp4;codecs=avc1.42E028','video/mp4',voice?'video/webm;codecs=vp9,opus':'video/webm;codecs=vp9','video/webm']
     .find(t=>typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported(t))
   if(!mime)throw Error('Navegador sem suporte à gravação.')
@@ -62,15 +67,19 @@ export async function video(b:Brand,d:Draft,voice?:File){
         if(!chunks.length||hidden)return reject(Error('Durante a gravação mantenha a aba visível.'))
         resolve(new File(chunks,d.slug+(mime.startsWith('video/mp4')?'.mp4':'.webm'),{type:mime.split(';')[0]}))
       }
+      const marks=boundaries(d,frames.length)
       const start=performance.now()
       ctx.drawImage(frames[0],0,0)
       rec.start()
       source?.start(0,offset,length)
       timer=window.setInterval(()=>{
-        const elapsed=(performance.now()-start)*frames.length/(duration*1000)
+        const fraction=(performance.now()-start)/(duration*1000)
+        const frame=marks.findIndex(x=>x>fraction)-1
+        const elapsed=frame<0?frames.length:frame+(fraction-marks[frame])/(marks[frame+1]-marks[frame])
+        progress?.(Math.min(100,Math.floor(fraction*100)))
         hidden=hidden||document.hidden
         if(hidden||elapsed>=frames.length){clearInterval(timer);if(rec.state==='recording')rec.stop();return}
-        const pad=16*(elapsed%1)
+        const pad=d.transition==='static'?0:16*(d.transition==='out'?1-elapsed%1:elapsed%1)
         ctx.drawImage(frames[Math.floor(elapsed)],-pad,-pad*16/9,1080+2*pad,1920+2*pad*16/9)
         if(d.fade&&elapsed%1>.82&&Math.floor(elapsed)+1<frames.length){
           ctx.globalAlpha=(elapsed%1-.82)/.18
@@ -117,6 +126,7 @@ export async function inspectMovie(file:File,narrated:boolean,expected?:number){
 
 export function sceneCaptions(d:Draft){
   const frames=slides(d)
-  const stamp=(i:number)=>new Date(Math.round(i*(d.duration||30)*1000/frames.length)).toISOString().slice(11,23).replace('.',',')
+  const marks=boundaries(d,frames.length)
+  const stamp=(i:number)=>new Date(Math.round(marks[i]*(d.duration||30)*1000)).toISOString().slice(11,23).replace('.',',')
   return frames.map((text,i)=>[i+1,stamp(i)+' --> '+stamp(i+1),text.trim().replace(/\s+/g,' ')].join('\r\n')).join('\r\n\r\n')+'\r\n'
 }
